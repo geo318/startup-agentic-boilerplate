@@ -36,6 +36,9 @@ how many of them a navigation shows and when its code and data arrive.
   the first draw lands, then swaps in place.
 - A select shows its chosen option's text in the server HTML. Headless selects often render the
   value only after their list mounts; pass the selected label as the value's children.
+- Images in a page a navigation opens are `loading="lazy"` or have an `onLoad`: React holds a
+  navigation's commit until other images load, and a new boundary shows its fallback meanwhile
+  (observed: a cached report showed its whole-page skeleton on every other revisit).
 - A font that sets text above the fold on any page is preloaded; a late font reflows text, and
   right- or centre-aligned text moves sideways.
 - A fixed-size container is not enough when its contents' height depends on a read: reserve the
