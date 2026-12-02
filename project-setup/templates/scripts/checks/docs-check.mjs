@@ -41,12 +41,13 @@ const OWN_SKILLS = new Set([
   "imprint",
   "design-taste",
   "skeleton",
+  "navigation",
   "page-load",
   "add-library-skill",
 ]);
 // estimated characters / 4. AGENTS.md: +50 over 1500 for the request-cost hard defaults, +30
-// for the loading-state one.
-const TOKEN_BUDGETS = { "AGENTS.md": 1580, "context/README.md": 800 };
+// for the loading-state one, +70 for the navigation hard default and its routing row.
+const TOKEN_BUDGETS = { "AGENTS.md": 1650, "context/README.md": 800 };
 const LINE_BUDGETS = {
   "AGENTS.md": 200,
   "context/README.md": 80,

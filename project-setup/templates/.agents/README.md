@@ -19,7 +19,9 @@ For visual design planning, redesigns, and Stitch screen briefs, use
 [design-taste](skills/design-taste/SKILL.md). Its long reference is **not** for routine UI edits.
 
 For any loading state, skeleton or placeholder, use [skeleton](skills/skeleton/SKILL.md): the page
-itself with its values missing, each region loading on its own.
+itself with its values missing, each region loading on its own. For links, routes, loading
+boundaries and lazy pages, use [navigation](skills/navigation/SKILL.md): one loading step per
+click, nothing moving after the first paint.
 {{/if}}
 {{#if NEXTJS}}
 For slow pages, Web Vitals regressions, or adding analytics, chat, ads, or heavy visuals to a public
