@@ -3,7 +3,7 @@
 // For every flow it records each distinct visual state, whether the browser painted it, every
 // layout shift with the element that moved, and a screenshot of each state.
 //
-//   node .agents/skills/navigation/scripts/measure.mjs measure <flows.json> <out-dir> [--latency <ms>] [--only <text>]
+//   node .agents/skills/navigation/scripts/measure.mjs measure <flows.json> <out-dir> [--latency <ms>] [--only <text>] [--cdp <url>]
 //   node .agents/skills/navigation/scripts/measure.mjs compare <before>/results.json <after>/results.json
 //   node .agents/skills/navigation/scripts/measure.mjs proxy --target <port> [--port <port>] [--delay <ms>]
 //
@@ -144,7 +144,9 @@ class Session {
         categories: ["disabled-by-default-devtools.screenshot", "blink.user_timing"],
       });
     await cdp.send("Page.startScreencast", { format: "jpeg", quality: 70, everyNthFrame: 1 });
-    await act();
+    // Wall-clock time of the action, for a click that replaces the document (a full reload): the
+    // new document's recorder never saw the click.
+    const actedAt = await act();
 
     if (!load) {
       // The first state after the click; a navigation that changed nothing times out here.
@@ -153,7 +155,9 @@ class Session {
           () => {
             const rec = window.__rec;
 
-            return rec.states.some((s) => s.t > (rec.clickAt ?? rec.states[0].t));
+            return rec.clickAt === null
+              ? rec.states.length > 0
+              : rec.states.some((s) => s.t > rec.clickAt);
           },
           null,
           { timeout: 5000 },
@@ -167,10 +171,19 @@ class Session {
       ...window.__rec,
       timeOrigin: performance.timeOrigin,
     }));
-    const origin = load ? 0 : (rec.clickAt ?? rec.states[0].t);
+    // Times are measured from the click (or the document's start for a load) in wall-clock
+    // time, so a full reload counts the wait for the new document too.
+    let originWall = actedAt;
+
+    if (load) {
+      originWall = rec.timeOrigin;
+    } else if (rec.clickAt !== null) {
+      originWall = rec.timeOrigin + rec.clickAt;
+    }
+    const after = (t) => Math.round(rec.timeOrigin + t - originWall);
     const states = rec.states.map((s, i, all) => ({
       ...s,
-      at: Math.round(s.t - origin),
+      at: after(s.t),
       for: i + 1 < all.length ? Math.round(all[i + 1].t - s.t) : null,
     }));
     const painted = paintedStates(trace.traceEvents ?? trace, states);
@@ -178,18 +191,21 @@ class Session {
     for (const state of states) {
       state.painted = painted.get(state.n) ?? 0;
     }
+    // Every shift after the action is listed; CLS leaves out those within 500 ms of input, as the
+    // metric does, but a page that jumps right after the click still shows in the log.
     const shifts = rec.shifts
-      .filter((s) => !s.input && s.t >= origin)
-      .map((s) => ({ ...s, at: Math.round(s.t - origin) }));
+      .map((s) => ({ ...s, at: after(s.t) }))
+      .filter((s) => s.at >= 0);
+    const scored = shifts.filter((s) => !s.input);
     const result = {
       name,
       settled,
-      cls: Number(shifts.reduce((sum, s) => sum + s.value, 0).toFixed(4)),
+      cls: Number(scored.reduce((sum, s) => sum + s.value, 0).toFixed(4)),
       states,
       shifts,
     };
 
-    this.saveFrames(name, states, rec.timeOrigin + origin);
+    this.saveFrames(name, states, originWall);
     this.results.push(result);
     printResult(result);
   }
@@ -244,20 +260,40 @@ function printResult(r) {
     );
   }
   for (const s of r.shifts) {
-    console.log(`  SHIFT +${s.at}ms ${s.value.toFixed(4)} ${s.sources.join(" | ")}`);
+    const input = s.input ? " (after input, not in CLS)" : "";
+    console.log(`  SHIFT +${s.at}ms ${s.value.toFixed(4)}${input} ${s.sources.join(" | ")}`);
   }
 }
 
-async function measureAll(flowsFile, out, latency, only) {
+/**
+ * The browser to measure in. With an `endpoint` (`--cdp`), the already running browser (started with
+ * `--remote-debugging-port`): one new tab in its current window, closed afterwards. Without it,
+ * a separate headless instance, which the project's browser rules allow only when the user
+ * asked for one.
+ */
+async function openBrowser(endpoint, storageState) {
+  if (endpoint) {
+    const browser = await chromium.connectOverCDP(endpoint);
+    const context = browser.contexts()[0];
+
+    if (!context) {
+      throw new Error(`No open window in the browser at ${endpoint}.`);
+    }
+
+    return { browser, context, shared: true };
+  }
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ storageState });
+
+  return { browser, context, shared: false };
+}
+
+async function measureAll(flowsFile, out, { latency, only, attach }) {
   const config = JSON.parse(fs.readFileSync(flowsFile, "utf8"));
   const base = config.base ?? "http://localhost:3000";
   const selectors = { bars: config.bars ?? "[aria-busy=true]", shell: config.shell ?? "nav" };
   fs.mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-    storageState: config.storageState,
-  });
+  const { browser, context, shared } = await openBrowser(attach, config.storageState);
 
   if (config.login) {
     // A local test login, e.g. { "path": "/api/auth/dev-login", "data": {} }.
@@ -266,8 +302,11 @@ async function measureAll(flowsFile, out, latency, only) {
       data: config.login.data ?? {},
     });
   }
-  await context.addInitScript(recorder, selectors);
   const page = await context.newPage();
+  // The same layout in every run, whatever the shared window's size.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // On the page, not the context: a shared browser's other tabs stay untouched.
+  await page.addInitScript(recorder, selectors);
   const cdp = await context.newCDPSession(page);
   page.on("console", (m) => {
     if (m.type() === "error") {
@@ -310,6 +349,11 @@ async function measureAll(flowsFile, out, latency, only) {
     }
   }
   fs.writeFileSync(path.join(out, "results.json"), JSON.stringify(session.results, null, 2));
+
+  if (shared) {
+    await page.close();
+  }
+  // Closes a launched browser; only disconnects from a shared one.
   await browser.close();
 }
 
@@ -319,16 +363,20 @@ async function navigate(page, step) {
     await page.evaluate(() => {
       window.__rec.clickAt = performance.now();
     });
+    const at = Date.now();
     await (step.history === "back"
       ? page.goBack({ waitUntil: "commit" })
       : page.goForward({ waitUntil: "commit" }));
 
-    return;
+    return at;
   }
   const link = page.locator(step.click).first();
   await link.hover();
   await page.waitForTimeout(HOVER_MS);
+  const at = Date.now();
   await link.click();
+
+  return at;
 }
 
 /** Forwards every request to the API after a fixed delay: a stand-in for production's slower hop. */
@@ -399,14 +447,18 @@ function compare(beforeFile, afterFile) {
 const [command, ...args] = process.argv.slice(2);
 
 if (command === "measure" && args[1]) {
-  await measureAll(args[0], args[1], Number(option(args, "--latency", "0")), option(args, "--only"));
+  await measureAll(args[0], args[1], {
+    latency: Number(option(args, "--latency", "0")),
+    only: option(args, "--only"),
+    attach: option(args, "--cdp"),
+  });
 } else if (command === "compare" && args[1]) {
   compare(args[0], args[1]);
 } else if (command === "proxy") {
   proxy(args);
 } else {
   console.error(
-    "usage: measure.mjs measure <flows.json> <out-dir> [--latency <ms>] [--only <text>]\n" +
+    "usage: measure.mjs measure <flows.json> <out-dir> [--latency <ms>] [--only <text>] [--cdp <url>]\n" +
       "       measure.mjs compare <before.json> <after.json>\n" +
       "       measure.mjs proxy --target <port> [--port <port>] [--delay <ms>]",
   )

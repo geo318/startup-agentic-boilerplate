@@ -64,6 +64,12 @@ each change in the Chrome trace, and counts the trace screenshots taken while ea
 current: a state with no screenshot never reached the screen. It also records every layout
 shift with the element that moved and saves a screenshot per state.
 
+Measuring drives a browser, so the project's browser rules apply. Attach to the browser that
+is already running with `--cdp http://127.0.0.1:9222` (Chrome started with
+`--remote-debugging-port=9222`): the script opens one tab in its current window, sets that tab's
+viewport, and closes it afterwards. Without `--cdp` it launches a separate headless Chromium,
+which those rules allow only when the user asked for an isolated run.
+
 1. Build for production and start it. Put the API behind the production hop's delay:
    `node .agents/skills/navigation/scripts/measure.mjs proxy --target <api-port> --port <p> --delay 80`
    and point the server's API URL at `<p>`.
@@ -89,7 +95,8 @@ shift with the element that moved and saves a screenshot per state.
    ```
 
    `bars` selects a visible placeholder bar, `shell` the chrome every page keeps. Use
-   `storageState` instead of `login` for apps without a local test login. Cover every route as a
+   `storageState` instead of `login` for apps without a local test login (a launched browser
+   only; an attached one already has the user's session). Cover every route as a
    full load, and every link type (sidebar, list row, tab, breadcrumb, back link, browser back
    and forward, a revisit) as a navigation.
 3. `measure.mjs measure flows.json temp/nav/before --latency 60` on the base commit (a
@@ -98,7 +105,10 @@ shift with the element that moved and saves a screenshot per state.
 
 Per flow `compare` prints: ms to the first painted frame, painted skeleton states and their time
 on screen, painted frames without the settled page's shell, and the cumulative layout shift.
-Read the per-state log for the cause: `P` marks a painted state, `SHIFT` names the element.
+Times run from the click in wall-clock time, so a click that reloads the whole document counts
+the wait for the new one. Read the per-state log for the cause: `P` marks a painted state,
+`SHIFT` names the element; a shift within 500 ms of the click is listed too, marked as left out
+of CLS (as the metric does), because a page that jumps right after a click still breaks N6.
 
 | Symptom in the log | Cause | Rule |
 | --- | --- | --- |
