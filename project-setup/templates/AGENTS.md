@@ -49,6 +49,7 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
 {{/if}}
 {{#if HAS_UI}}
 - Loading states are the page with its values missing, each region loading on its own ([skeleton](.agents/skills/skeleton/SKILL.md)).
+- A click paints the destination's own loading state at once: one loading step, no layout shift ([navigation](.agents/skills/navigation/SKILL.md)).
 {{/if}}
 <!-- FILL: 6–12 bullets from the invariants catalog plus brief-specific ones: rule in one sentence, then where it is enforced. Data/security first, style last. -->
 - Unfamiliar library API: read the [library docs](context/library-docs.md) or installed skill. Project rules override generic examples.
@@ -107,6 +108,7 @@ Read only the rows your task touches. [context/README.md](context/README.md) map
 | Visual design planning, redesign, or Stitch briefs | [design-taste](.agents/skills/design-taste/SKILL.md) (detailed reference only on demand) |
 | React state, data fetching, caching, performance | [React](context/standards/react.md) |
 | Building or matching a UI component | [UI registry](context/ui-registry.md), then `/imprint` after |
+| Links, routes, loading boundaries, lazy pages, or a click that flashes or shifts | [navigation](.agents/skills/navigation/SKILL.md) |
 {{/if}}
 {{#if NEXTJS}}
 | Slow page, Web Vitals regression, or a new script/widget/SDK on a public page | [page-load](.agents/skills/page-load/SKILL.md) |

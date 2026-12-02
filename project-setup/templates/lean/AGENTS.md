@@ -67,6 +67,7 @@ the limitation; never silently open another window. Preserve unrelated tabs and 
 {{#if HAS_UI}}
 - [Design taste](.agents/skills/design-taste/SKILL.md): visual design plans only; load its long reference on demand.
 - [Skeleton](.agents/skills/skeleton/SKILL.md): any loading state, skeleton or placeholder.
+- [Navigation](.agents/skills/navigation/SKILL.md): links, routes, loading boundaries, a click that flashes or shifts.
 {{/if}}
 {{#if NEXTJS}}
 - [Page load](.agents/skills/page-load/SKILL.md): slow pages, Web Vitals, adding third-party scripts or heavy widgets.

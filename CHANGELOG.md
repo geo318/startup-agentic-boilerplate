@@ -3,6 +3,16 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- Add a `navigation` skill (UI projects) with hard rules N1–N9 and a navigation hard default in
+  `AGENTS.md`: one loading step per click, loading boundaries scoped to their pages, page code
+  preloaded when idle, reads started on intent, revisits from cache, CLS 0, no full reload
+  inside the app, and a settle-in page transition. It ships `scripts/measure.mjs`, which records
+  painted frames and layout shifts per flow with Playwright and compares two runs; Next.js
+  projects also get loading-boundary scoping, preloadable lazy pages and `ViewTransition`
+  recipes. The invariants catalog gains U10.
+
 ## 0.1.10 — 2026-11-20
 
 - Fix the Stop hook (`scripts/checks/agent-stop.mjs`) rendering fallow-only helpers in lean and

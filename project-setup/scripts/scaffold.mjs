@@ -178,7 +178,8 @@ function included(relPath, flags) {
     ].includes(relPath) &&
     !relPath.startsWith(".agents/skills/design-taste/") &&
     !relPath.startsWith(".agents/skills/page-load/") &&
-    !relPath.startsWith(".agents/skills/skeleton/")
+    !relPath.startsWith(".agents/skills/skeleton/") &&
+    !relPath.startsWith(".agents/skills/navigation/")
   )
     return false;
   return manifest.when.every(

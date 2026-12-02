@@ -57,6 +57,8 @@ still pending are wrong answers, not placeholders.
   then revealed together.
 - A component with its own read renders as soon as its frame is known; its read runs alongside
   the others, not after them.
+- How many loading states a click shows, and when the destination's code and data arrive, is
+  the [navigation](../navigation/SKILL.md) skill: one step per navigation, nothing moving after.
 {{#if NEXTJS}}
 
 ### In Next.js: islands are Cache Components holes
