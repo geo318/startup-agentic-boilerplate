@@ -12,6 +12,8 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   painted frames and layout shifts per flow with Playwright and compares two runs; Next.js
   projects also get loading-boundary scoping, preloadable lazy pages and `ViewTransition`
   recipes. The invariants catalog gains U10.
+- List `emilkowalski/skills` in the skills catalog: web motion and UI polish skills, plus `ask-sonner`,
+  `animate-expo` and `write-swift` for their stacks. Install with `npx skills add emilkowalski/skills`.
 
 ## 0.1.10 — 2026-11-20
 
