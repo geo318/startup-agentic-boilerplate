@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.11 — 2026-12-06
 
 - Add a `navigation` skill (UI projects) with hard rules N1–N9 and a navigation hard default in
   `AGENTS.md`: one loading step per click, loading boundaries scoped to their pages, page code
