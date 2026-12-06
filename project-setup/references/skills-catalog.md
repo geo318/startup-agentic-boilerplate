@@ -54,6 +54,10 @@ agents will still load.
 | React | `no-use-effect`, `react-compositional` | local | React (invariant U1) |
 | UI | `shadcn` | `shadcn-ui/ui` | shadcn primitives |
 | UI | `shadcn-skills` | local (project-adapted) | shadcn primitives |
+| UI | `animate`, `choreograph`, `gestures`, `animation-performance`, `review-animations`, `improve-animations`, `find-animation-opportunities`, `remove-animations`, `animation-vocabulary`, `emil-design-eng`, `apple-design`, `break-ui`, `fix-layout-shift`, `mobile-native`, `pick-ui-library`, `prototype`, `learn-taste`, `ask-emil` | `emilkowalski/skills` (skills/) | UI web projects that animate or polish interactions; project tokens and `ui-rules.md` win over their generic values |
+| UI | `ask-sonner` | `emilkowalski/skills` (skills/ask-sonner) | Sonner toasts |
+| Mobile | `animate-expo` | `emilkowalski/skills` (skills/animate-expo) | Expo |
+| Mobile | `write-swift` | `emilkowalski/skills` (skills/write-swift) | Swift |
 | i18n | `localization` | local | next-intl |
 | API | `elysia` | `elysiajs/skills` | Elysia |
 | HTTP | `axios` | local | Axios as the one HTTP client |
