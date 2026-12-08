@@ -78,3 +78,13 @@ Verdict: ready | ready after fixes | not ready
 
 Only report findings you verified in the code. If nothing is wrong in a category, omit it. Do not
 fix anything unless the developer asks.
+
+## 4. Record
+
+When the verdict is ready, or the developer has decided on every finding, commit the reviewed
+changes, then record the commit. The pre-PR check compares it with `HEAD`, so a commit made after
+recording needs a new review:
+
+```bash
+git rev-parse HEAD > "$(git rev-parse --git-path agent-review)"
+```

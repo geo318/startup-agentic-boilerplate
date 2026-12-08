@@ -1,6 +1,25 @@
 {
   "permissions": {
-    "deny": ["AskUserQuestion"],
+    "deny": [
+      "AskUserQuestion",
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.*.local)",
+      "Read(./.env.production)",
+      "Edit(./.env)",
+      "Edit(./.env.local)",
+      "Edit(./.env.*.local)",
+      "Edit(./.env.production)"
+    ],
+    "ask": [
+      "Bash(npm publish *)",
+      "Bash(pnpm publish *)",
+      "Bash(bun publish *)",
+      "Bash(gh release create *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(rm -rf *)"
+    ],
     "allow": [
       "Bash({{CMD_LINT}})",
       "Bash({{CMD_LINT}} *)",
@@ -10,6 +29,7 @@
       "Bash({{CMD_TEST}} *)",
       "Bash({{RUNTIME}} scripts/checks/docs-check.mjs)",
       "Bash({{RUNTIME}} scripts/checks/docs-check.mjs *)",
+      "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --report)",
       "Bash({{RUNTIME}} scripts/git/conventions.mjs *)",
       "Bash({{RUNTIME}} scripts/skills/index.mjs)",
       "Bash({{RUNTIME}} scripts/skills/index.mjs *)",
@@ -29,12 +49,24 @@
     ]
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{RUNTIME}} \"$CLAUDE_PROJECT_DIR/scripts/checks/agent-guard.mjs\""
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "{{RUNTIME}} \"$CLAUDE_PROJECT_DIR/scripts/checks/agent-stop.mjs\""
+            "command": "{{RUNTIME}} \"$CLAUDE_PROJECT_DIR/scripts/checks/agent-stop.mjs\"",
+            "timeout": 300
           }
         ]
       }

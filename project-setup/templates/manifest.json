@@ -28,6 +28,7 @@
     { "path": ".github/workflows/ci.yml", "flag": "!OWN_CI" },
     { "path": "context/plans/adoption.md", "flag": "ADOPT" },
     { "path": "scripts/checks/agent-stop.mjs", "flag": "CLAUDE_CODE" },
+    { "path": "scripts/checks/agent-guard.mjs", "flag": "CLAUDE_CODE" },
     { "path": ".agents/routines", "flag": "GITHUB" },
     { "path": "tsconfig.base.json", "flag": "TYPESCRIPT" },
     { "path": ".github", "flag": "GITHUB" },

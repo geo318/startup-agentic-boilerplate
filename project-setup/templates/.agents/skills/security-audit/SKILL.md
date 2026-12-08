@@ -1,6 +1,7 @@
 ---
 name: security-audit
 description: Audit how the app handles untrusted input and what it exposes - SQL and HTML injection, request validation, uploads, AI output, outbound fetches, sessions and CSRF, response headers and script policy, exposed development surface, production config guards, regex cost and dependency advisories. Produces a checklist with evidence, then findings by severity; fixes nothing unless asked. Use before a release, after adding an input, upload, AI output or outbound fetch, or when asked whether the app is safe.
+context: fork
 ---
 
 # Security audit
@@ -87,3 +88,7 @@ Verdict: <one sentence>
 - Keep exploit detail for a vulnerability in someone else's code out of public issues.
 - Fix nothing unless asked. When asked, one commit and one surgical test per concern, and the
   pull request lists what was not verified.
+- When no finding is open or the developer has decided on each, commit the audited changes, then
+  record the commit for the pre-PR check:
+  `git rev-parse HEAD > "$(git rev-parse --git-path agent-security-audit)"`. A commit made after
+  recording needs a new audit.
