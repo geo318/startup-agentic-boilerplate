@@ -62,3 +62,69 @@ for (const [lean, ts] of [[true, true], [false, false], [false, true]]) test(`St
   assert.equal(hook.includes('"node:path"'), !lean && ts, "join is imported only for the fallow block");
   assert.equal(spawnSync(process.execPath, ["--check", join(dir, "scripts/checks/agent-stop.mjs")]).status, 0);
 });
+
+function project(flags = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "stop-hook-"));
+  const answers = JSON.parse(readFileSync(join(root, "test/fixtures/answers.json"), "utf8"));
+  answers.flags = { ...answers.flags, ...flags };
+  Object.assign(answers.vars, {
+    CMD_LINT: "node lint.mjs",
+    CMD_TYPECHECK: "node typecheck.mjs",
+    CMD_TEST: "npm test",
+    CMD_TEST_CHANGED: "npm run test:changed",
+  });
+  const answersPath = join(dir, "answers.json");
+  writeFileSync(answersPath, JSON.stringify(answers));
+  const render = spawnSync(process.execPath, [join(root, "project-setup/scripts/scaffold.mjs"), "--answers", answersPath, "--target", dir], { encoding: "utf8" });
+  assert.equal(render.status, 0, render.stderr);
+  writeFileSync(join(dir, "scripts/checks/docs-check.mjs"), "");
+  writeFileSync(join(dir, "lint.mjs"), "");
+  writeFileSync(join(dir, "typecheck.mjs"), "");
+  const git = (...args) => spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: dir });
+  git("init", "-q", "-b", "main");
+  git("add", ".");
+  git("commit", "-qm", "fixture");
+  writeFileSync(join(dir, "app.ts"), "export const changed = 1;\n");
+  const stop = (payload = {}) => spawnSync(process.execPath, [join(dir, "scripts/checks/agent-stop.mjs")], {
+    cwd: dir, input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+  });
+  return { dir, stop };
+}
+
+test("Stop hook runs lint and typecheck on code changes, and skips typecheck when adopting", () => {
+  const fresh = project();
+  assert.equal(fresh.stop().status, 0, fresh.stop().stderr);
+  writeFileSync(join(fresh.dir, "lint.mjs"), 'console.error("lint broke"); process.exit(3);\n');
+  writeFileSync(join(fresh.dir, "typecheck.mjs"), 'console.error("types broke"); process.exit(3);\n');
+  const failed = fresh.stop();
+  assert.equal(failed.status, 2);
+  assert.match(failed.stderr, /lint broke/);
+  assert.match(failed.stderr, /types broke/);
+
+  const adopted = project({ ADOPT: true });
+  writeFileSync(join(adopted.dir, "typecheck.mjs"), "process.exit(3);\n");
+  assert.equal(adopted.stop().status, 0, "legacy type errors do not bounce every turn");
+});
+
+test("Stop hook reads the transcript for a passing test run after the last code edit", () => {
+  const { dir, stop } = project();
+  const use = (id, name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+  const result = (id, isError) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: isError }] } });
+  const edit = [use("e1", "Edit", { file_path: join(dir, "app.ts") }), result("e1", false)];
+  const test = (id, isError, command = "npm run test:changed") => [use(id, "Bash", { command }), result(id, isError)];
+  const check = (entries) => {
+    const transcript = join(dir, `${Math.random()}.jsonl`);
+    writeFileSync(transcript, `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\nnot json\n`);
+    return stop({ transcript_path: transcript });
+  };
+  const untested = check(edit);
+  assert.equal(untested.status, 2);
+  assert.match(untested.stderr, /No passing `npm run test:changed` run/);
+  assert.equal(check([...edit, ...test("t1", false)]).status, 0);
+  assert.equal(check([...edit, ...test("t1", false, "npm test -- app")]).status, 0, "full suite counts");
+  assert.equal(check([...edit, ...test("t1", true)]).status, 2, "a failing run does not count");
+  assert.equal(check([...test("t1", false), ...edit]).status, 2, "a run before the edit does not count");
+  assert.equal(check([use("d1", "Edit", { file_path: join(dir, "README.md") })]).status, 0, "doc edits need no tests");
+  assert.equal(stop({ transcript_path: join(dir, "missing.jsonl") }).status, 0, "unreadable transcript fails open");
+  assert.equal(check([{ unexpected: "shape" }]).status, 0, "unknown format fails open");
+});

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Claude Code Stop hook: before the agent hands back, run the fast checks on what it changed and
 // return failures to it (exit 2), so code and docs are fixed in the same turn, not at push time.
+// It also reads the session transcript instead of trusting the agent's word that tests ran.
 //
 //   Wired in .claude/settings.json → hooks.Stop. Reads the hook payload on stdin.
 //
@@ -24,10 +25,14 @@ const MAX_LINES = 30;
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
 {{/unless}}
 {{/if}}
+const DOC_FILE = /\.(?:md|mdx|txt)$/i;
+const EDIT_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
+const TEST_COMMANDS = ["{{CMD_TEST_CHANGED}}", "{{CMD_TEST}}"];
 
-function run(label, command, args) {
+function run(label, command, args, shell = false) {
   const result = spawnSync(command, args, {
     encoding: "utf8",
+    shell,
     env: { ...process.env, NO_COLOR: "1" },
   });
   if (result.status === 0) {
@@ -43,10 +48,15 @@ function run(label, command, args) {
   return `$ ${label}\n${shown.join("\n")}`;
 }
 
-const BASE_REFS = ["origin/{{DEFAULT_BRANCH}}", "{{DEFAULT_BRANCH}}", "origin/HEAD"];
+function runLine(commandLine) {
+  return run(commandLine, commandLine, [], true);
+}
 
+const BASE_REFS = ["origin/{{DEFAULT_BRANCH}}", "{{DEFAULT_BRANCH}}", "origin/HEAD"];
+const DOCS_CHECK = ["scripts/checks/docs-check.mjs"{{#if LEAN}}, "--strict"{{/if}}];
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
+
 function hasBase() {
   return BASE_REFS.some(
     (ref) => spawnSync("git", ["rev-parse", "--verify", "--quiet", ref]).status === 0,
@@ -63,6 +73,64 @@ function branchChanges() {
     }
   }
   return [];
+}
+
+function readLines(path) {
+  try {
+    return readFileSync(path, "utf8").split("\n");
+  } catch {
+    return [];
+  }
+}
+
+function parse(line) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}
+
+// True when the transcript shows a code edit with no passing test run after it.
+// ponytail: the transcript format is undocumented, so anything unexpected skips this check (fail
+// open; pre-push and CI still run the tests). Edits made through Bash (sed, heredocs) are not seen.
+function untestedEdit(transcriptPath) {
+  let order = 0;
+  let lastEdit = -1;
+  const testRuns = [];
+  const failed = new Map();
+  for (const line of readLines(transcriptPath)) {
+    const content = parse(line)?.message?.content;
+    if (!Array.isArray(content)) {
+      continue;
+    }
+    for (const item of content) {
+      if (item?.type === "tool_result") {
+        failed.set(item.tool_use_id, item.is_error === true);
+        continue;
+      }
+      if (item?.type !== "tool_use") {
+        continue;
+      }
+      order += 1;
+      const file = item.input?.file_path;
+      if (EDIT_TOOLS.has(item.name) && typeof file === "string" && !DOC_FILE.test(file)) {
+        lastEdit = order;
+      }
+      const command = item.input?.command;
+      if (
+        item.name === "Bash" &&
+        typeof command === "string" &&
+        TEST_COMMANDS.some((test) => command.includes(test))
+      ) {
+        testRuns.push({ id: item.id, order });
+      }
+    }
+  }
+  if (lastEdit === -1) {
+    return false;
+  }
+  return !testRuns.some((testRun) => testRun.order > lastEdit && failed.get(testRun.id) !== true);
 }
 
 function main() {
@@ -86,7 +154,15 @@ function main() {
     return;
   }
 
-  const failures = [run("docs-check", process.execPath, ["scripts/checks/docs-check.mjs"{{#if LEAN}}, "--strict"{{/if}}])];
+  const failures = [run("docs-check", process.execPath, DOCS_CHECK)];
+  if (changed.some((path) => !DOC_FILE.test(path))) {
+    failures.push(runLine("{{CMD_LINT}}"));
+{{#if TYPESCRIPT}}
+{{#unless ADOPT}}
+    failures.push(runLine("{{CMD_TYPECHECK}}"));
+{{/unless}}
+{{/if}}
+  }
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
   const fallow = join("node_modules", ".bin", "fallow");
@@ -98,6 +174,11 @@ function main() {
   }
 {{/unless}}
 {{/if}}
+  if (typeof payload.transcript_path === "string" && untestedEdit(payload.transcript_path)) {
+    failures.push(
+      `No passing \`{{CMD_TEST_CHANGED}}\` run after your last code edit. Run it and read the output.`,
+    );
+  }
 
   const found = failures.filter((failure) => failure !== null);
   if (found.length > 0) {
