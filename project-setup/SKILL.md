@@ -20,7 +20,8 @@ and follow it directly. Slash commands below mean the named skill, not a require
 Use the active harness's available tools; do not assume Claude tools, plugins, or scheduling exist.
 Confirm agents used during intake. Set `CLAUDE_CODE` and `CLAUDE_SKILL_LINKS` only when Claude
 compatibility is wanted; other harnesses use `AGENTS.md`, shared skills, git hooks, and CI.
-Claude's Stop hook is optional convenience: every harness must run step 8 before handoff.
+Claude's hooks (Stop checks, PreToolUse guard) enforce what they can; every harness must still run
+step 8 before handoff.
 
 ## Prerequisites
 
@@ -237,7 +238,9 @@ Never pass `--force` without the user's yes; `--sync` never overwrites an edited
 | `scripts/scaffold.mjs` | Renderer: `{{VAR}}`, `{{#if}}/{{else}}/{{/if}}`, `{{#unless}}`, `{{#each APPS}}`, `__APP_DIR__` paths; lock file and `--sync`. |
 | `templates/scripts/checks/docs-check.mjs` | Ships into the project: placeholders, FILL markers, links, anchors, line budgets, stale skill catalog, dependencies missing from library-docs. |
 | `templates/scripts/skills/index.mjs` | Ships into the project: generates `.agents/skills-index.md` from each `SKILL.md`; `--check` for CI. |
-| `templates/scripts/checks/agent-stop.mjs` | Ships into the project: Claude Code Stop hook — docs-check + `fallow audit` on changed files, failures returned to the agent. |
+| `templates/scripts/checks/agent-stop.mjs` | Ships into the project: Claude Code Stop hook — docs-check, lint, typecheck and `fallow audit` on changed files, plus a transcript check for a passing test run after the last code edit; failures returned to the agent. |
+| `templates/scripts/checks/agent-guard.mjs` | Ships into the project: Claude Code PreToolUse guard — denies `--no-verify`, credentials in edits, `.env` reads and an unreviewed `gh pr create`; asks before pushing to the default branch or forcing. Observe-only when adopting; `--report` counts decisions. |
+| `templates/scripts/checks/deps-audit.mjs` | Ships into the project: CI audit of production dependencies, command chosen by lockfile. |
 | `references/upstream-reporting.md` | What to do when this skill has a bug or an inconsistency: severity rules, redaction, issue vs PR. |
 | `scripts/detect.mjs` | Read-only inventory of a target: mode, draft answers, tooling, layers, conflicts. |
 | `scripts/token-audit.mjs` | Read-only audit of always-loaded context (instructions, skills, MCP servers, plugins) against usage in recent transcripts. |

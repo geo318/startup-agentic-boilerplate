@@ -34,7 +34,7 @@ invariant needs to be short and obviously right, or it will erode.
 | D4 | Only the env module reads `process.env`; it validates at startup; `.env.example` stays in sync. | always | Biome `noProcessEnv` (off for the env module) | Scattered reads fail at runtime, deep in a request, instead of at boot. |
 | D5 | Migrations are a deliberate release step: never on startup, never in hosting builds. Read the SQL before applying. | DB | CI config + review | An automatic migration on deploy is irreversible at the worst possible moment. |
 | D6 | Auth-library upgrades are schema releases, patch versions included: never inside a grouped dependency PR; verify sign-in against a real DB. | auth library | review + dependabot ignore/grouping | (observed) two production sign-in outages from patch bumps whose builds passed. |
-| D7 | Secrets never in code, logs, docs, or `memory.md`. | always | review, secret scanning | — |
+| D7 | Secrets never in code, logs, docs, or `memory.md`. | always | `agent-guard.mjs` (credentials in edits, `.env` reads), GitHub push protection, review | — |
 | D8 | Money is integers in minor units with an explicit currency; time is stored in UTC with the tenant's zone applied at the edges. | payments / scheduling | types + tests | — |
 | D9 | Every request field is bounded by its schema: length, range, item count, closed shape. Free-form documents pass an allowlist before storage. | any API | schema library + `/security-audit` (walks the generated API schema) | (observed) strings with no limit were bounded only by the platform's payload cap. |
 | D10 | SQL goes through the ORM or bound parameters; search text is escaped for `LIKE`; sort and filter columns come from a closed set. | DB | lint (e.g. Ruff `S608`) + A3 | String-built SQL is where injection starts; one database layer makes it auditable. |
@@ -96,7 +96,7 @@ database, so intake does not offer them as a choice.
 | O1 | All scheduled production work runs on the job platform; no background loops or in-memory queues in serverless handlers. | jobs + serverless | review | Serverless instances freeze between requests; loops silently stop. |
 | O2 | A typecheck is not verification. Runtime behaviour is checked in the running app. | always | PR template | (observed) routes passed typecheck and 1,689 unit tests while mounted at an unreachable path. |
 | O3 | Jobs and webhooks are idempotent and re-check tenant state at execution time. | jobs/webhooks | tests | Every job and webhook will be retried or delivered twice eventually. |
-| O4 | Production dependencies carry no known advisory at release; a fix raises the package to its fixed version and nothing else. | always | `/security-audit` (`pnpm audit --prod`, `pip-audit`) or a CI job | (observed) ten denial-of-service advisories in a PDF parser were reachable through uploads. |
+| O4 | Production dependencies carry no known advisory at release; a fix raises the package to its fixed version and nothing else. | always | `deps-audit.mjs` in CI (npm/pnpm/bun by lockfile), `/security-audit` (`pip-audit` for Python) | (observed) ten denial-of-service advisories in a PDF parser were reachable through uploads. |
 | O5 | A serverless process imports only the SDKs it calls at start; the rest load on first use, and error-reporting auto-instrumentation that imports every installed SDK is off where they are unused. | serverless | import-time check (`-X importtime`, `--cpu-prof`) at 1 vCPU | (observed) about 3 s of every API cold start imported AI SDKs only the worker used. |
 | O6 | A hosting or runtime mode switch (response streaming, invoke mode, isolation level) is proved on a scratch copy first, with the back-out command written down before the live switch. | hosted services | deployment runbook | (observed) switching a function to response streaming returned empty bodies site-wide until it was backed out. |
 
@@ -106,6 +106,6 @@ database, so intake does not offer them as a choice.
 | --- | --- | --- | --- | --- |
 | P1 | Load a library's skill before writing code against it. | always | — | Model training data lags current framework majors. |
 | P2 | Same problem after one corrective attempt → stop and run `/recover`. | always | — | Patching patches pollutes context and degrades the code. |
-| P3 | Never push to the default branch without confirmation; conventional branch/commit names; never `--no-verify`. | git | hooks + CI | — |
+| P3 | Never push to the default branch without confirmation; conventional branch/commit names; never `--no-verify`. | git | `agent-guard.mjs` (denies `--no-verify`, asks before pushing to the default branch or forcing), git hooks, CI | — |
 | P4 | PRs list local checks with results; `do-not-merge` added once after opening, removed once verified on the final commit. | GitHub | merge-gate workflow | (observed) while CI did not run the full suite, the PR body was the only test gate. |
 | P5 | Docs change in the same change set as the behaviour (progress tracker, build plan, rule docs). | always | review / docs-check | Otherwise plans drift from reality between sessions. |

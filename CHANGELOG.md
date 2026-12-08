@@ -3,6 +3,23 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- Add a Claude Code PreToolUse guard (`scripts/checks/agent-guard.mjs`). It denies `--no-verify`,
+  credentials in edits, reads of real `.env` files, and `gh pr create` until `/review` (and
+  `/security-audit` for routes, auth, middleware, migrations, uploads or webhooks) has recorded
+  the head commit. It asks before a push to the default branch or a force push. Adopted repos
+  start in observe mode (log only); `--report` counts decisions so unused rules can be pruned.
+- The Stop hook runs lint and typecheck on code changes (no typecheck when adopting) and reads the
+  session transcript for a passing test run after the last code edit; an unreadable transcript
+  skips that check.
+- Settings deny reads and edits of real `.env` files and ask before publish, release,
+  `git reset --hard`, `git clean` and `rm -rf`.
+- CI audits production dependencies with `scripts/checks/deps-audit.mjs` (npm, pnpm or bun by
+  lockfile). Biome fails on skipped and focused tests; `REVIEW.md` flags a changed assertion
+  without a reason. `/security-audit` runs in a forked subagent. AI projects get eval-in-CI and
+  judge calibration rules.
+
 ## 0.1.11 — 2026-12-06
 
 - Add a `navigation` skill (UI projects) with hard rules N1–N9 and a navigation hard default in
