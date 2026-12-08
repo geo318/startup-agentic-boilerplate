@@ -4,12 +4,19 @@
 //
 //   Wired in .claude/settings.json → hooks.PreToolUse (Bash|Edit|Write). Reads the payload on stdin.
 //   agent-guard.mjs --report     counts of every decision in the log, per rule
+{{#if GITHUB}}
+{{#unless LEAN}}
+//   agent-guard.mjs --mark review|security-audit
+//                                record that the committed HEAD was checked (the pre-PR gate reads it)
+{{/unless}}
+{{/if}}
 //
-// Every deny/ask is appended to .git/agent-guard.log. Prune a rule that has not fired in 60 days.
-// Runs under both Node and Bun; no dependencies.
+// Every deny/ask is appended to agent-guard.log in the git dir, shared by all worktrees. Prune a
+// rule that has not fired in 60 days. Runs under both Node and Bun; no dependencies.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync{{#if GITHUB}}{{#unless LEAN}}, writeFileSync{{/unless}}{{/if}} } from "node:fs";
+import { join, resolve } from "node:path";
 
 // strict: deny blocks. observe: deny is only logged (ask still asks). Switch to strict once the log
 // shows a clean week.
@@ -19,9 +26,11 @@ const DEFAULT_BRANCH = "{{DEFAULT_BRANCH}}";
 {{#unless LEAN}}
 // A branch touching these paths also needs /security-audit before a PR. Edit for this project.
 const RISKY_PATHS = /(^|\/)(routes?|api|auth|middleware|migrations?|uploads?|webhooks?)(\/|\.)/;
+// A branch that changes only these needs no review gate (the docs-audit routine opens such PRs).
+const DOC_FILE = /\.(?:md|mdx|txt)$/i;
+const MARKS = ["review", "security-audit"];
 {{/unless}}
 {{/if}}
-const LOG = "agent-guard.log";
 
 // Real-looking credentials. Example values in docs and tests must not match these.
 const SECRETS = [
@@ -48,13 +57,18 @@ const READERS = new Set([
   "bat",
 ]);
 
-function git(args) {
-  const result = spawnSync("git", args, { encoding: "utf8" });
+function git(args, cwd) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
   return result.status === 0 ? result.stdout.trim() : "";
 }
 
-function gitPath(name) {
-  return git(["rev-parse", "--git-path", name]);
+function logPath(cwd) {
+  const common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd);
+  return common ? join(common, "agent-guard.log") : "";
+}
+
+function branch(cwd) {
+  return git(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd);
 }
 
 function readText(path) {
@@ -65,8 +79,8 @@ function readText(path) {
   }
 }
 
-// ponytail: heuristic shell parsing (heredocs and quoted text dropped, split on operators). It
-// catches ordinary commands, not deliberate obfuscation; git hooks and CI are the backstop.
+// ponytail: heuristic shell parsing (heredocs and quoted text dropped, split on operators, `cd`
+// followed). It catches ordinary commands, not obfuscation; git hooks and CI are the backstop.
 function segments(command) {
   return command
     .replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\s*\1\b/g, "")
@@ -76,25 +90,29 @@ function segments(command) {
     .filter((tokens) => tokens.length > 0);
 }
 
-function gitCall(tokens) {
+function gitCall(tokens, cwd) {
   const at = tokens.indexOf("git");
   if (at === -1) {
     return null;
   }
+  let dir = cwd;
   let index = at + 1;
   while (index < tokens.length && tokens[index].startsWith("-")) {
+    if (tokens[index] === "-C") {
+      dir = resolve(dir, tokens[index + 1] ?? ".");
+    }
     index += tokens[index] === "-C" || tokens[index] === "-c" ? 2 : 1;
   }
-  return { sub: tokens[index], args: tokens.slice(index + 1) };
+  return { sub: tokens[index], args: tokens.slice(index + 1), dir };
 }
 
-function pushTargetsDefault(args) {
+function pushTargetsDefault(args, cwd) {
   if (args.includes("--all") || args.includes("--mirror")) {
     return true;
   }
   const refspecs = args.filter((arg) => !arg.startsWith("-")).slice(1);
   if (refspecs.length === 0) {
-    return git(["symbolic-ref", "--quiet", "--short", "HEAD"]) === DEFAULT_BRANCH;
+    return branch(cwd) === DEFAULT_BRANCH;
   }
   return refspecs.some((refspec) => {
     const target = refspec
@@ -102,10 +120,7 @@ function pushTargetsDefault(args) {
       .split(":")
       .pop()
       .replace(/^refs\/heads\//, "");
-    return (
-      target === DEFAULT_BRANCH ||
-      (target === "HEAD" && git(["symbolic-ref", "--quiet", "--short", "HEAD"]) === DEFAULT_BRANCH)
-    );
+    return target === DEFAULT_BRANCH || (target === "HEAD" && branch(cwd) === DEFAULT_BRANCH);
   });
 }
 
@@ -118,41 +133,67 @@ function isForce(args) {
 {{#if GITHUB}}
 {{#unless LEAN}}
 
-function reviewedCommit(name) {
-  return readText(gitPath(name)).trim();
+// Per worktree: marks belong to the HEAD of the checkout that wrote them.
+function gitPath(name, cwd) {
+  return git(["rev-parse", "--path-format=absolute", "--git-path", name], cwd);
 }
 
-function branchChanges() {
+function branchChanges(cwd) {
   for (const ref of [`origin/${DEFAULT_BRANCH}`, DEFAULT_BRANCH]) {
-    const result = spawnSync("git", ["diff", "--name-only", `${ref}...HEAD`], { encoding: "utf8" });
+    const result = spawnSync("git", ["diff", "--name-only", `${ref}...HEAD`], {
+      cwd,
+      encoding: "utf8",
+    });
     if (result.status === 0) {
       return result.stdout.split("\n").filter(Boolean);
     }
   }
-  return [];
+  return null;
 }
 
-function missingReviews() {
-  const head = git(["rev-parse", "HEAD"]);
+function missingReviews(cwd) {
+  // No base to compare with: judge it as a code change.
+  const changed = branchChanges(cwd) ?? [""];
+  if (changed.every((path) => DOC_FILE.test(path))) {
+    return [];
+  }
+  const head = git(["rev-parse", "HEAD"], cwd);
+  const marked = (name) => readText(gitPath(`agent-${name}`, cwd)).trim() === head;
   const missing = [];
-  if (reviewedCommit("agent-review") !== head) {
+  if (!marked("review")) {
     missing.push("/review");
   }
-  if (
-    branchChanges().some((path) => RISKY_PATHS.test(path)) &&
-    reviewedCommit("agent-security-audit") !== head
-  ) {
+  if (changed.some((path) => RISKY_PATHS.test(path)) && !marked("security-audit")) {
     missing.push("/security-audit");
   }
   return missing;
 }
+
+function mark(name) {
+  if (!MARKS.includes(name)) {
+    console.error(`usage: agent-guard.mjs --mark <${MARKS.join("|")}>`);
+    process.exit(1);
+  }
+  if (git(["status", "--porcelain", "--untracked-files=all"]) !== "") {
+    console.error("Commit the checked changes first: the mark records the committed HEAD.");
+    process.exit(1);
+  }
+  const head = git(["rev-parse", "HEAD"]);
+  writeFileSync(gitPath(`agent-${name}`), `${head}\n`);
+  console.log(`Recorded ${name} of ${head.slice(0, 12)}.`);
+}
 {{/unless}}
 {{/if}}
 
-function checkBash(command) {
+function checkBash(command, cwd) {
   const found = [];
+  let dir = cwd;
   for (const tokens of segments(command)) {
-    const call = gitCall(tokens);
+    if (tokens[0] === "cd" && tokens.length === 2) {
+      dir = resolve(dir, tokens[1]);
+      continue;
+    }
+    const call = gitCall(tokens, dir);
     if (
       call?.sub === "commit" &&
       call.args.some((arg) => arg === "--no-verify" || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(arg))
@@ -178,7 +219,7 @@ function checkBash(command) {
           "Force push rewrites shared history; it needs an explicit yes.",
         ]);
       }
-      if (pushTargetsDefault(call.args)) {
+      if (pushTargetsDefault(call.args, call.dir)) {
         found.push([
           "ask",
           "push-default",
@@ -195,15 +236,17 @@ function checkBash(command) {
     }
 {{#if GITHUB}}
 {{#unless LEAN}}
-    if (tokens[0] === "gh" && tokens[1] === "pr" && tokens[2] === "create") {
-      const missing = missingReviews();
-      if (missing.length > 0) {
-        found.push([
-          "deny",
-          "pr-without-review",
-          `Run ${missing.join(" and ")} on the current commit before opening a PR; each records the commit it checked.`,
-        ]);
-      }
+    const opensPr =
+      tokens[0] === "gh" &&
+      ((tokens[1] === "pr" && tokens[2] === "create") ||
+        (tokens[1] === "stack" && tokens[2] === "submit"));
+    const missing = opensPr ? missingReviews(dir) : [];
+    if (missing.length > 0) {
+      found.push([
+        "deny",
+        "pr-without-review",
+        `Run ${missing.join(" and ")} on the committed HEAD, then record each with \`{{RUNTIME}} scripts/checks/agent-guard.mjs --mark <review|security-audit>\`.`,
+      ]);
     }
 {{/unless}}
 {{/if}}
@@ -223,19 +266,21 @@ function checkEdit(text) {
     : [];
 }
 
-function log(decision, rule) {
-  const path = gitPath(LOG);
-  if (path) {
-    appendFileSync(
-      path,
-      `${JSON.stringify({ time: new Date().toISOString(), rule, decision, mode: MODE })}\n`,
-    );
+function log(found, cwd) {
+  try {
+    const path = logPath(cwd);
+    const time = new Date().toISOString();
+    for (const [decision, rule] of found) {
+      appendFileSync(path, `${JSON.stringify({ time, rule, decision, mode: MODE })}\n`);
+    }
+  } catch {
+    // Logging is best effort; the decision already went out.
   }
 }
 
 function report() {
   const counts = new Map();
-  for (const line of readText(gitPath(LOG)).split("\n").filter(Boolean)) {
+  for (const line of readText(logPath()).split("\n").filter(Boolean)) {
     try {
       const entry = JSON.parse(line);
       const key = `${entry.rule} ${entry.decision} (${entry.mode})`;
@@ -256,43 +301,49 @@ function report() {
 }
 
 function main() {
-  process.chdir(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
   if (process.argv.includes("--report")) {
     report();
     return;
   }
+{{#if GITHUB}}
+{{#unless LEAN}}
+  if (process.argv[2] === "--mark") {
+    mark(process.argv[3]);
+    return;
+  }
+{{/unless}}
+{{/if}}
   let payload;
   try {
     payload = JSON.parse(readFileSync(0, "utf8") || "{}");
   } catch {
     return;
   }
+  // The session may be working in a worktree; judge git state where the command runs.
+  const cwd = payload.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   const input = payload.tool_input ?? {};
   let found = [];
   if (payload.tool_name === "Bash" && typeof input.command === "string") {
-    found = checkBash(input.command);
+    found = checkBash(input.command, cwd);
   } else if (payload.tool_name === "Write" && typeof input.content === "string") {
     found = checkEdit(input.content);
   } else if (payload.tool_name === "Edit" && typeof input.new_string === "string") {
     found = checkEdit(input.new_string);
   }
-  for (const [decision, rule] of found) {
-    log(decision, rule);
-  }
   const deny = MODE === "strict" ? found.filter(([decision]) => decision === "deny") : [];
   const decided = deny.length > 0 ? deny : found.filter(([decision]) => decision === "ask");
-  if (decided.length === 0) {
-    return;
+  if (decided.length > 0) {
+    process.stdout.write(
+      JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: decided[0][0],
+          permissionDecisionReason: decided.map(([, , reason]) => reason).join(" "),
+        },
+      }),
+    );
   }
-  process.stdout.write(
-    JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: decided[0][0],
-        permissionDecisionReason: decided.map(([, , reason]) => reason).join(" "),
-      },
-    }),
-  );
+  log(found, cwd);
 }
 
 main();

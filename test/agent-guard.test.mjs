@@ -76,27 +76,62 @@ test("guard blocks hook bypasses, secrets and env reads, and asks before risky p
   assert.equal(decide({ tool_name: "Read", tool_input: { file_path: ".env" } }), "allow", "Read is left to settings");
 });
 
-test("guard requires /review, and /security-audit for risky paths, before gh pr create", () => {
-  const { dir, git, bash } = project();
-  const mark = (name, sha) => writeFileSync(join(dir, git("rev-parse", "--git-path", name)), `${sha}\n`);
+test("guard requires /review, and /security-audit for risky paths, before a PR opens", () => {
+  const { dir, git, guard, bash } = project();
+  const markHead = (name) => guard({}, ["--mark", name]);
+  const commit = (path, message) => {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), `// ${message}\n`);
+    git("add", ".");
+    git("commit", "-qm", message);
+  };
+  commit("docs/notes.md", "docs: notes");
+  assert.equal(bash("gh pr create --fill"), "allow", "docs-only branches (the docs-audit routine) need no review");
+
+  commit("src/app.ts", "feat: app");
   assert.equal(bash("gh pr create --fill"), "deny");
-  mark("agent-review", git("rev-parse", "HEAD"));
+  assert.equal(bash("gh stack submit"), "deny", "gh stack opens PRs too");
+  writeFileSync(join(dir, "src/app.ts"), "// dirty\n");
+  const dirty = markHead("review");
+  assert.equal(dirty.status, 1);
+  assert.match(dirty.stderr, /Commit the checked changes first/);
+  git("checkout", "--", "src/app.ts");
+  assert.equal(markHead("review").status, 0);
+  assert.equal(markHead("other").status, 1, "unknown marks are refused");
   assert.equal(bash("gh pr create --fill"), "allow");
 
-  mkdirSync(join(dir, "src/routes"), { recursive: true });
-  writeFileSync(join(dir, "src/routes/users.ts"), "export {};\n");
-  git("add", ".");
-  git("commit", "-qm", "feat: add users route");
-  assert.equal(bash("gh pr create --fill"), "deny", "stale review marker");
-  mark("agent-review", git("rev-parse", "HEAD"));
-  const missingAudit = spawnSync(process.execPath, [join(dir, "scripts/checks/agent-guard.mjs")], {
-    cwd: dir, input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr create" } }), encoding: "utf8",
-    env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
-  });
+  commit("src/routes/users.ts", "feat: add users route");
+  assert.equal(bash("gh pr create --fill"), "deny", "stale review mark");
+  markHead("review");
+  const missingAudit = guard({ tool_name: "Bash", tool_input: { command: "gh pr create" } });
   assert.match(missingAudit.stdout, /\/security-audit/);
   assert.doesNotMatch(missingAudit.stdout, /\/review and/);
-  mark("agent-security-audit", git("rev-parse", "HEAD"));
+  markHead("security-audit");
   assert.equal(bash("gh pr create --fill"), "allow");
+});
+
+test("guard judges git state in the worktree the command runs in, and logs to the shared git dir", () => {
+  const { dir, git, guard, decide } = project();
+  git("checkout", "-q", "main");
+  const tree = join(dir, ".worktrees/task");
+  git("worktree", "add", "-q", tree, "-b", "feat/task");
+  const push = (command, cwd) => decide({ tool_name: "Bash", cwd, tool_input: { command } });
+  assert.equal(push("git push", dir), "ask", "main checkout is on the default branch");
+  assert.equal(push("git push", tree), "allow", "the worktree is on its own branch");
+  assert.equal(push(`cd ${tree} && git push`, dir), "allow", "cd is followed");
+  assert.equal(push(`git -C ${tree} push`, dir), "allow", "-C is followed");
+  assert.equal(push("cd .. && git push origin main", tree), "ask");
+  mkdirSync(join(tree, "src"));
+  writeFileSync(join(tree, "src/app.ts"), "export {};\n");
+  spawnSync("git", ["add", "."], { cwd: tree });
+  spawnSync("git", ["-c", "user.name=F", "-c", "user.email=f@example.test", "commit", "-qm", "feat: app"], { cwd: tree });
+  assert.equal(push("gh pr create", tree), "deny");
+  const mark = spawnSync(process.execPath, [join(tree, "scripts/checks/agent-guard.mjs"), "--mark", "review"], { cwd: tree, encoding: "utf8" });
+  assert.equal(mark.status, 0, mark.stderr);
+  assert.equal(push("gh pr create", tree), "allow", "the mark written in the worktree is read there");
+  const report = guard({}, ["--report"]);
+  assert.match(report.stdout, /push-default ask/);
+  assert.match(report.stdout, /pr-without-review deny/);
 });
 
 test("adopted repos observe: denies are logged, not enforced, and --report counts them", () => {
@@ -116,6 +151,14 @@ for (const flags of [{ LEAN: true }, { GITHUB: false }, { TYPESCRIPT: false }]) 
     const source = readFileSync(join(dir, "scripts/checks/agent-guard.mjs"), "utf8");
     const gated = flags.TYPESCRIPT === false;
     assert.equal(source.includes("RISKY_PATHS"), gated);
+    assert.equal(source.includes("--mark"), gated);
+    assert.equal(source.includes("function gitPath"), gated, "no helper renders without its user");
+    const settings = readFileSync(join(dir, ".claude/settings.json"), "utf8");
+    assert.equal(settings.includes("agent-guard.mjs --mark"), gated);
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/app.ts"), "export {};\n");
+    spawnSync("git", ["add", "."], { cwd: dir });
+    spawnSync("git", ["-c", "user.name=F", "-c", "user.email=f@example.test", "commit", "-qm", "feat: app"], { cwd: dir });
     assert.equal(bash("gh pr create --fill"), gated ? "deny" : "allow");
     assert.equal(spawnSync(process.execPath, ["--check", join(dir, "scripts/checks/agent-guard.mjs")]).status, 0);
   });
@@ -129,4 +172,12 @@ test("settings register the guard and keep real env files out of the session", (
   assert.ok(settings.permissions.deny.includes("Read(./.env)"));
   assert.ok(!settings.permissions.deny.some((rule) => rule.includes(".env.example") || rule === "Read(./.env.*)"));
   assert.ok(settings.permissions.ask.includes("Bash(gh release create *)"));
+});
+
+test("review skills tell the session to record marks only where the guard ships", () => {
+  for (const [flags, expected] of [[{}, true], [{ CLAUDE_CODE: false }, false], [{ GITHUB: false }, false]]) {
+    const { dir } = project(flags);
+    assert.equal(readFileSync(join(dir, ".agents/skills/review/SKILL.md"), "utf8").includes("--mark review"), expected, JSON.stringify(flags));
+    assert.equal(readFileSync(join(dir, ".agents/skills/security-audit/SKILL.md"), "utf8").includes("--mark\n  security-audit"), expected);
+  }
 });

@@ -9,7 +9,15 @@
       "Edit(./.env)",
       "Edit(./.env.local)",
       "Edit(./.env.*.local)",
-      "Edit(./.env.production)"
+      "Edit(./.env.production)",
+      "Read(./**/.env)",
+      "Read(./**/.env.local)",
+      "Read(./**/.env.*.local)",
+      "Read(./**/.env.production)",
+      "Edit(./**/.env)",
+      "Edit(./**/.env.local)",
+      "Edit(./**/.env.*.local)",
+      "Edit(./**/.env.production)"
     ],
     "ask": [
       "Bash(npm publish *)",
@@ -30,6 +38,11 @@
       "Bash({{RUNTIME}} scripts/checks/docs-check.mjs)",
       "Bash({{RUNTIME}} scripts/checks/docs-check.mjs *)",
       "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --report)",
+{{#if GITHUB}}
+{{#unless LEAN}}
+      "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --mark *)",
+{{/unless}}
+{{/if}}
       "Bash({{RUNTIME}} scripts/git/conventions.mjs *)",
       "Bash({{RUNTIME}} scripts/skills/index.mjs)",
       "Bash({{RUNTIME}} scripts/skills/index.mjs *)",

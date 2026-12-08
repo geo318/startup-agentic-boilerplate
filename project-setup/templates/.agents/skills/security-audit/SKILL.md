@@ -88,7 +88,11 @@ Verdict: <one sentence>
 - Keep exploit detail for a vulnerability in someone else's code out of public issues.
 - Fix nothing unless asked. When asked, one commit and one surgical test per concern, and the
   pull request lists what was not verified.
-- When no finding is open or the developer has decided on each, commit the audited changes, then
-  record the commit for the pre-PR check:
-  `git rev-parse HEAD > "$(git rev-parse --git-path agent-security-audit)"`. A commit made after
-  recording needs a new audit.
+{{#if CLAUDE_CODE}}
+{{#if GITHUB}}
+- End the report with: "Record with `{{RUNTIME}} scripts/checks/agent-guard.mjs --mark
+  security-audit` once the audited changes are committed and each finding is decided." The
+  requesting session runs it; the guard blocks `gh pr create` on risky paths until it matches
+  `HEAD`.
+{{/if}}
+{{/if}}
