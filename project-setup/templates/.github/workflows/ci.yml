@@ -65,6 +65,8 @@ jobs:
 {{/if}}
       - name: Install
         run: "{{CMD_INSTALL_CI}}"
+      - name: Dependency advisories
+        run: "{{RUNTIME}} scripts/checks/deps-audit.mjs"
       - name: Docs
         run: "{{RUNTIME}} scripts/checks/docs-check.mjs{{#if LEAN}} --strict{{/if}}"
       - name: Lint
