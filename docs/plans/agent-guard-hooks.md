@@ -4,8 +4,17 @@ Status: implemented on `feat/agent-guard-hooks`. Deviations from the plan:
 
 - `AGENTS.md` is unchanged: it sits at its token budget, and its "run the checks even without a
   completion hook" line is still true. The guard is documented in delivery.md instead.
-- Review markers are recorded after committing, because the pre-PR check compares them with
-  `HEAD`.
+- Marks are written by `agent-guard.mjs --mark review|security-audit`. It is allowlisted, and it
+  refuses a dirty tree, because the gate compares the mark with `HEAD`. The forked
+  `/security-audit` ends its report with the command, and the requesting session runs it.
+- Found in review and added:
+  - the guard and the Stop hook use the payload `cwd`, so worktrees work;
+  - the log lives in the common git dir;
+  - docs-only branches skip the gate, so the docs-audit routine can open its PR;
+  - `gh stack submit` is gated too;
+  - piped test runs do not count;
+  - the Stop hook caches its last green tree;
+  - the `.env` denies cover nested apps.
 - `bun audit` has no production-only flag, so in bun projects dev dependencies count too.
 - The rendered scripts are formatted to pass Biome in every variant. That also fixed two lean
   formatting issues in the Stop hook that predate this work.
