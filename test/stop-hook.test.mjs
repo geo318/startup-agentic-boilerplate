@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -112,8 +112,11 @@ test("Stop hook reads the transcript for a passing test run after the last code 
   const result = (id, isError) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: isError }] } });
   const edit = [use("e1", "Edit", { file_path: join(dir, "app.ts") }), result("e1", false)];
   const test = (id, isError, command = "npm run test:changed") => [use(id, "Bash", { command }), result(id, isError)];
+  const transcripts = mkdtempSync(join(tmpdir(), "transcripts-"));
+  const green = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-path", "agent-stop.green"], { cwd: dir, encoding: "utf8" }).stdout.trim();
   const check = (entries) => {
-    const transcript = join(dir, `${Math.random()}.jsonl`);
+    rmSync(green, { force: true });
+    const transcript = join(transcripts, `${Math.random()}.jsonl`);
     writeFileSync(transcript, `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\nnot json\n`);
     return stop({ transcript_path: transcript });
   };
@@ -123,8 +126,36 @@ test("Stop hook reads the transcript for a passing test run after the last code 
   assert.equal(check([...edit, ...test("t1", false)]).status, 0);
   assert.equal(check([...edit, ...test("t1", false, "npm test -- app")]).status, 0, "full suite counts");
   assert.equal(check([...edit, ...test("t1", true)]).status, 2, "a failing run does not count");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed 2>&1 | tail -5")]).status, 2, "a piped run proves nothing");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed || true")]).status, 0, "|| is not a pipe");
   assert.equal(check([...test("t1", false), ...edit]).status, 2, "a run before the edit does not count");
   assert.equal(check([use("d1", "Edit", { file_path: join(dir, "README.md") })]).status, 0, "doc edits need no tests");
   assert.equal(stop({ transcript_path: join(dir, "missing.jsonl") }).status, 0, "unreadable transcript fails open");
   assert.equal(check([{ unexpected: "shape" }]).status, 0, "unknown format fails open");
+});
+
+test("Stop hook skips its checks while the tree is unchanged since the last green run", () => {
+  const { dir, stop } = project();
+  const runs = join(mkdtempSync(join(tmpdir(), "lint-runs-")), "count");
+  writeFileSync(join(dir, "lint.mjs"), `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(runs)}, "x");\n`);
+  assert.equal(stop().status, 0);
+  assert.equal(stop().status, 0);
+  assert.equal(readFileSync(runs, "utf8"), "x", "second stop on the same tree runs nothing");
+  writeFileSync(join(dir, "app.ts"), "export const changed = 2;\n");
+  assert.equal(stop().status, 0);
+  assert.equal(readFileSync(runs, "utf8"), "xx", "an edit runs the checks again");
+});
+
+test("Stop hook checks the worktree the session is in", () => {
+  const { dir, stop } = project();
+  const git = (...args) => spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: dir, encoding: "utf8" });
+  git("add", ".");
+  git("commit", "-qm", "clean main");
+  const tree = join(dir, ".worktrees/task");
+  assert.equal(git("worktree", "add", "-q", tree, "-b", "feat/task").status, 0);
+  writeFileSync(join(tree, "lint.mjs"), 'console.error("worktree lint ran"); process.exit(3);\n');
+  assert.equal(stop().status, 0, "the main checkout is clean");
+  const result = stop({ cwd: tree });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /worktree lint ran/);
 });

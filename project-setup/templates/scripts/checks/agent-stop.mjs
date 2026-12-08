@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Claude Code Stop hook: before the agent hands back, run the fast checks on what it changed and
 // return failures to it (exit 2), so code and docs are fixed in the same turn, not at push time.
-// It also reads the session transcript instead of trusting the agent's word that tests ran.
+// It also reads the session transcript instead of trusting the agent's word that tests ran, and
+// skips everything when the working tree is unchanged since the last green run.
 //
 //   Wired in .claude/settings.json → hooks.Stop. Reads the hook payload on stdin.
 //
@@ -10,13 +11,13 @@
 import { spawnSync } from "node:child_process";
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 {{else}}
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 {{/unless}}
 {{else}}
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 {{/if}}
 
 const MAX_LINES = 30;
@@ -28,6 +29,7 @@ const CODE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
 const DOC_FILE = /\.(?:md|mdx|txt)$/i;
 const EDIT_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
 const TEST_COMMANDS = ["{{CMD_TEST_CHANGED}}", "{{CMD_TEST}}"];
+const PIPE = /(^|[^|])\|(?!\|)/;
 
 function run(label, command, args, shell = false) {
   const result = spawnSync(command, args, {
@@ -75,6 +77,29 @@ function branchChanges() {
   return [];
 }
 
+function git(args, options = {}) {
+  const result = spawnSync("git", args, { encoding: "utf8", ...options });
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+function gitPath(name) {
+  return git(["rev-parse", "--path-format=absolute", "--git-path", name]);
+}
+
+// A tree id for every tracked and untracked file. Its own index keeps git's stat cache, so a stop
+// rehashes only what changed. ponytail: the blobs land in the object store; git gc prunes them.
+function snapshot() {
+  const index = gitPath("agent-stop.index");
+  if (!index) {
+    return "";
+  }
+  const env = { ...process.env, GIT_INDEX_FILE: index };
+  if (spawnSync("git", ["add", "--all"], { env }).status !== 0) {
+    return "";
+  }
+  return git(["write-tree"], { env });
+}
+
 function readLines(path) {
   try {
     return readFileSync(path, "utf8").split("\n");
@@ -118,9 +143,11 @@ function untestedEdit(transcriptPath) {
         lastEdit = order;
       }
       const command = item.input?.command;
+      // A piped run reports the last command's status, so it proves nothing about the tests.
       if (
         item.name === "Bash" &&
         typeof command === "string" &&
+        !PIPE.test(command) &&
         TEST_COMMANDS.some((test) => command.includes(test))
       ) {
         testRuns.push({ id: item.id, order });
@@ -139,7 +166,9 @@ function main() {
   if (payload.stop_hook_active === true) {
     return;
   }
-  process.chdir(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+  // The session may be working in a worktree: check the checkout it is in.
+  const cwd = payload.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  process.chdir(git(["rev-parse", "--show-toplevel"], { cwd }) || cwd);
 
   const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], {
     encoding: "utf8",
@@ -151,6 +180,11 @@ function main() {
     .map((line) => line.slice(3))
     .concat(committed);
   if (changed.length === 0) {
+    return;
+  }
+  const tree = snapshot();
+  const green = gitPath("agent-stop.green");
+  if (tree !== "" && readLines(green)[0] === tree) {
     return;
   }
 
@@ -176,7 +210,7 @@ function main() {
 {{/if}}
   if (typeof payload.transcript_path === "string" && untestedEdit(payload.transcript_path)) {
     failures.push(
-      `No passing \`{{CMD_TEST_CHANGED}}\` run after your last code edit. Run it and read the output.`,
+      `No passing \`{{CMD_TEST_CHANGED}}\` run after your last code edit. Run it unpiped (a pipe reports the last command's status) and read the output.`,
     );
   }
 
@@ -186,6 +220,9 @@ function main() {
       `Checks failed on your changes. Fix them before finishing:\n\n${found.join("\n\n")}`,
     );
     process.exit(2);
+  }
+  if (tree !== "" && green !== "") {
+    writeFileSync(green, `${tree}\n`);
   }
 }
 
