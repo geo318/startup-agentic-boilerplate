@@ -39,6 +39,8 @@ Report at most five Nits per review.
 ## Always check
 
 - New behavior has a test that would fail without it; a bug fix carries a regression test.
+- A change to an existing test assertion in the same PR as the code it covers says why in the PR;
+  otherwise the test was bent to pass.
 - No secrets, tokens, or personal data in code, logs, or error messages.
 {{#if HAS_AUTH}}
 - Every new route or action checks authorization for the route and for each row it touches.

@@ -56,6 +56,10 @@ overrides: [
 A rule the existing code breaks everywhere (e.g. file naming in a camelCase repo) is not added;
 record it as a divergence instead.
 
+Keep or add the existing linter's rules against skipped and focused tests (oxlint:
+`jest/no-disabled-tests` and `jest/no-focused-tests`, or their `vitest/` equivalents); they stop
+an agent from silencing a red test instead of fixing the code.
+
 ## New-code-only lint
 
 The gates run `lint:changed` (`CMD_LINT` in the answers); `lint` stays the full run.
