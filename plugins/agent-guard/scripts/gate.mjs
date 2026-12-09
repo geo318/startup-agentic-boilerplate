@@ -479,7 +479,8 @@ function guard() {
   const input = payload.tool_input ?? {};
   const settings = config(root);
   const tool = typeof payload.tool_name === "string" ? payload.tool_name : "";
-  const path = typeof input.file_path === "string" ? input.file_path : "";
+  // Windows sends `C:\repo\src\app.ts`; every path rule is written with forward slashes.
+  const path = typeof input.file_path === "string" ? input.file_path.replaceAll("\\", "/") : "";
   let found = projectRules(settings.rules, "tool", tool);
   if (tool === "Bash" && typeof input.command === "string") {
     found.push(...checkBash(input.command, cwd, settings.defaultBranch, typeof payload.agent_id === "string"));

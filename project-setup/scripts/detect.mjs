@@ -163,7 +163,8 @@ function detectMode(root) {
 
 // Which token-saving tools are installed on this machine (see references/token-tools.md).
 function tokenTools() {
-  const onPath = (cmd) => spawnSync("which", [cmd], { encoding: "utf8" }).status === 0;
+  const which = process.platform === "win32" ? "where" : "which";
+  const onPath = (cmd) => spawnSync(which, [cmd], { encoding: "utf8" }).status === 0;
   const registry = join(homedir(), ".claude/plugins/installed_plugins.json");
   const plugins = existsSync(registry) ? readFileSync(registry, "utf8") : "";
   return { rtk: onPath("rtk"), headroom: onPath("headroom"), ponytail: plugins.includes("ponytail@") };

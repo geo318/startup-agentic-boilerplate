@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -291,7 +291,8 @@ test("only the window is counted: old lines, old files and unreadable lines are 
 test("--project narrows to one project's sessions", () => {
   const dir = logs({
     [`${slug(APP)}/one.jsonl`]: app().text(),
-    "-work-py/a.jsonl": session("/work/py").prompt("fix").edit("/work/py/main.py").bash("pytest", true).say("Fixed.").text(),
+    // --project is resolved first, so on Windows the folder name carries the drive letter.
+    [`${slug(resolve("/work/py"))}/a.jsonl`]: session("/work/py").prompt("fix").edit("/work/py/main.py").bash("pytest", true).say("Fixed.").text(),
   });
   assert.equal(json(dir).sessions, 2);
   const one = json(dir, "--project", "/work/py");

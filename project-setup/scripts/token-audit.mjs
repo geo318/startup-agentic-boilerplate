@@ -102,7 +102,10 @@ const codexServers = codexConfigFiles.flatMap((path) =>
 const mcpServers = [...new Set([...claudeServers, ...codexServers])];
 
 // Usage from the project's transcripts (newest 40).
-const transcripts = join(home, ".claude/projects", root.replace(/[/.]/g, "-"));
+// Claude Code names a project's folder after its path, with every other character as a dash
+// (`C:\work\app` is `C--work-app`). The older reading, slashes and dots only, is kept as a fallback.
+const folders = [/[^a-zA-Z0-9]/g, /[/.]/g].map((other) => join(home, ".claude/projects", root.replace(other, "-")));
+const transcripts = folders.find(existsSync) ?? folders[0];
 const used = { mcp: {}, skills: {}, sessions: 0 };
 const files = (harness === "codex" ? [] : dirs(transcripts))
   .filter((f) => f.endsWith(".jsonl"))

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -22,10 +22,14 @@ test("deps-audit picks the audit from the lockfile and CI runs it", () => {
   const bin = join(dir, "fake-bin");
   mkdirSync(bin);
   for (const tool of ["npm", "pnpm", "bun"]) {
-    writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*"\nexit 4\n`, { mode: 0o755 });
+    // A stand-in package manager: a shell script, and on Windows the .cmd file a real one ships as.
+    if (process.platform === "win32") writeFileSync(join(bin, `${tool}.cmd`), `@echo off\r\necho ${tool} %*\r\nexit /b 4\r\n`);
+    else writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*"\nexit 4\n`, { mode: 0o755 });
   }
+  // Windows names the variable `Path`; setting a second `PATH` beside it would be a coin toss.
+  const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
   const audit = (cwd) => spawnSync(process.execPath, [join(dir, "scripts/checks/deps-audit.mjs")], {
-    cwd, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    cwd, encoding: "utf8", env: { ...process.env, [pathKey]: `${bin}${delimiter}${process.env[pathKey]}` },
   });
   const app = mkdtempSync(join(tmpdir(), "deps-audit-"));
   assert.equal(audit(app).status, 0, "no package.json: nothing to audit");

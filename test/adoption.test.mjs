@@ -26,13 +26,17 @@ test("documented changed-file lint preserves filenames, skips empty changes, and
   mkdirSync(bin, { recursive: true });
   const log = join(dir, "calls.jsonl");
   for (const name of ["biome", "oxlint"]) {
-    const path = join(bin, name);
+    // On Windows a package binary is a .cmd file beside its script, as npm writes them.
+    const path = join(bin, process.platform === "win32" ? `${name}.cjs` : name);
+    if (process.platform === "win32") writeFileSync(join(bin, `${name}.cmd`), `@echo off\r\nnode "%~dp0${name}.cjs" %*\r\n`);
     writeFileSync(path, `#!/usr/bin/env node\nconst fs = require("node:fs");\nfs.appendFileSync(process.env.LINT_LOG, JSON.stringify([${JSON.stringify(name)}, ...process.argv.slice(2)]) + "\\n");\nprocess.exit(Number(process.env.LINT_EXIT || 0));\n`);
     chmodSync(path, 0o755);
   }
+  // Windows names the variable `Path`; setting a second `PATH` beside it would be a coin toss.
+  const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
   const run = (exit = "0") => spawnSync(process.execPath, [script], {
     cwd: repo, encoding: "utf8",
-    env: { ...process.env, PATH: bin + delimiter + process.env.PATH, LINT_LOG: log, LINT_EXIT: exit },
+    env: { ...process.env, [pathKey]: bin + delimiter + process.env[pathKey], LINT_LOG: log, LINT_EXIT: exit },
   });
   assert.equal(run().status, 0);
   assert.equal(existsSync(log), false, "no files must not invoke a whole-repo lint");

@@ -31,10 +31,13 @@ if (cmd === "install") {
   // Installed as a dependency of the target: link into node_modules so `npm update` updates the skill.
   const dep = join(target, "node_modules/@geo318/agentic-boilerplate/project-setup");
   const linked = !global && existsSync(dep);
-  if (linked) symlinkSync(relative(dirname(dest), dep), dest);
-  else if (flags.includes("--link")) symlinkSync(skill, dest);
+  // A Windows symlink needs Developer Mode or an admin shell; a junction does not, and Node
+  // turns its target into an absolute path. Elsewhere the type is ignored.
+  const link = (to, from) => symlinkSync(to, from, "junction");
+  if (linked) link(relative(dirname(dest), dep), dest);
+  else if (flags.includes("--link")) link(skill, dest);
   else cpSync(skill, dest, { recursive: true });
-  symlinkSync("../../.agents/skills/project-setup", claude);
+  link("../../.agents/skills/project-setup", claude);
   console.log(`installed → ${dest}${linked ? " (linked to node_modules)" : ""}\nClaude Code link → ${claude}`);
   if (!flags.includes("--no-count")) count("install");
 } else if (cmd === "sync") {

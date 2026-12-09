@@ -735,7 +735,8 @@ function main() {
   const tool = typeof payload.tool_name === "string" ? payload.tool_name : "";
   const config = readConfig(cwd);
   const mode = config.mode === "observe" || config.mode === "strict" ? config.mode : DEFAULT_MODE;
-  const path = typeof input.file_path === "string" ? input.file_path : "";
+  // Windows sends `C:\repo\src\app.ts`; every path rule is written with forward slashes.
+  const path = typeof input.file_path === "string" ? input.file_path.replaceAll("\\", "/") : "";
   let found = projectRules(config, "tool", tool);
   if (tool === "Bash" && typeof input.command === "string") {
     found.push(...checkBash(input.command, cwd));
