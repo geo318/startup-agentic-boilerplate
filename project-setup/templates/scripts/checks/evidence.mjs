@@ -2,16 +2,18 @@
 // Shows the reviewer what was proven for a pull request's head commit, in one comment.
 //
 //   evidence.mjs publish [--remote origin] [--dry-run] [--quiet]
-//       On the author's machine (the pre-push hook runs it): packs the marks recorded for HEAD
-//       (review, security-audit, proof, verify) and the /verify screenshots into one commit and
-//       pushes it to refs/agent-evidence/<HEAD sha>. That ref is no branch: it is in no branch
-//       list and never merges. Does nothing when HEAD has no mark and no screenshot, or when
+//       On the author's machine: packs the marks recorded for HEAD (review, security-audit,
+//       proof, verify) and the /verify screenshots into one commit and pushes it to
+//       refs/agent-evidence/<HEAD sha> on the remote. That ref is no branch: it is in no branch
+//       list and never merges. The agent guard runs this when the agent pushes or opens a PR,
+//       with the remote that push goes to; run it by hand after pushing from a terminal. Does nothing when HEAD has no mark and no screenshot, or when
 //       .claude/agent-guard.json has "off": ["evidence"]. The screenshots become readable by
 //       everyone who can read the repository.
 //   evidence.mjs comment [--print] [--require review,proof] [--remote origin]
 //       In CI on a pull request: reads that ref for the PR's head commit and posts or updates
 //       one comment. Says so when the newest evidence is for an older commit. Silent when the
 //       PR has none, unless --require names marks the head commit must carry: then it fails.
+//       A comment from before a rebase that dropped its commits is rewritten to say so.
 //       --print writes the comment to stdout and posts nothing.
 //
 // Marks are written on the author's machine by the checks that earn them, and the guard blocks
@@ -125,7 +127,7 @@ function publish(args) {
     throw new Error("Could not write the evidence commit.");
   }
   const remote = option(args, "--remote") ?? "origin";
-  // --no-verify: the pre-push hook runs this script, and must not run again for this push.
+  // --no-verify: the pre-push checks are for code, and this push carries none.
   const push = spawnSync("git", ["push", "--quiet", "--no-verify", "--force", remote, `${commit}:${REF}/${head}`], {
     encoding: "utf8",
   });
@@ -213,6 +215,10 @@ function body({ evidence, head, required, server, repository }) {
   const short = (sha) => `\`${sha.slice(0, 7)}\``;
   const source =
     "Recorded on the author's machine by the checks themselves and carried here by `evidence.mjs`. A check that is not recorded was not needed for this change or was not run. What CI ran itself is in the checks on this pull request.";
+  if (!evidence && required.length === 0) {
+    // Only written over an earlier comment: its commits left the pull request.
+    return `${MARKER}\n### No evidence for ${short(head)}\n\nThe evidence shown here before was for commits that are no longer in this pull request (the history was rewritten, or the evidence was removed). Nothing is recorded for the head commit: rerun the checks on it and push again.`;
+  }
   if (!evidence) {
     return `${MARKER}\n### No evidence for ${short(head)}\n\nNo evidence was published for this pull request, and it needs: ${required.join(", ")}. Run the missing checks on the head commit and push again.`;
   }
@@ -224,7 +230,8 @@ function body({ evidence, head, required, server, repository }) {
   return `${MARKER}\n### Evidence for ${short(head)}\n\n${table(evidence)}${gallery(evidence, server, repository)}\n\n${source}${when}`;
 }
 
-async function upsert(text, { api, repository, number, token }) {
+// `existingOnly`: rewrite the comment if the pull request has one, and never start one.
+async function upsert(text, { api, repository, number, token, existingOnly = false }) {
   const headers = {
     accept: "application/vnd.github+json",
     authorization: `Bearer ${token}`,
@@ -246,6 +253,9 @@ async function upsert(text, { api, repository, number, token }) {
   }
   if (mine?.body === text) {
     return "unchanged";
+  }
+  if (!mine && existingOnly) {
+    return "absent";
   }
   const response = await fetch(mine ? `${api}/repos/${repository}/issues/comments/${mine.id}` : comments, {
     method: mine ? "PATCH" : "POST",
@@ -271,35 +281,40 @@ async function comment(args) {
   const evidence = newestEvidence(option(args, "--remote") ?? "origin", head, base);
   const missing = required.filter((name) => !(evidence?.behind === 0 && evidence.marks[name]));
 
-  if (evidence || missing.length > 0) {
-    const text = body({
-      evidence,
-      head,
-      required,
-      server: env.GITHUB_SERVER_URL ?? "https://github.com",
-      repository: env.GITHUB_REPOSITORY ?? "",
-    });
-    if (args.includes("--print")) {
-      console.log(text);
-    } else {
-      if (env.GITHUB_STEP_SUMMARY) {
-        appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
-      }
-      try {
-        const done = await upsert(text, {
-          api: env.GITHUB_API_URL ?? "https://api.github.com",
-          repository: env.GITHUB_REPOSITORY,
-          number,
-          token: env.GITHUB_TOKEN,
-        });
-        console.log(`Evidence comment ${done}.`);
-      } catch (error) {
-        // A token that cannot comment (a fork, a read-only token) must not fail the job.
-        console.log(`Evidence comment not written: ${error.message} It is in the job summary.`);
-      }
-    }
+  // With nothing to show, an earlier comment may still claim evidence for commits a rebase
+  // dropped: that one is rewritten, and a pull request that never had a comment stays quiet.
+  const stale = !evidence && missing.length === 0;
+  const text = body({
+    evidence,
+    head,
+    required,
+    server: env.GITHUB_SERVER_URL ?? "https://github.com",
+    repository: env.GITHUB_REPOSITORY ?? "",
+  });
+  const nothing = `No evidence published for ${head.slice(0, 12)} or the commits before it in this pull request.`;
+  if (args.includes("--print")) {
+    console.log(stale ? nothing : text);
   } else {
-    console.log(`No evidence published for ${head.slice(0, 12)} or the commits before it in this pull request.`);
+    if (env.GITHUB_STEP_SUMMARY && !stale) {
+      appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
+    }
+    try {
+      const done = await upsert(text, {
+        api: env.GITHUB_API_URL ?? "https://api.github.com",
+        repository: env.GITHUB_REPOSITORY,
+        number,
+        token: env.GITHUB_TOKEN,
+        existingOnly: stale,
+      });
+      console.log(done === "absent" ? nothing : `Evidence comment ${done}.`);
+    } catch (error) {
+      // A token that cannot comment (a fork, a read-only token) must not fail the job.
+      console.log(
+        stale
+          ? `${nothing} An earlier comment could not be checked: ${error.message}`
+          : `Evidence comment not written: ${error.message} It is in the job summary.`,
+      );
+    }
   }
   if (missing.length > 0) {
     console.error(`Missing for the head commit ${head.slice(0, 12)}: ${missing.join(", ")}.`);

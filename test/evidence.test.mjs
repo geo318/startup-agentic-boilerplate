@@ -186,8 +186,8 @@ test("the comment trusts the commit's files, not what evidence.json claims", () 
   assert.doesNotMatch(result.stdout, /passwd|evil\.example|bad name|<img/);
 });
 
-test("in CI the comment is posted once, updated in place, and a token that cannot comment does not fail the job", async () => {
-  const { mark, change, run, event, dir } = project();
+test("in CI the comment is posted once, updated in place, rewritten after a rebase, and a token that cannot comment does not fail the job", async () => {
+  const { git, mark, change, run, event, dir } = project();
   const head = change("export const a = 1;\n");
   mark("review", head);
   assert.equal(run(["publish", "--quiet"]).status, 0);
@@ -248,29 +248,76 @@ test("in CI the comment is posted once, updated in place, and a token that canno
     const refused = await post(next);
     assert.equal(refused.status, 0);
     assert.match(refused.stdout, /Evidence comment not written: GitHub answered 403/);
+
+    // A rebase drops every commit that had evidence: the comment must stop vouching for them.
+    refuse = false;
+    git("checkout", "-qB", "feat/work", "main");
+    const rebased = change("export const a = 3;\n");
+    const dropped = await post(rebased);
+    assert.equal(dropped.status, 0);
+    assert.match(dropped.stdout, /Evidence comment updated\./);
+    assert.equal(dropped.calls[1], "PATCH /repos/acme/app/issues/comments/2");
+    assert.match(comments[1].body, /^<!-- agent-evidence -->\n### No evidence for /);
+    assert.match(comments[1].body, /no longer in this pull request/);
+    assert.doesNotMatch(comments[1].body, /recorded \|/);
+
+    // A pull request that never had a comment gets none for having no evidence.
+    comments = [{ id: 1, body: "unrelated" }];
+    const quiet = await post(rebased);
+    assert.equal(quiet.status, 0);
+    assert.match(quiet.stdout, /No evidence published for /);
+    assert.deepEqual(quiet.calls, ["GET /repos/acme/app/issues/7/comments?per_page=100&page=1"]);
+    assert.equal(comments.length, 1);
   } finally {
     server.close();
   }
 });
 
-test("the guard publishes when a PR opens, the pre-push hook on every push, and lean projects carry neither", () => {
+test("the guard publishes when the agent pushes or opens a PR, to the remote the push names, and never on a dry run", () => {
   const { dir, git, mark, change, remoteRefs } = project();
   const head = change("export const a = 1;\n");
   const guard = (command) =>
     spawnSync(process.execPath, [join(dir, "scripts/checks/agent-guard.mjs")], {
       cwd: dir, input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: dir }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
     });
+  const fork = temp("evidence-fork-");
+  spawnSync("git", ["init", "-q", "--bare", fork]);
+  git("remote", "add", "fork", fork);
+  const forkRefs = () => spawnSync("git", ["ls-remote", fork, "refs/agent-evidence/*"], { encoding: "utf8" }).stdout;
+  const ref = new RegExp(`refs/agent-evidence/${head}`);
+
   mark("review", head);
   assert.equal(guard("git status").stdout, "");
-  assert.equal(remoteRefs(), "", "only opening a PR publishes");
   assert.match(guard("gh pr create --fill").stdout, /needs .*test-proof\.mjs --mark/, "a PR that is still blocked publishes nothing");
-  assert.equal(remoteRefs(), "");
-  mark("proof", head);
-  assert.equal(guard("gh pr create --fill").stdout, "", "every mark is on HEAD: the PR may open");
-  assert.match(remoteRefs(), new RegExp(`refs/agent-evidence/${head}`));
+  for (const dry of ["git push --dry-run origin feat/work", "git push -n fork feat/work", "git push -un origin feat/work"]) {
+    assert.equal(guard(dry).stdout, "");
+  }
+  assert.match(guard("git push --no-verify fork feat/work").stdout, /"deny"/, "a push the guard refuses publishes nothing");
+  assert.equal(remoteRefs() + forkRefs(), "", "nothing left the machine for a blocked PR, a dry run or a refused push");
 
-  const hook = readFileSync(join(dir, ".githooks/pre-push"), "utf8");
-  assert.match(hook, /^node scripts\/checks\/evidence\.mjs publish --quiet \|\| true$/m);
+  assert.equal(guard("git push -u fork feat/work").stdout, "");
+  assert.match(forkRefs(), ref, "the evidence goes where the push goes");
+  assert.equal(remoteRefs(), "", "and not to origin");
+
+  // No remote in the command: git's own choice, the branch's push remote before `origin`.
+  const other = change("export const a = 2;\n");
+  mark("review", other);
+  git("config", "branch.feat/work.pushRemote", "fork");
+  assert.equal(guard("git push").stdout, "");
+  assert.match(forkRefs(), new RegExp(`refs/agent-evidence/${other}`));
+  assert.equal(remoteRefs(), "");
+  git("config", "--unset", "branch.feat/work.pushRemote");
+  assert.equal(guard("git push -o ci.skip").stdout, "");
+  assert.match(remoteRefs(), new RegExp(`refs/agent-evidence/${other}`), "an option's value is not the remote");
+
+  const third = change("export const a = 3;\n");
+  mark("review", third);
+  mark("proof", third);
+  assert.equal(guard("gh pr create --fill").stdout, "", "every mark is on HEAD: the PR may open");
+  assert.match(remoteRefs(), new RegExp(`refs/agent-evidence/${third}`));
+
+  // A pre-push hook cannot tell a dry run from a push, so it publishes nothing.
+  assert.doesNotMatch(readFileSync(join(dir, ".githooks/pre-push"), "utf8"), /evidence/);
   assert.ok(JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8")).permissions.allow.includes("Bash(node scripts/checks/evidence.mjs publish)"));
   assert.match(readFileSync(join(dir, "context/standards/delivery.md"), "utf8"), /Evidence comment/);
   assert.equal(git("rev-parse", "--abbrev-ref", "HEAD"), "feat/work");
@@ -278,7 +325,7 @@ test("the guard publishes when a PR opens, the pre-push hook on every push, and 
   const lean = project({ LEAN: true }).dir;
   assert.equal(existsSync(join(lean, "scripts/checks/evidence.mjs")), false);
   assert.equal(existsSync(join(lean, ".github/workflows/evidence.yml")), false);
-  assert.doesNotMatch(readFileSync(join(lean, ".githooks/pre-push"), "utf8"), /evidence/);
+  assert.doesNotMatch(readFileSync(join(lean, "scripts/checks/agent-guard.mjs"), "utf8"), /evidence\.mjs/);
   const local = project({ GITHUB: false }).dir;
   assert.equal(existsSync(join(local, "scripts/checks/evidence.mjs")), false);
 });

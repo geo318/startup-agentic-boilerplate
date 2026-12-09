@@ -99,9 +99,11 @@ Also in this release:
 - **Evidence comment on the PR** (GitHub, full preset). `scripts/checks/evidence.mjs publish`
   packs the marks recorded for `HEAD` (fresh review, security audit, test proof, `/verify`) and
   the `/verify` screenshots into one commit on `refs/agent-evidence/<sha>`, which is no branch.
-  The pre-push hook runs it, and so does the guard when a PR may open. The new **Evidence**
+  The guard runs it when the agent pushes or opens a PR, to the remote that push goes to and
+  never for a dry run; after a push from a terminal, run it by hand. The new **Evidence**
   workflow posts one comment per PR for the reviewer, says when the newest evidence is for an
-  older commit, and stays silent on a PR without evidence. `--require review,proof` makes marks
+  older commit, rewrites its comment when a rebase drops the commits it was for, and stays
+  silent on a PR without evidence. `--require review,proof` makes marks
   mandatory. `"off": ["evidence"]` in `.claude/agent-guard.json` turns publishing off.
 - **Codex.** `flags.CODEX` (detected from `.codex/`) renders `.codex/hooks.json`, which runs the
   guard and the Stop hook in Codex. A Codex hook cannot ask, so what would ask is denied and
@@ -115,8 +117,8 @@ Also in this release:
 
 Upgrading:
 
-- After a sync, a push also pushes `refs/agent-evidence/<sha>` when `HEAD` carries a mark or a
-  `/verify` screenshot. The screenshots become readable by everyone who can read the
+- After a sync, a push by the agent also pushes `refs/agent-evidence/<sha>` when `HEAD` carries
+  a mark or a `/verify` screenshot. The screenshots become readable by everyone who can read the
   repository: check what your verify scripts capture, or turn it off with
   `"off": ["evidence"]`. The Evidence workflow needs `pull-requests: write`.
 - `sync` does not overwrite an edited `.claude/settings.json`. Merge the new `hooks` and

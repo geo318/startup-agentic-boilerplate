@@ -422,15 +422,47 @@ function branchChanges(cwd) {
 
 // Set when a command opens a PR and every mark it needs is on HEAD.
 let openingPr = false;
+// Where a real `git push` in the command goes: [remote, directory]. A dry run sets nothing.
+let pushing = null;
 
-// The marks are complete and the PR is about to exist: carry them to it, so the Evidence
-// workflow's comment covers this commit. Best effort; a failed publish never blocks the PR.
-function publishEvidence(cwd) {
-  spawnSync(process.execPath, [join(import.meta.dirname, "evidence.mjs"), "publish", "--quiet"], {
-    cwd,
-    stdio: "ignore",
-    timeout: 20_000,
-  });
+const PUSH_OPTIONS_WITH_VALUE = new Set(["-o", "--push-option", "--receive-pack", "--exec", "--repo"]);
+
+function isDryRun(args) {
+  return args.some((arg) => arg === "--dry-run" || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(arg));
+}
+
+// The remote a push goes to, the way git picks it: the argument, then the branch's settings.
+function pushRemote(args, cwd) {
+  let repo = "";
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg.startsWith("--repo=")) {
+      repo = arg.slice("--repo=".length);
+    } else if (PUSH_OPTIONS_WITH_VALUE.has(arg)) {
+      repo = arg === "--repo" ? (args[index + 1] ?? "") : repo;
+      index += 1;
+    } else if (!arg.startsWith("-")) {
+      return arg;
+    }
+  }
+  const current = branch(cwd);
+  return (
+    repo ||
+    (current && git(["config", "--get", `branch.${current}.pushRemote`], cwd)) ||
+    git(["config", "--get", "remote.pushDefault"], cwd) ||
+    (current && git(["config", "--get", `branch.${current}.remote`], cwd)) ||
+    "origin"
+  );
+}
+
+// Carry HEAD's marks and /verify screenshots to the remote the work goes to, so the Evidence
+// workflow's comment covers this commit. Best effort; a failed publish never blocks anything.
+function publishEvidence(cwd, remote) {
+  spawnSync(
+    process.execPath,
+    [join(import.meta.dirname, "evidence.mjs"), "publish", "--quiet", "--remote", remote],
+    { cwd, stdio: "ignore", timeout: 20_000 },
+  );
 }
 
 function missingReviews(cwd) {
@@ -557,6 +589,13 @@ function checkBash(command, cwd) {
         ]);
       }
     }
+{{#if GITHUB}}
+{{#unless LEAN}}
+    if (call?.sub === "push" && !isDryRun(call.args)) {
+      pushing = [pushRemote(call.args, call.dir), call.dir];
+    }
+{{/unless}}
+{{/if}}
     if (READERS.has(tokens[0]) && tokens.slice(1).some((token) => ENV_FILE.test(token))) {
       found.push([
         "deny",
@@ -817,8 +856,12 @@ function main() {
   log(found, cwd, mode);
 {{#if GITHUB}}
 {{#unless LEAN}}
-  if (openingPr && decided.length === 0) {
-    publishEvidence(cwd);
+  // Not on a command the guard refuses: nothing leaves the machine for a push that will not run.
+  const refused = decided.some(([decision]) => decision === "deny") || (CODEX && decided.length > 0);
+  if (!refused && pushing) {
+    publishEvidence(pushing[1], pushing[0]);
+  } else if (!refused && openingPr) {
+    publishEvidence(cwd, pushRemote([], cwd));
   }
 {{/unless}}
 {{/if}}

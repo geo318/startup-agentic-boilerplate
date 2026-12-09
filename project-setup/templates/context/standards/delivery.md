@@ -82,11 +82,18 @@ installing it; without it, open the dependent PR against its parent branch.
    Publishing, deploying, merging, deleting data, sending and paying are one-way doors: they
    always need an explicit yes{{#if CLAUDE_CODE}}, and the guard asks before each{{/if}}.
 {{#unless LEAN}}
-   **Evidence comment:** the pre-push hook{{#if CLAUDE_CODE}} and the guard, when the PR opens,{{/if}} run
-   `{{RUNTIME}} scripts/checks/evidence.mjs publish`, which carries the marks on `HEAD` and the
-   `/verify` screenshots to the **Evidence** workflow's comment on the PR. Record the marks
-   before you push; if you record one after, run the command yourself and push again or re-run
-   the workflow. A comment that says the evidence is behind means the head commit is unproven.
+   **Evidence comment:** `{{RUNTIME}} scripts/checks/evidence.mjs publish` carries the marks on
+   `HEAD` and the `/verify` screenshots to the **Evidence** workflow's comment on the PR.
+{{#if AGENT_HOOKS}}
+   The guard runs it when the agent pushes or opens the PR, with the remote that push goes to,
+   and never for a dry run. After a push from a terminal, or a mark recorded after the push, run
+   it yourself (`--remote <name>` when the push did not go to `origin`) and re-run the workflow.
+{{/if}}
+{{#unless AGENT_HOOKS}}
+   Run it after the checks pass and before the PR opens (`--remote <name>` when the push does
+   not go to `origin`); nothing runs it for you.
+{{/unless}}
+   A comment that says the evidence is behind means the head commit is unproven.
 {{/unless}}
 2. **Opening:** once the PR is open, add `do-not-merge` once if a check was not run, failed, or its
    output was not read. Do not re-add it on later pushes while it is still set; re-add it only if it
