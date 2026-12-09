@@ -94,7 +94,8 @@ Also in this release:
 - Windows fixes, and CI now runs the tests on Windows too. The guard reads Windows paths
   (`C:\repo\.git\agent-review` is a mark, and project `path` rules match), `install` makes
   its links without Developer Mode, `deps-audit` and the documented changed-file lint start
-  package managers and linters, and `token-audit` finds a project's session logs.
+  package managers and linters, `token-audit` finds a project's session logs, and
+  `scripts/build-plugins.mjs` no longer calls every skill file stale.
 - `docs/roadmap.md` is now four milestones, each ending at a gate that counts outside users.
 - `npm version` regenerates the plugin manifests, so a version bump keeps them in step.
 
