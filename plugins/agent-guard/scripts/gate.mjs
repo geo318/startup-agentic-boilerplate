@@ -16,6 +16,7 @@
 //   gate.mjs mark review
 //                      Records a review of HEAD. Only a subagent (the fresh-review skill) may run it.
 //   gate.mjs report    Counts every logged decision, per rule.
+//   audit.mjs          Separate file: replays these rules over past Claude Code sessions.
 //
 // Mode: "observe" (default) only logs what it would block and tells the user; "strict" blocks
 // (deny for the guard, exit 2 for stop). Asks always ask. Set the mode in /plugin configure, or
@@ -398,7 +399,9 @@ function missingMarks(cwd, base) {
   return missing;
 }
 
-function checkBash(command, cwd, base, fromSubagent) {
+// `replay` judges a command from a past session (audit.mjs): the rules that read today's git state
+// or the plugin's own marks cannot be asked about the past, so they are left out.
+function checkBash(command, cwd, base, fromSubagent, replay = false) {
   const found = [];
   let dir = cwd;
   for (const tokens of segments(command)) {
@@ -407,15 +410,15 @@ function checkBash(command, cwd, base, fromSubagent) {
       continue;
     }
     found.push(...oneWayDoors(tokens));
-    if (tokens.some((token) => MARK_FILE.test(token))) {
+    if (!replay && tokens.some((token) => MARK_FILE.test(token))) {
       found.push(["deny", "forged-mark", "Marks are written by the checks that earn them: the fresh review and the test proof."]);
     }
     const marks = tokens.some((token, index) => token.endsWith("gate.mjs") && tokens[index + 1] === "mark");
-    if (marks && !fromSubagent) {
+    if (!replay && marks && !fromSubagent) {
       found.push(["deny", "self-review", "The agent that built a change cannot record its review. Run /agent-guard:fresh-review: it runs as a fresh subagent and records its own mark."]);
     }
     const opensPr = tokens[0] === "gh" && ((tokens[1] === "pr" && tokens[2] === "create") || (tokens[1] === "stack" && tokens[2] === "submit"));
-    const missing = opensPr ? missingMarks(dir, base) : [];
+    const missing = opensPr && !replay ? missingMarks(dir, base) : [];
     if (missing.length > 0) {
       found.push(["deny", "pr-without-review", `Before a PR, the committed HEAD needs ${missing.join(" and ")}.`]);
     }
@@ -437,7 +440,7 @@ function checkBash(command, cwd, base, fromSubagent) {
       if (call.args.includes("--delete") || call.args.includes("-d") || call.args.filter((arg) => !arg.startsWith("-")).some((arg, index) => index > 0 && arg.startsWith(":"))) {
         found.push(["ask", "one-way-delete", "Deleting a remote branch cannot be taken back; it needs an explicit yes."]);
       }
-      if (pushTargetsDefault(call.args, call.dir, base)) {
+      if (!replay && pushTargetsDefault(call.args, call.dir, base)) {
         found.push(["ask", "push-default", `Pushing to ${base} needs an explicit yes in this conversation.`]);
       }
     }
@@ -844,11 +847,17 @@ function report() {
   }
 }
 
-const commands = { guard, stop, report, proof, mark: markCommand };
-const command = commands[process.argv[2]];
-if (command) {
-  command();
-} else {
-  console.error("usage: gate.mjs <guard|stop|proof|mark|report>");
-  process.exit(1);
+// audit.mjs replays past sessions through these rules. It sets the flag before it imports this
+// file, so the import runs no command; every other way of loading this file does.
+export { bareCommand, checkBash, checkEdit, mcpDoor, segments, DOC_FILE, EDIT_TOOLS, PACKAGE_MANAGERS, PIPE };
+
+if (!globalThis.agentGuardAsLibrary) {
+  const commands = { guard, stop, report, proof, mark: markCommand };
+  const command = commands[process.argv[2]];
+  if (command) {
+    command();
+  } else {
+    console.error("usage: gate.mjs <guard|stop|proof|mark|report>   (past sessions: audit.mjs)");
+    process.exit(1);
+  }
 }

@@ -13,6 +13,7 @@
   "files": [
     "bin",
     "project-setup",
+    "plugins/agent-guard/scripts",
     "CHANGELOG.md"
   ],
   "engines": {

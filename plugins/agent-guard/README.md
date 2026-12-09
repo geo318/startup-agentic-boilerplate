@@ -72,7 +72,24 @@ and asks or denies. When you correct the agent about a command it ran or a file 
 a rule here instead of another line in `CLAUDE.md`. `off` takes rule names as the report prints
 them, such as `one-way-delete` or `pr-without-review`.
 
+## Audit past sessions
+
+`/agent-guard:audit` counts what these hooks would have caught in the Claude Code sessions
+already on your machine: turns that ended after a source edit with no passing test run (no run,
+a hidden result, or a failing run, and how often the last message still said the tests pass),
+plus every command or edit the guard denies or asks about. It reads `~/.claude/projects`,
+changes nothing and uses no network. The numbers lean low: unclear turns are left out and
+listed as not counted.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/audit.mjs" --days 90 --project . --json
+```
+
+Without the plugin, `npx @geo318/agentic-boilerplate audit` runs the same script.
+
 ## What it runs and stores
+
+- `audit` reads Claude Code's session logs and prints counts. It writes nothing.
 
 - `git` read commands, plus `git add` and `git write-tree` into a private index file in the git
   directory, to fingerprint the working tree. Your real index is untouched.

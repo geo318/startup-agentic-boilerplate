@@ -2,6 +2,7 @@
 // agentic-boilerplate install [dir|--global] [--link] [--force]  → link (devDependency) or copy the skill into .agents/skills
 // agentic-boilerplate sync [dir] [--dry-run]                      → take in template updates
 // agentic-boilerplate stats                                       → public anonymous usage counts
+// agentic-boilerplate audit [--days 30] [--project dir] [--json]  → what agent-guard would have caught in past Claude Code sessions
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
@@ -44,6 +45,10 @@ if (cmd === "install") {
   if (flags.includes("--dry-run")) args.push("--dry-run");
   if (flags.includes("--no-count")) args.push("--no-count");
   process.exit(spawnSync(process.execPath, args, { stdio: "inherit" }).status ?? 1);
+} else if (cmd === "audit") {
+  // Read-only and offline: it only reads the session logs Claude Code already keeps on this machine.
+  const audit = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins/agent-guard/scripts/audit.mjs");
+  process.exit(spawnSync(process.execPath, [audit, ...rest], { stdio: "inherit" }).status ?? 1);
 } else if (cmd === "stats") {
   try {
     for (const { event, count: total } of await totals()) console.log(`${event.padEnd(8)}${total ?? "no counter yet"}`);
@@ -52,5 +57,5 @@ if (cmd === "install") {
     fail(error instanceof Error ? error.message : String(error));
   }
 } else {
-  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force] [--no-count]\n       agentic-boilerplate sync [dir] [--dry-run] [--no-count]\n       agentic-boilerplate stats");
+  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force] [--no-count]\n       agentic-boilerplate sync [dir] [--dry-run] [--no-count]\n       agentic-boilerplate stats\n       agentic-boilerplate audit [--days 30] [--project <dir>] [--json]");
 }

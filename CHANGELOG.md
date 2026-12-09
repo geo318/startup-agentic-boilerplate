@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.12 — 2026-12-09
 
 Five verification rules: done means proven, the agent uses what it built, a fresh reviewer
 grades it, one-way doors need a person, and a correction becomes a check.
@@ -32,7 +32,7 @@ grades it, one-way doors need a person, and a correction becomes a check.
   protection, plus a pre-PR gate (`gh pr create` needs `/agent-guard:fresh-review` and
   `gate.mjs proof --mark` on a code change) and the forked `fresh-review` skill.
 
-## 0.1.12 — 2026-12-09
+Also in this release:
 
 - README rewritten around the gate, with two start paths (new project, existing JS/TS codebase)
   and an optional code-graph MCP for large repos. Sponsor links in `.github/FUNDING.yml` and
@@ -76,6 +76,12 @@ grades it, one-way doors need a person, and a correction becomes a check.
   redirected to `githubusercontent.com`) and what is sent: nothing.
 - Plugins carry a listing icon, and their manifests and skill frontmatter match what the Claude
   plugin directory accepts.
+- `audit`: `npx @geo318/agentic-boilerplate audit` (or `/agent-guard:audit` in the plugin) reads
+  the Claude Code session logs already on the machine and counts what the gate would have
+  caught: turns that ended after a source edit with no passing test run, split into no run, a
+  hidden result and a failing run, how often the last message still said the tests pass, and
+  every command or edit the guard denies or asks about. Read-only, offline, not counted, and it
+  leans low. `--days`, `--project` and `--json` (counts only).
 - `docs/roadmap.md` is now four milestones, each ending at a gate that counts outside users.
 - `npm version` regenerates the plugin manifests, so a version bump keeps them in step.
 
