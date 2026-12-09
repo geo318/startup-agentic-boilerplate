@@ -62,6 +62,14 @@ test("guard blocks hook bypasses, secrets and env reads, and asks before risky p
     ["cat .env.example", "allow"],
     ["cp .env.example .env", "allow"],
     ["git push --no-verify origin main", "deny"],
+    ['cat ".env"', "deny"],
+    ["cat '.env'", "deny"],
+    ['git push origin "main"', "ask"],
+    ['git commit "--no-verify"', "deny"],
+    ['git commit -m "wip; cat .env && git push origin main"', "allow"],
+    ['echo "git push --no-verify"', "allow"],
+    ["# don't skip hooks\ngit push origin main", "ask"],
+    ["echo it's fine; git push origin main", "ask"],
   ];
   for (const [command, expected] of cases) {
     assert.equal(bash(command), expected, command);
@@ -120,6 +128,8 @@ test("guard judges git state in the worktree the command runs in, and logs to th
   assert.equal(push("git push", tree), "allow", "the worktree is on its own branch");
   assert.equal(push(`cd ${tree} && git push`, dir), "allow", "cd is followed");
   assert.equal(push(`git -C ${tree} push`, dir), "allow", "-C is followed");
+  assert.equal(push(`cd "${tree}" && git push`, dir), "allow", "a quoted cd path is followed");
+  assert.equal(push(`git -C '${tree}' push`, dir), "allow", "a quoted -C path is followed");
   assert.equal(push("cd .. && git push origin main", tree), "ask");
   mkdirSync(join(tree, "src"));
   writeFileSync(join(tree, "src/app.ts"), "export {};\n");

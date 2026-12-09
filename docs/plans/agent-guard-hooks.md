@@ -94,8 +94,9 @@ then strict, transcript-verified Stop, eval calibration, human-only release gate
    - Add `CMD_LINT` (under `ADOPT` it is already `lint:changed`). Add `CMD_TYPECHECK` when
      `TYPESCRIPT` and not `ADOPT`, because legacy type errors would bounce every turn.
    - When code files changed, read `transcript_path`. Find the last Edit/Write to a non-doc file,
-     then require a later Bash call whose command contains `CMD_TEST_CHANGED` or `CMD_TEST` and
-     whose result has `is_error !== true`.
+     then require a later Bash call with a command segment that starts with `CMD_TEST_CHANGED`
+     or `CMD_TEST` (quoted text and env assignments ignored, so `echo "npm test"` does not count)
+     and whose result has `is_error !== true`.
    - Add `// ponytail:` comments: edits made through Bash (`sed`, heredoc) are not seen, and the
      transcript format is undocumented.
    - Tests in `test/stop-hook.test.mjs`, with a fixture transcript:
@@ -109,8 +110,8 @@ then strict, transcript-verified Stop, eval calibration, human-only release gate
 2. **Guard hook.** New `templates/scripts/checks/agent-guard.mjs`, gated on `CLAUDE_CODE` in
    `manifest.json`, registered as PreToolUse with matcher `Bash|Edit|Write`.
    - **deny** `git commit` with `--no-verify` or a short-flag cluster containing `n`, and
-     `git push --no-verify`. Strip quoted strings first, so a message that mentions the flag
-     passes.
+     `git push --no-verify`. Keep each quoted string as one unquoted token, so a message that
+     mentions the flag passes and `cat ".env"` or `git push origin "main"` is still caught.
    - **deny** Write `content` or Edit `new_string` matching: a private-key header, `AKIA…`,
      `ghp_`/`github_pat_`, `sk-ant-`/`sk-` live keys, `sk_live_`, `xox[abprs]-`. Test samples are
      built by string concatenation, so no file in the repo contains a real-looking key.
@@ -185,5 +186,5 @@ then strict, transcript-verified Stop, eval calibration, human-only release gate
 
 - **`MultiEdit`** is not in the current tool list, so the matcher is `Bash|Edit|Write`. Verify it
   with a stdin-dump hook before step 2 ships.
-- **Shell parsing** in the guard is a heuristic (strip quotes, split on `&&`, `;`, `|`). It catches
+- **Shell parsing** in the guard is a heuristic (quoted strings kept as one token, split on `&&`, `;`, `|` outside quotes). It catches
   ordinary commands, not deliberate obfuscation; git hooks and CI are the backstop.

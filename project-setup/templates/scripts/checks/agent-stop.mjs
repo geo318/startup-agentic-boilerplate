@@ -116,6 +116,26 @@ function parse(line) {
   }
 }
 
+// True when a command segment runs a test command itself (after env assignments), not merely
+// mentions it: quoted text is dropped first, so `echo "npm test"` does not count.
+function unquote(command) {
+  return command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''");
+}
+
+function runsTest(command) {
+  const tests = TEST_COMMANDS.map(unquote);
+  return unquote(command)
+    .split(/&&|\|\||[;\n]/)
+    .map((segment) =>
+      segment
+        .trim()
+        .replace(/^[({]\s*/, "")
+        .replace(/\s*[)}]$/, "")
+        .replace(/^(?:\w+=\S*\s+)*/, ""),
+    )
+    .some((segment) => tests.some((test) => segment === test || segment.startsWith(`${test} `)));
+}
+
 // True when the transcript shows a code edit with no passing test run after it.
 // ponytail: the transcript format is undocumented, so anything unexpected skips this check (fail
 // open; pre-push and CI still run the tests). Edits made through Bash (sed, heredocs) are not seen.
@@ -148,7 +168,7 @@ function untestedEdit(transcriptPath) {
         item.name === "Bash" &&
         typeof command === "string" &&
         !PIPE.test(command) &&
-        TEST_COMMANDS.some((test) => command.includes(test))
+        runsTest(command)
       ) {
         testRuns.push({ id: item.id, order });
       }

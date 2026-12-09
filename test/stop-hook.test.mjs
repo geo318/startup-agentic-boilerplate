@@ -63,7 +63,7 @@ for (const [lean, ts] of [[true, true], [false, false], [false, true]]) test(`St
   assert.equal(spawnSync(process.execPath, ["--check", join(dir, "scripts/checks/agent-stop.mjs")]).status, 0);
 });
 
-function project(flags = {}) {
+function project(flags = {}, vars = {}) {
   const dir = mkdtempSync(join(tmpdir(), "stop-hook-"));
   const answers = JSON.parse(readFileSync(join(root, "test/fixtures/answers.json"), "utf8"));
   answers.flags = { ...answers.flags, ...flags };
@@ -72,7 +72,7 @@ function project(flags = {}) {
     CMD_TYPECHECK: "node typecheck.mjs",
     CMD_TEST: "npm test",
     CMD_TEST_CHANGED: "npm run test:changed",
-  });
+  }, vars);
   const answersPath = join(dir, "answers.json");
   writeFileSync(answersPath, JSON.stringify(answers));
   const render = spawnSync(process.execPath, [join(root, "project-setup/scripts/scaffold.mjs"), "--answers", answersPath, "--target", dir], { encoding: "utf8" });
@@ -129,9 +129,27 @@ test("Stop hook reads the transcript for a passing test run after the last code 
   assert.equal(check([...edit, ...test("t1", false, "npm run test:changed 2>&1 | tail -5")]).status, 2, "a piped run proves nothing");
   assert.equal(check([...edit, ...test("t1", false, "npm run test:changed || true")]).status, 0, "|| is not a pipe");
   assert.equal(check([...test("t1", false), ...edit]).status, 2, "a run before the edit does not count");
+  assert.equal(check([...edit, ...test("t1", false, 'echo "npm test"')]).status, 2, "a mention is not a run");
+  assert.equal(check([...edit, ...test("t1", false, "echo npm test")]).status, 2, "an argument is not a run");
+  assert.equal(check([...edit, ...test("t1", false, "npm testing")]).status, 2, "a longer command is not the test command");
+  assert.equal(check([...edit, ...test("t1", false, "cd apps/web && CI=1 npm test")]).status, 0, "a later segment with env vars counts");
+  assert.equal(check([...edit, ...test("t1", false, "(cd apps/web && npm test)")]).status, 0, "a subshell run counts");
   assert.equal(check([use("d1", "Edit", { file_path: join(dir, "README.md") })]).status, 0, "doc edits need no tests");
   assert.equal(stop({ transcript_path: join(dir, "missing.jsonl") }).status, 0, "unreadable transcript fails open");
   assert.equal(check([{ unexpected: "shape" }]).status, 0, "unknown format fails open");
+});
+
+test("Stop hook matches a test command that contains quotes", () => {
+  const { dir, stop } = project({}, { CMD_TEST_CHANGED: "node --test 'test/*.test.mjs'" });
+  const transcript = join(mkdtempSync(join(tmpdir(), "transcripts-")), "t.jsonl");
+  const entries = [
+    { message: { content: [{ type: "tool_use", id: "e1", name: "Edit", input: { file_path: join(dir, "app.ts") } }] } },
+    { message: { content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "node --test 'test/*.test.mjs'" } }] } },
+    { message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: false }] } },
+  ];
+  writeFileSync(transcript, entries.map((entry) => JSON.stringify(entry)).join("\n"));
+  const result = stop({ transcript_path: transcript });
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test("Stop hook skips its checks while the tree is unchanged since the last green run", () => {

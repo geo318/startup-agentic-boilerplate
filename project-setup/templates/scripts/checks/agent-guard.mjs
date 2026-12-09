@@ -79,15 +79,61 @@ function readText(path) {
   }
 }
 
-// ponytail: heuristic shell parsing (heredocs and quoted text dropped, split on operators, `cd`
-// followed). It catches ordinary commands, not obfuscation; git hooks and CI are the backstop.
+// ponytail: heuristic shell parsing (heredocs dropped, a quoted string kept as one unquoted token,
+// split on operators outside quotes, `cd` followed). It catches ordinary commands, not obfuscation;
+// git hooks and CI are the backstop.
 function segments(command) {
-  return command
-    .replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\s*\1\b/g, "")
-    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''")
-    .split(/&&|\|\||[;|\n]/)
-    .map((segment) => segment.trim().split(/\s+/).filter(Boolean))
-    .filter((tokens) => tokens.length > 0);
+  const text = command.replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\s*\1\b/g, "");
+  const found = [];
+  let tokens = [];
+  let token = null;
+  let quote = "";
+  let quoteAt = -1;
+  const endToken = () => {
+    if (token !== null) {
+      tokens.push(token);
+    }
+    token = null;
+  };
+  const endSegment = () => {
+    endToken();
+    if (tokens.length > 0) {
+      found.push(tokens);
+    }
+    tokens = [];
+  };
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quote !== "") {
+      if (char === quote) {
+        quote = "";
+      } else {
+        token += char === "\\" && quote === '"' ? (text[++index] ?? "") : char;
+      }
+    } else if (char === "'" || char === '"') {
+      quote = char;
+      quoteAt = index;
+      token ??= "";
+    } else if (char === "#" && token === null) {
+      // A comment runs to the end of the line; its apostrophes open no quote.
+      index = text.includes("\n", index) ? text.indexOf("\n", index) - 1 : text.length;
+    } else if (char === "\\") {
+      token = (token ?? "") + (text[++index] ?? "");
+    } else if (char === ";" || char === "|" || char === "\n" || text.startsWith("&&", index)) {
+      endSegment();
+      index += char === "&" ? 1 : 0;
+    } else if (/\s/.test(char)) {
+      endToken();
+    } else {
+      token = (token ?? "") + char;
+    }
+  }
+  // An unclosed quote would hide the rest of the command: read that quote as a plain character.
+  if (quote !== "") {
+    return segments(text.slice(0, quoteAt) + text.slice(quoteAt + 1));
+  }
+  endSegment();
+  return found;
 }
 
 function gitCall(tokens, cwd) {
