@@ -90,9 +90,11 @@ Verdict: <one sentence>
   pull request lists what was not verified.
 {{#if CLAUDE_CODE}}
 {{#if GITHUB}}
-- End the report with: "Record with `{{RUNTIME}} scripts/checks/agent-guard.mjs --mark
-  security-audit` once the audited changes are committed and each finding is decided." The
-  requesting session runs it; the guard blocks `gh pr create` on risky paths until it matches
-  `HEAD`.
+- You run as a fresh subagent, so you record the result, not the session that built the change:
+  when the tree is committed and no row failed, run `{{RUNTIME}} scripts/checks/agent-guard.mjs
+  --mark security-audit`. Otherwise report the failures and record nothing; after the fixes are
+  committed, a new audit runs. The guard blocks `gh pr create` on risky paths until the mark
+  matches `HEAD`, and blocks the building session from writing it. A developer who accepts a
+  finding records the mark from their own terminal.
 {{/if}}
 {{/if}}

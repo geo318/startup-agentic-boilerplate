@@ -12,7 +12,8 @@
 {{/if}}
 | `{{CMD_TEST_CHANGED}}` | |
 | `{{RUNTIME}} scripts/checks/docs-check.mjs` | |
-| Runtime verification | <!-- what you exercised, where --> |
+| `{{RUNTIME}} scripts/checks/test-proof.mjs` (changed tests fail without the change) | |
+| Runtime verification | <!-- what you exercised as a user, where; screenshots --> |
 
 Skipped checks and why:
 

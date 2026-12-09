@@ -18,7 +18,8 @@
   structured internally.
 - Mock at architectural boundaries (the feature hook, the repository port, the HTTP client), not
   deep inside modules. Prefer dependency injection over module mocking.
-- A bug fix lands with a test that fails without the fix.
+- A bug fix lands with a test that fails without the fix, and new behavior with a test that fails
+  without it. `scripts/checks/test-proof.mjs` takes the source change out and checks that.
 - A red test is fixed in the code, not by editing, skipping or deleting its assertion. When the
   expected behaviour really changed, the PR says so.{{#if TYPESCRIPT}}{{#unless OWN_LINTER}} Lint fails on `.skip` and `.only`
   (`noSkippedTests`, `noFocusedTests`).{{/unless}}{{/if}}

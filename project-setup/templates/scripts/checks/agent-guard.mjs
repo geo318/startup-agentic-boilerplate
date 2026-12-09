@@ -2,14 +2,28 @@
 // Claude Code PreToolUse guard: blocks what AGENTS.md forbids before it runs, instead of trusting
 // the agent to remember. Deny wins over ask; anything it cannot parse is allowed.
 //
-//   Wired in .claude/settings.json → hooks.PreToolUse (Bash|Edit|Write). Reads the payload on stdin.
+//   Wired in .claude/settings.json → hooks.PreToolUse (Bash|Edit|Write and MCP tools). Reads the
+//   payload on stdin.
 //   agent-guard.mjs --report     counts of every decision in the log, per rule
 {{#if GITHUB}}
 {{#unless LEAN}}
 //   agent-guard.mjs --mark review|security-audit
-//                                record that the committed HEAD was checked (the pre-PR gate reads it)
+//                                record that the committed HEAD was checked (the pre-PR gate reads it).
+//                                Only a fresh subagent (the forked /review skill) may run it.
 {{/unless}}
 {{/if}}
+//
+// One-way doors (publish, deploy, merge, delete data, send, pay) always ask, in either mode.
+// .claude/agent-guard.json, read at run time, adds the project's own rules and turns rules off:
+//
+//   { "mode": "strict",
+//     "rules": [{ "name": "no-prod-db", "command": "--db-url\\s+\\S*prod", "decision": "deny",
+//                 "reason": "Never touch the production database from a session." }],
+//     "off": ["one-way-delete"] }
+//
+// A rule matches "command" (a Bash command), "path" (a file an edit writes) or "tool" (a tool
+// name, MCP tools included) as a regular expression. A correction that keeps coming back belongs
+// here or in a test (/lock-in), not in another AGENTS.md line.
 //
 // Every deny/ask is appended to agent-guard.log in the git dir, shared by all worktrees. Prune a
 // rule that has not fired in 60 days. Runs under both Node and Bun; no dependencies.
@@ -20,7 +34,7 @@ import { join, resolve } from "node:path";
 
 // strict: deny blocks. observe: deny is only logged (ask still asks). Switch to strict once the log
 // shows a clean week.
-const MODE = "{{#if ADOPT}}observe{{else}}strict{{/if}}";
+const DEFAULT_MODE = "{{#if ADOPT}}observe{{else}}strict{{/if}}";
 const DEFAULT_BRANCH = "{{DEFAULT_BRANCH}}";
 {{#if GITHUB}}
 {{#unless LEAN}}
@@ -29,6 +43,11 @@ const RISKY_PATHS = /(^|\/)(routes?|api|auth|middleware|migrations?|uploads?|web
 // A branch that changes only these needs no review gate (the docs-audit routine opens such PRs).
 const DOC_FILE = /\.(?:md|mdx|txt)$/i;
 const MARKS = ["review", "security-audit"];
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte)$/;
+{{#if HAS_UI}}
+// A branch touching these also needs a passing /verify run (the app driven like a user) before a PR.
+const UI_FILE = /\.(?:[jt]sx|vue|svelte|css|scss|html)$/;
+{{/if}}
 {{/unless}}
 {{/if}}
 
@@ -56,6 +75,198 @@ const READERS = new Set([
   ".",
   "bat",
 ]);
+
+// Marks are written by the checks that earn them, never by hand.
+const MARK_FILE = /(?:^|\/)agent-(?:review|security-audit|proof|verify)$/;
+
+// One-way doors: once run, they cannot be taken back. They always ask, so a person sees them.
+const DEPLOYERS = {
+  vercel: (args) => args.includes("--prod") || args.includes("--production"),
+  netlify: (args) => args[0] === "deploy" && args.includes("--prod"),
+  fly: (args) => args[0] === "deploy",
+  flyctl: (args) => args[0] === "deploy",
+  wrangler: (args) => args[0] === "deploy" || args[0] === "publish",
+  firebase: (args) => args[0] === "deploy",
+  railway: (args) => args[0] === "up",
+  serverless: (args) => args[0] === "deploy",
+  sls: (args) => args[0] === "deploy",
+  cdk: (args) => args[0] === "deploy" || args[0] === "destroy",
+  terraform: (args) => args[0] === "apply" || args[0] === "destroy",
+  pulumi: (args) => args[0] === "up" || args[0] === "destroy",
+  docker: (args) => args[0] === "push",
+};
+const PACKAGE_MANAGERS = new Set(["npm", "pnpm", "yarn", "bun"]);
+const RUNNERS = new Set(["sudo", "env", "exec", "time", "npx", "bunx"]);
+const DB_CLIENTS = new Set(["psql", "mysql", "sqlite3", "mongosh", "mongo", "turso"]);
+const DESTRUCTIVE_SQL =
+  /\b(?:drop\s+(?:table|database|schema|collection)|truncate\b|delete\s+from\s+[\w."]+\s*(?:;|$)|dropDatabase\(|\.drop\(\))/i;
+const SCRATCH =
+  /^(?:\.\/)?(?:[\w.-]+\/)*(?:node_modules|dist|build|out|coverage|\.next|\.turbo|\.cache|tmp|temp)\/?$|^\/tmp\/|^\$\{?TMPDIR/;
+const HTTP_CLIENTS = new Set(["curl", "wget", "http", "https", "xh"]);
+const SEND_URL =
+  /^(?:https?:\/\/)?(?:api\.sendgrid\.com|api\.resend\.com|api\.mailgun\.net|api\.postmarkapp\.com|api\.twilio\.com|hooks\.slack\.com|slack\.com\/api\/chat\.|discord(?:app)?\.com\/api\/webhooks|api\.telegram\.org)/;
+const PAY_URL = /^(?:https?:\/\/)?(?:api\.stripe\.com|api-m\.paypal\.com|api\.paypal\.com)/;
+const MCP_VERBS = new Set([
+  "send",
+  "delete",
+  "remove",
+  "destroy",
+  "drop",
+  "purge",
+  "trash",
+  "publish",
+  "deploy",
+  "merge",
+  "pay",
+  "charge",
+  "refund",
+  "transfer",
+]);
+const MCP_FIRST_VERBS = new Set(["post", "reply", "forward", "share", "invite", "email"]);
+
+// `FOO=1 npx -y vercel --prod` is `vercel --prod`.
+function bareCommand(tokens) {
+  let rest = tokens;
+  while (rest.length > 0) {
+    if (/^\w+=/.test(rest[0]) || RUNNERS.has(rest[0])) {
+      rest = rest.slice(1);
+      while (rest[0]?.startsWith("-")) {
+        rest = rest.slice(1);
+      }
+    } else if ((rest[0] === "pnpm" || rest[0] === "yarn") && rest[1] === "dlx") {
+      rest = rest.slice(2);
+    } else {
+      return rest;
+    }
+  }
+  return rest;
+}
+
+function oneWayDoors(tokens) {
+  const [name = "", ...args] = bareCommand(tokens);
+  const doors = [];
+  const door = (kind, what) =>
+    doors.push([
+      "ask",
+      `one-way-${kind}`,
+      `${what} cannot be taken back; it needs an explicit yes.`,
+    ]);
+  if (PACKAGE_MANAGERS.has(name) && args.some((arg) => arg === "publish" || arg === "unpublish")) {
+    door("publish", "Publishing a package");
+  }
+  if (name === "gh" && args[0] === "release" && args[1] === "create") {
+    door("publish", "Publishing a release");
+  }
+  if (DEPLOYERS[name]?.(args)) {
+    door("publish", "A deploy or infrastructure change");
+  }
+  if (
+    name === "gh" &&
+    ((args[0] === "pr" && args[1] === "merge") ||
+      (args[0] === "api" && args.some((arg) => /\/pulls\/\d+\/merge\b/.test(arg))))
+  ) {
+    door("merge", "Merging a pull request");
+  }
+  if (name === "gh" && args[0] === "repo" && args[1] === "delete") {
+    door("delete", "Deleting a repository");
+  }
+  if (
+    name === "rm" &&
+    args.some((arg) => /^-[a-zA-Z]*[rR]/.test(arg) || arg === "--recursive") &&
+    args.some((arg) => !arg.startsWith("-") && !SCRATCH.test(arg))
+  ) {
+    door("delete", "Deleting a directory tree");
+  }
+  if (DB_CLIENTS.has(name) && DESTRUCTIVE_SQL.test(args.join(" "))) {
+    door("delete", "Dropping or wiping data");
+  }
+  if (
+    (name === "prisma" &&
+      ((args[0] === "migrate" && args[1] === "reset") ||
+        (args[0] === "db" &&
+          args[1] === "push" &&
+          args.some((arg) => arg === "--force-reset" || arg === "--accept-data-loss")))) ||
+    (name === "drizzle-kit" && args[0] === "drop") ||
+    (name === "supabase" &&
+      args[0] === "db" &&
+      args[1] === "reset" &&
+      args.some((arg) => arg === "--linked" || arg.startsWith("--db-url"))) ||
+    (name === "redis-cli" && args.some((arg) => /^flush(?:all|db)$/i.test(arg))) ||
+    (name === "aws" &&
+      args[0] === "s3" &&
+      (args[1] === "rb" || (args[1] === "rm" && args.includes("--recursive"))))
+  ) {
+    door("delete", "Resetting or wiping a data store");
+  }
+  if (["sendmail", "mail", "mailx", "mutt"].includes(name)) {
+    door("send", "Sending email");
+  }
+  if (HTTP_CLIENTS.has(name) && args.some((arg) => SEND_URL.test(arg))) {
+    door("send", "Sending a message");
+  }
+  if (
+    (HTTP_CLIENTS.has(name) && args.some((arg) => PAY_URL.test(arg))) ||
+    (name === "stripe" && args.some((arg) => arg === "--live" || /\b[rs]k_live_/.test(arg)))
+  ) {
+    door("pay", "Moving money");
+  }
+  return doors;
+}
+
+// MCP tools name their action: `mcp__gmail__send_message`, `mcp__drive__trash_file`.
+function mcpDoor(toolName) {
+  const words = (toolName.split("__").pop() ?? "")
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .split(/[_\-\s.]+/)
+    .filter(Boolean);
+  return words.some((word) => MCP_VERBS.has(word)) || MCP_FIRST_VERBS.has(words[0])
+    ? [
+        [
+          "ask",
+          "one-way-mcp",
+          `${toolName} sends, deletes or publishes something; it needs an explicit yes.`,
+        ],
+      ]
+    : [];
+}
+
+function readConfig(cwd) {
+  const root = git(["rev-parse", "--show-toplevel"], cwd) || cwd;
+  try {
+    const config = JSON.parse(readFileSync(join(root, ".claude", "agent-guard.json"), "utf8"));
+    return config !== null && typeof config === "object" ? config : {};
+  } catch {
+    return {};
+  }
+}
+
+// The project's own rules from .claude/agent-guard.json; a rule with a bad pattern is skipped.
+function projectRules(config, field, subject) {
+  const found = [];
+  for (const rule of Array.isArray(config.rules) ? config.rules : []) {
+    if (typeof rule?.[field] !== "string") {
+      continue;
+    }
+    let pattern;
+    try {
+      pattern = new RegExp(rule[field]);
+    } catch {
+      continue;
+    }
+    if (pattern.test(subject)) {
+      const name = typeof rule.name === "string" ? rule.name : "project-rule";
+      found.push([
+        rule.decision === "deny" ? "deny" : "ask",
+        `rule:${name}`,
+        typeof rule.reason === "string"
+          ? rule.reason
+          : `Project rule ${name} in .claude/agent-guard.json.`,
+      ]);
+    }
+  }
+  return found;
+}
 
 function git(args, cwd) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -212,7 +423,34 @@ function missingReviews(cwd) {
   if (changed.some((path) => RISKY_PATHS.test(path)) && !marked("security-audit")) {
     missing.push("/security-audit");
   }
+  if (changed.some((path) => CODE_FILE.test(path)) && !marked("proof")) {
+    missing.push("`{{RUNTIME}} scripts/checks/test-proof.mjs --mark`");
+  }
+{{#if HAS_UI}}
+  if (changed.some((path) => UI_FILE.test(path)) && !marked("verify")) {
+    missing.push("/verify");
+  }
+{{/if}}
   return missing;
+}
+
+// The review marks come from the forked /review and /security-audit skills. Claude Code tags a
+// tool call made inside a subagent with agent_id; the main session's calls carry none.
+function checkSelfReview(command, payload) {
+  const marks = segments(command).some((tokens) =>
+    tokens.some(
+      (token, index) => token.endsWith("agent-guard.mjs") && tokens[index + 1] === "--mark",
+    ),
+  );
+  return marks && typeof payload.agent_id !== "string"
+    ? [
+        [
+          "deny",
+          "self-review",
+          "The agent that built a change cannot record its review. Run /review (and /security-audit): each runs as a fresh subagent and records its own mark.",
+        ],
+      ]
+    : [];
 }
 
 function mark(name) {
@@ -239,6 +477,14 @@ function checkBash(command, cwd) {
       dir = resolve(dir, tokens[1]);
       continue;
     }
+    found.push(...oneWayDoors(tokens));
+    if (tokens.some((token) => MARK_FILE.test(token))) {
+      found.push([
+        "deny",
+        "forged-mark",
+        "Marks are written by the checks that earn them: /review, /security-audit, test-proof.mjs and /verify.",
+      ]);
+    }
     const call = gitCall(tokens, dir);
     if (
       call?.sub === "commit" &&
@@ -263,6 +509,19 @@ function checkBash(command, cwd) {
           "ask",
           "force-push",
           "Force push rewrites shared history; it needs an explicit yes.",
+        ]);
+      }
+      if (
+        call.args.includes("--delete") ||
+        call.args.includes("-d") ||
+        call.args
+          .filter((arg) => !arg.startsWith("-"))
+          .some((arg, index) => index > 0 && arg.startsWith(":"))
+      ) {
+        found.push([
+          "ask",
+          "one-way-delete",
+          "Deleting a remote branch cannot be taken back; it needs an explicit yes.",
         ]);
       }
       if (pushTargetsDefault(call.args, call.dir)) {
@@ -291,7 +550,7 @@ function checkBash(command, cwd) {
       found.push([
         "deny",
         "pr-without-review",
-        `Run ${missing.join(" and ")} on the committed HEAD, then record each with \`{{RUNTIME}} scripts/checks/agent-guard.mjs --mark <review|security-audit>\`.`,
+        `Before a PR, the committed HEAD needs ${missing.join(", ")}. /review and /security-audit run as fresh subagents and record their own marks; the scripts record theirs when they pass.`,
       ]);
     }
 {{/unless}}
@@ -300,24 +559,31 @@ function checkBash(command, cwd) {
   return found;
 }
 
-function checkEdit(text) {
-  return SECRETS.some((pattern) => pattern.test(text))
-    ? [
-        [
-          "deny",
-          "secret",
-          "This edit contains what looks like a real credential. Use the env module and .env.example instead.",
-        ],
-      ]
-    : [];
+function checkEdit(path, text) {
+  const found = [];
+  if (SECRETS.some((pattern) => pattern.test(text))) {
+    found.push([
+      "deny",
+      "secret",
+      "This edit contains what looks like a real credential. Use the env module and .env.example instead.",
+    ]);
+  }
+  if (MARK_FILE.test(path)) {
+    found.push([
+      "deny",
+      "forged-mark",
+      "Marks are written by the checks that earn them, not by hand.",
+    ]);
+  }
+  return found;
 }
 
-function log(found, cwd) {
+function log(found, cwd, mode) {
   try {
     const path = logPath(cwd);
     const time = new Date().toISOString();
     for (const [decision, rule] of found) {
-      appendFileSync(path, `${JSON.stringify({ time, rule, decision, mode: MODE })}\n`);
+      appendFileSync(path, `${JSON.stringify({ time, rule, decision, mode })}\n`);
     }
   } catch {
     // Logging is best effort; the decision already went out.
@@ -368,15 +634,29 @@ function main() {
   // The session may be working in a worktree; judge git state where the command runs.
   const cwd = payload.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   const input = payload.tool_input ?? {};
-  let found = [];
-  if (payload.tool_name === "Bash" && typeof input.command === "string") {
-    found = checkBash(input.command, cwd);
-  } else if (payload.tool_name === "Write" && typeof input.content === "string") {
-    found = checkEdit(input.content);
-  } else if (payload.tool_name === "Edit" && typeof input.new_string === "string") {
-    found = checkEdit(input.new_string);
+  const tool = typeof payload.tool_name === "string" ? payload.tool_name : "";
+  const config = readConfig(cwd);
+  const mode = config.mode === "observe" || config.mode === "strict" ? config.mode : DEFAULT_MODE;
+  const path = typeof input.file_path === "string" ? input.file_path : "";
+  let found = projectRules(config, "tool", tool);
+  if (tool === "Bash" && typeof input.command === "string") {
+    found.push(...checkBash(input.command, cwd));
+{{#if GITHUB}}
+{{#unless LEAN}}
+    found.push(...checkSelfReview(input.command, payload));
+{{/unless}}
+{{/if}}
+    found.push(...projectRules(config, "command", input.command));
+  } else if (tool === "Write" || tool === "Edit") {
+    const text = tool === "Write" ? input.content : input.new_string;
+    found.push(...checkEdit(path, typeof text === "string" ? text : ""));
+    found.push(...projectRules(config, "path", path));
+  } else if (tool.startsWith("mcp__")) {
+    found.push(...mcpDoor(tool));
   }
-  const deny = MODE === "strict" ? found.filter(([decision]) => decision === "deny") : [];
+  const off = new Set(Array.isArray(config.off) ? config.off : []);
+  found = found.filter(([, rule]) => !off.has(rule));
+  const deny = mode === "strict" ? found.filter(([decision]) => decision === "deny") : [];
   const decided = deny.length > 0 ? deny : found.filter(([decision]) => decision === "ask");
   if (decided.length > 0) {
     process.stdout.write(
@@ -389,7 +669,7 @@ function main() {
       }),
     );
   }
-  log(found, cwd);
+  log(found, cwd, mode);
 }
 
 main();

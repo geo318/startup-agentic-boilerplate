@@ -1,12 +1,20 @@
 #!/usr/bin/env node
 // agent-guard plugin for Claude Code. One file, Node built-ins only, no network.
 //
-//   gate.mjs guard     PreToolUse hook (Bash|Edit|Write): denies hook bypasses, credentials in
-//                      edits and reads of real .env files; asks before a force push or a push to
-//                      the default branch.
+//   gate.mjs guard     PreToolUse hook (Bash|Edit|Write and MCP tools): denies hook bypasses,
+//                      credentials in edits, reads of real .env files and hand-written marks; asks
+//                      before a force push, a push to the default branch and every one-way door
+//                      (publish, deploy, merge, delete data, send, pay, MCP tools that do these).
+//                      Blocks `gh pr create` on a code change until a fresh review and the test
+//                      proof are recorded for HEAD.
 //   gate.mjs stop      Stop hook: runs the project's lint and typecheck on what changed and reads
 //                      the session transcript for a passing, unpiped test run after the last code
 //                      edit. Unchanged trees since the last green run are skipped.
+//   gate.mjs proof [--mark] [--base <ref>]
+//                      Runs the branch's changed test files in a scratch worktree of HEAD (must
+//                      pass), then with the branch's source changes taken out (one must fail).
+//   gate.mjs mark review
+//                      Records a review of HEAD. Only a subagent (the fresh-review skill) may run it.
 //   gate.mjs report    Counts every logged decision, per rule.
 //
 // Mode: "observe" (default) only logs what it would block and tells the user; "strict" blocks
@@ -14,16 +22,21 @@
 // per project in .claude/agent-guard.json, which wins:
 //
 //   { "mode": "strict", "defaultBranch": "main", "lint": "npm run lint",
-//     "typecheck": "npm run typecheck", "test": "npm test", "testCommands": ["npx vitest run"] }
+//     "typecheck": "npm run typecheck", "test": "npm test", "testCommands": ["npx vitest run"],
+//     "proofCommand": "npx vitest run {files}",
+//     "rules": [{ "name": "no-prod-db", "command": "--db-url\\s+\\S*prod", "decision": "deny" }],
+//     "off": ["one-way-delete", "pr-without-review"] }
 //
-// A command set to "" turns that check off. Unset commands are read from package.json scripts.
+// A command set to "" turns that check off. A rule matches "command", "path" (a file an edit
+// writes) or "tool" (any tool name) as a regular expression; "off" names rules to skip. Unset commands are read from package.json scripts.
 // Decisions are appended to agent-guard.log in the git dir, shared by all worktrees. Projects set
 // up with project-setup carry their own copy in scripts/checks/; this plugin then stays out of
 // the way.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve, sep } from "node:path";
 
 const MAX_LINES = 30;
 const DOC_FILE = /\.(?:md|mdx|txt)$/i;
@@ -43,6 +56,37 @@ const SECRETS = [
 ];
 const ENV_FILE = /(^|\/)\.env(?:\.local|\.production|\.[\w-]+\.local)?$/;
 const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "rg", "source", ".", "bat"]);
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte)$/;
+const TEST_FILE = /(?:^|\/)(?:__tests__|tests?|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
+// Marks are written by the checks that earn them, never by hand.
+const MARK_FILE = /(?:^|\/)agent-(?:review|security-audit|proof|verify)$/;
+
+// One-way doors: once run, they cannot be taken back. They always ask, so a person sees them.
+const DEPLOYERS = {
+  vercel: (args) => args.includes("--prod") || args.includes("--production"),
+  netlify: (args) => args[0] === "deploy" && args.includes("--prod"),
+  fly: (args) => args[0] === "deploy",
+  flyctl: (args) => args[0] === "deploy",
+  wrangler: (args) => args[0] === "deploy" || args[0] === "publish",
+  firebase: (args) => args[0] === "deploy",
+  railway: (args) => args[0] === "up",
+  serverless: (args) => args[0] === "deploy",
+  sls: (args) => args[0] === "deploy",
+  cdk: (args) => args[0] === "deploy" || args[0] === "destroy",
+  terraform: (args) => args[0] === "apply" || args[0] === "destroy",
+  pulumi: (args) => args[0] === "up" || args[0] === "destroy",
+  docker: (args) => args[0] === "push",
+};
+const PACKAGE_MANAGERS = new Set(["npm", "pnpm", "yarn", "bun"]);
+const RUNNERS = new Set(["sudo", "env", "exec", "time", "npx", "bunx"]);
+const DB_CLIENTS = new Set(["psql", "mysql", "sqlite3", "mongosh", "mongo", "turso"]);
+const DESTRUCTIVE_SQL = /\b(?:drop\s+(?:table|database|schema|collection)|truncate\b|delete\s+from\s+[\w."]+\s*(?:;|$)|dropDatabase\(|\.drop\(\))/i;
+const SCRATCH = /^(?:\.\/)?(?:[\w.-]+\/)*(?:node_modules|dist|build|out|coverage|\.next|\.turbo|\.cache|tmp|temp)\/?$|^\/tmp\/|^\$\{?TMPDIR/;
+const HTTP_CLIENTS = new Set(["curl", "wget", "http", "https", "xh"]);
+const SEND_URL = /^(?:https?:\/\/)?(?:api\.sendgrid\.com|api\.resend\.com|api\.mailgun\.net|api\.postmarkapp\.com|api\.twilio\.com|hooks\.slack\.com|slack\.com\/api\/chat\.|discord(?:app)?\.com\/api\/webhooks|api\.telegram\.org)/;
+const PAY_URL = /^(?:https?:\/\/)?(?:api\.stripe\.com|api-m\.paypal\.com|api\.paypal\.com)/;
+const MCP_VERBS = new Set(["send", "delete", "remove", "destroy", "drop", "purge", "trash", "publish", "deploy", "merge", "pay", "charge", "refund", "transfer"]);
+const MCP_FIRST_VERBS = new Set(["post", "reply", "forward", "share", "invite", "email"]);
 
 // ---------------------------------------------------------------------------------------------
 // git and config
@@ -102,7 +146,11 @@ function config(root) {
   }
   testCommands.delete("");
   const mode = [own.mode, process.env.CLAUDE_PLUGIN_OPTION_MODE].find((value) => value === "strict" || value === "observe");
+  const proofCommand = typeof own.proofCommand === "string" ? own.proofCommand : test && `${test}${pm === "npm" ? " --" : ""} {files}`;
   return {
+    rules: Array.isArray(own.rules) ? own.rules : [],
+    off: new Set(Array.isArray(own.off) ? own.off : []),
+    proofCommand,
     mode: mode ?? "observe",
     defaultBranch: typeof own.defaultBranch === "string" ? own.defaultBranch : defaultBranch(root),
     lint: pick("lint", scripts.lint ? run("lint") : ""),
@@ -251,13 +299,125 @@ function isForce(args) {
   );
 }
 
-function checkBash(command, cwd, base) {
+// `FOO=1 npx -y vercel --prod` is `vercel --prod`.
+function bareCommand(tokens) {
+  let rest = tokens;
+  while (rest.length > 0) {
+    if (/^\w+=/.test(rest[0]) || RUNNERS.has(rest[0])) {
+      rest = rest.slice(1);
+      while (rest[0]?.startsWith("-")) rest = rest.slice(1);
+    } else if ((rest[0] === "pnpm" || rest[0] === "yarn") && rest[1] === "dlx") {
+      rest = rest.slice(2);
+    } else {
+      return rest;
+    }
+  }
+  return rest;
+}
+
+function oneWayDoors(tokens) {
+  const [name = "", ...args] = bareCommand(tokens);
+  const doors = [];
+  const door = (kind, what) => doors.push(["ask", `one-way-${kind}`, `${what} cannot be taken back; it needs an explicit yes.`]);
+  if (PACKAGE_MANAGERS.has(name) && args.some((arg) => arg === "publish" || arg === "unpublish")) door("publish", "Publishing a package");
+  if (name === "gh" && args[0] === "release" && args[1] === "create") door("publish", "Publishing a release");
+  if (DEPLOYERS[name]?.(args)) door("publish", "A deploy or infrastructure change");
+  if (name === "gh" && ((args[0] === "pr" && args[1] === "merge") || (args[0] === "api" && args.some((arg) => /\/pulls\/\d+\/merge\b/.test(arg))))) {
+    door("merge", "Merging a pull request");
+  }
+  if (name === "gh" && args[0] === "repo" && args[1] === "delete") door("delete", "Deleting a repository");
+  if (
+    name === "rm" &&
+    args.some((arg) => /^-[a-zA-Z]*[rR]/.test(arg) || arg === "--recursive") &&
+    args.some((arg) => !arg.startsWith("-") && !SCRATCH.test(arg))
+  ) {
+    door("delete", "Deleting a directory tree");
+  }
+  if (DB_CLIENTS.has(name) && DESTRUCTIVE_SQL.test(args.join(" "))) door("delete", "Dropping or wiping data");
+  if (
+    (name === "prisma" &&
+      ((args[0] === "migrate" && args[1] === "reset") ||
+        (args[0] === "db" && args[1] === "push" && args.some((arg) => arg === "--force-reset" || arg === "--accept-data-loss")))) ||
+    (name === "drizzle-kit" && args[0] === "drop") ||
+    (name === "supabase" && args[0] === "db" && args[1] === "reset" && args.some((arg) => arg === "--linked" || arg.startsWith("--db-url"))) ||
+    (name === "redis-cli" && args.some((arg) => /^flush(?:all|db)$/i.test(arg))) ||
+    (name === "aws" && args[0] === "s3" && (args[1] === "rb" || (args[1] === "rm" && args.includes("--recursive"))))
+  ) {
+    door("delete", "Resetting or wiping a data store");
+  }
+  if (["sendmail", "mail", "mailx", "mutt"].includes(name)) door("send", "Sending email");
+  if (HTTP_CLIENTS.has(name) && args.some((arg) => SEND_URL.test(arg))) door("send", "Sending a message");
+  if ((HTTP_CLIENTS.has(name) && args.some((arg) => PAY_URL.test(arg))) || (name === "stripe" && args.some((arg) => arg === "--live" || /\b[rs]k_live_/.test(arg)))) {
+    door("pay", "Moving money");
+  }
+  return doors;
+}
+
+// MCP tools name their action: `mcp__gmail__send_message`, `mcp__drive__trash_file`.
+function mcpDoor(toolName) {
+  const words = (toolName.split("__").pop() ?? "")
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .split(/[_\-\s.]+/)
+    .filter(Boolean);
+  return words.some((word) => MCP_VERBS.has(word)) || MCP_FIRST_VERBS.has(words[0])
+    ? [["ask", "one-way-mcp", `${toolName} sends, deletes or publishes something; it needs an explicit yes.`]]
+    : [];
+}
+
+// The project's own rules from .claude/agent-guard.json; a rule with a bad pattern is skipped.
+function projectRules(rules, field, subject) {
+  const found = [];
+  for (const rule of rules) {
+    if (typeof rule?.[field] !== "string") continue;
+    let pattern;
+    try {
+      pattern = new RegExp(rule[field]);
+    } catch {
+      continue;
+    }
+    if (pattern.test(subject)) {
+      const name = typeof rule.name === "string" ? rule.name : "project-rule";
+      found.push([rule.decision === "deny" ? "deny" : "ask", `rule:${name}`, typeof rule.reason === "string" ? rule.reason : `Project rule ${name} in .claude/agent-guard.json.`]);
+    }
+  }
+  return found;
+}
+
+function missingMarks(cwd, base) {
+  const changed = branchChanges(cwd, base);
+  if (!changed.some((path) => CODE_FILE.test(path))) {
+    return [];
+  }
+  const head = git(["rev-parse", "HEAD"], cwd);
+  const marked = (name) => readText(gitPath(`agent-${name}`, cwd)).trim() === head;
+  const self = process.argv[1];
+  const missing = [];
+  if (!marked("review")) missing.push("a fresh review (/agent-guard:fresh-review)");
+  if (!marked("proof")) missing.push(`the test proof (\`node "${self}" proof --mark\`)`);
+  return missing;
+}
+
+function checkBash(command, cwd, base, fromSubagent) {
   const found = [];
   let dir = cwd;
   for (const tokens of segments(command)) {
     if (tokens[0] === "cd" && tokens.length === 2) {
       dir = resolve(dir, tokens[1]);
       continue;
+    }
+    found.push(...oneWayDoors(tokens));
+    if (tokens.some((token) => MARK_FILE.test(token))) {
+      found.push(["deny", "forged-mark", "Marks are written by the checks that earn them: the fresh review and the test proof."]);
+    }
+    const marks = tokens.some((token, index) => token.endsWith("gate.mjs") && tokens[index + 1] === "mark");
+    if (marks && !fromSubagent) {
+      found.push(["deny", "self-review", "The agent that built a change cannot record its review. Run /agent-guard:fresh-review: it runs as a fresh subagent and records its own mark."]);
+    }
+    const opensPr = tokens[0] === "gh" && ((tokens[1] === "pr" && tokens[2] === "create") || (tokens[1] === "stack" && tokens[2] === "submit"));
+    const missing = opensPr ? missingMarks(dir, base) : [];
+    if (missing.length > 0) {
+      found.push(["deny", "pr-without-review", `Before a PR, the committed HEAD needs ${missing.join(" and ")}.`]);
     }
     const call = gitCall(tokens, dir);
     const bypass = ["deny", "no-verify", "Never bypass git hooks. Fix what the hook reports instead."];
@@ -274,6 +434,9 @@ function checkBash(command, cwd, base) {
       if (isForce(call.args)) {
         found.push(["ask", "force-push", "Force push rewrites shared history; it needs an explicit yes."]);
       }
+      if (call.args.includes("--delete") || call.args.includes("-d") || call.args.filter((arg) => !arg.startsWith("-")).some((arg, index) => index > 0 && arg.startsWith(":"))) {
+        found.push(["ask", "one-way-delete", "Deleting a remote branch cannot be taken back; it needs an explicit yes."]);
+      }
       if (pushTargetsDefault(call.args, call.dir, base)) {
         found.push(["ask", "push-default", `Pushing to ${base} needs an explicit yes in this conversation.`]);
       }
@@ -285,10 +448,15 @@ function checkBash(command, cwd, base) {
   return found;
 }
 
-function checkEdit(text) {
-  return SECRETS.some((pattern) => pattern.test(text))
-    ? [["deny", "secret", "This edit contains what looks like a real credential. Read it from the environment and document it in .env.example instead."]]
-    : [];
+function checkEdit(path, text) {
+  const found = [];
+  if (SECRETS.some((pattern) => pattern.test(text))) {
+    found.push(["deny", "secret", "This edit contains what looks like a real credential. Read it from the environment and document it in .env.example instead."]);
+  }
+  if (MARK_FILE.test(path)) {
+    found.push(["deny", "forged-mark", "Marks are written by the checks that earn them, not by hand."]);
+  }
+  return found;
 }
 
 function guard() {
@@ -299,16 +467,23 @@ function guard() {
   const root = toplevel(cwd);
   if (hasOwnCopy(root, "agent-guard.mjs")) return;
   const input = payload.tool_input ?? {};
-  let found = [];
-  if (payload.tool_name === "Bash" && typeof input.command === "string") {
-    found = checkBash(input.command, cwd, config(root).defaultBranch);
-  } else if (payload.tool_name === "Write" && typeof input.content === "string") {
-    found = checkEdit(input.content);
-  } else if (payload.tool_name === "Edit" && typeof input.new_string === "string") {
-    found = checkEdit(input.new_string);
+  const settings = config(root);
+  const tool = typeof payload.tool_name === "string" ? payload.tool_name : "";
+  const path = typeof input.file_path === "string" ? input.file_path : "";
+  let found = projectRules(settings.rules, "tool", tool);
+  if (tool === "Bash" && typeof input.command === "string") {
+    found.push(...checkBash(input.command, cwd, settings.defaultBranch, typeof payload.agent_id === "string"));
+    found.push(...projectRules(settings.rules, "command", input.command));
+  } else if (tool === "Write" || tool === "Edit") {
+    const text = tool === "Write" ? input.content : input.new_string;
+    found.push(...checkEdit(path, typeof text === "string" ? text : ""));
+    found.push(...projectRules(settings.rules, "path", path));
+  } else if (tool.startsWith("mcp__")) {
+    found.push(...mcpDoor(tool));
   }
+  found = found.filter(([, rule]) => !settings.off.has(rule));
   if (found.length === 0) return;
-  const { mode } = config(root);
+  const { mode } = settings;
   const deny = found.filter(([decision]) => decision === "deny");
   const decided = mode === "strict" && deny.length > 0 ? deny : found.filter(([decision]) => decision === "ask");
   const output = {};
@@ -501,6 +676,150 @@ function stop() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// proof and marks
+
+function argument(name) {
+  const at = process.argv.indexOf(name);
+  return at === -1 ? null : (process.argv[at + 1] ?? null);
+}
+
+function quote(path) {
+  return /^[\w./@-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`;
+}
+
+function runTests(template, files, cwd) {
+  const list = files.map(quote).join(" ");
+  const command = template.includes("{files}") ? template.replace("{files}", list) : `${template} ${list}`;
+  const result = spawnSync(command, [], { cwd, shell: true, encoding: "utf8", env: { ...process.env, CI: "1", NO_COLOR: "1" } });
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.split("\n").filter((line) => line.trim() !== "");
+  return { command, passed: result.status === 0, tail: output.slice(-MAX_LINES).join("\n") };
+}
+
+// Links each installed package into the scratch worktree. A workspace package (a link back into
+// the repository) is pointed at its copy in the worktree, so taking a change out reaches it too.
+function linkModules(from, to, root, worktree) {
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const source = join(from, entry.name);
+    if (entry.name.startsWith("@") && entry.isDirectory()) {
+      linkModules(source, join(to, entry.name), root, worktree);
+      continue;
+    }
+    let target = source;
+    if (entry.isSymbolicLink()) {
+      const real = realpathSync(source);
+      if (real.startsWith(`${root}${sep}`) && !real.includes(`${sep}node_modules${sep}`)) {
+        target = join(worktree, relative(root, real));
+      }
+    }
+    symlinkSync(target, join(to, entry.name));
+  }
+}
+
+// The scratch worktree has no dependencies of its own: link every node_modules folder in.
+function linkDependencies(root, worktree, rel = "", depth = 0) {
+  for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === ".git") continue;
+    const path = join(rel, entry.name);
+    if (entry.name === "node_modules") {
+      if (existsSync(join(worktree, rel)) && !existsSync(join(worktree, path))) {
+        linkModules(join(root, path), join(worktree, path), root, worktree);
+      }
+    } else if (depth < 3 && !entry.name.startsWith(".")) {
+      linkDependencies(root, worktree, path, depth + 1);
+    }
+  }
+}
+
+function record(name, root) {
+  const head = git(["rev-parse", "HEAD"], root);
+  writeFileSync(gitPath(`agent-${name}`, root), `${head}\n`);
+  console.log(`Recorded ${name} of ${head.slice(0, 12)}.`);
+}
+
+// Runs the changed tests on HEAD, then without the source changes. Returns why the proof failed,
+// or null; the caller removes the worktree either way.
+function proveIn(command, base, tests, sources, root, worktree) {
+  linkDependencies(realpathSync(root), worktree);
+  const files = tests.map(({ path }) => path);
+  const green = runTests(command, files, worktree);
+  if (!green.passed) return `The changed tests fail on HEAD itself, so there is nothing to prove yet:\n$ ${green.command}\n${green.tail}`;
+  if (sources.length === 0) return null;
+  const mergeBase = git(["merge-base", base, "HEAD"], root);
+  for (const { status, path } of sources) {
+    if (status === "A") rmSync(join(worktree, path), { force: true });
+    else git(["checkout", mergeBase, "--", path], worktree);
+  }
+  const red = runTests(command, files, worktree);
+  if (red.passed) {
+    return [
+      "These tests pass with or without the branch's source changes, so they prove nothing about them:",
+      ...files.map((file) => `  ${file}`),
+      "Make at least one assert what the change does, as a caller or user sees it.",
+    ].join("\n");
+  }
+  console.log("Proven: the changed tests pass on HEAD and fail without the source changes.");
+  return null;
+}
+
+function proof() {
+  const root = toplevel(process.cwd());
+  const settings = config(root);
+  const fail = (message) => {
+    console.error(message);
+    process.exit(1);
+  };
+  if (!settings.proofCommand) {
+    fail('No test command: add a "test" script to package.json or "proofCommand" to .claude/agent-guard.json.');
+  }
+  const base = argument("--base") ?? [`origin/${settings.defaultBranch}`, settings.defaultBranch].find((ref) => git(["rev-parse", "--verify", "--quiet", ref], root) !== "");
+  if (!base) fail("No base to compare with: pass --base <ref>.");
+  const changed = git(["diff", "--name-status", "--no-renames", `${base}...HEAD`], root)
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [status, path] = line.split("\t");
+      return { status, path };
+    })
+    .filter(({ path }) => CODE_FILE.test(path));
+  const tests = changed.filter(({ path, status }) => TEST_FILE.test(path) && status !== "D");
+  const sources = changed.filter(({ path }) => !TEST_FILE.test(path));
+  const mark = process.argv.includes("--mark");
+  if (tests.length === 0) {
+    console.log(sources.length === 0 ? "No code changed; nothing to prove." : "No test changed. New behavior and bug fixes need a test that fails without them; a pure refactor needs none.");
+    if (mark) record("proof", root);
+    return;
+  }
+  const worktree = mkdtempSync(join(tmpdir(), "agent-guard-proof-"));
+  rmSync(worktree, { recursive: true, force: true });
+  if (spawnSync("git", ["worktree", "add", "--quiet", "--detach", worktree, "HEAD"], { cwd: root }).status !== 0) {
+    fail("Could not create a scratch worktree.");
+  }
+  let problem = null;
+  try {
+    problem = proveIn(settings.proofCommand, base, tests, sources, root, worktree);
+  } finally {
+    spawnSync("git", ["worktree", "remove", "--force", worktree], { cwd: root });
+    rmSync(worktree, { recursive: true, force: true });
+  }
+  if (problem) fail(problem);
+  if (mark) record("proof", root);
+}
+
+function markCommand() {
+  const root = toplevel(process.cwd());
+  if (process.argv[3] !== "review") {
+    console.error("usage: gate.mjs mark review");
+    process.exit(1);
+  }
+  if (git(["status", "--porcelain", "--untracked-files=all"], root) !== "") {
+    console.error("Commit the reviewed changes first: the mark records the committed HEAD.");
+    process.exit(1);
+  }
+  record("review", root);
+}
+
+// ---------------------------------------------------------------------------------------------
 // report
 
 function report() {
@@ -525,11 +844,11 @@ function report() {
   }
 }
 
-const commands = { guard, stop, report };
+const commands = { guard, stop, report, proof, mark: markCommand };
 const command = commands[process.argv[2]];
 if (command) {
   command();
 } else {
-  console.error("usage: gate.mjs <guard|stop|report>");
+  console.error("usage: gate.mjs <guard|stop|proof|mark|report>");
   process.exit(1);
 }

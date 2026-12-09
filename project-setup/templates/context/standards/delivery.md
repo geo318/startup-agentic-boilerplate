@@ -67,9 +67,13 @@ installing it; without it, open the dependent PR against its parent branch.
 1. **Before opening:** run the [verification checks](../../AGENTS.md#verification-before-handoff) and list each result in the PR body,
    including anything skipped and why ([PR template](../../.github/pull_request_template.md)).
    Run `/review`, and `/security-audit` when the branch touches routes, auth, middleware,
-   migrations, uploads or webhooks{{#if CLAUDE_CODE}}. Record each on the committed `HEAD` with
-   `{{RUNTIME}} scripts/checks/agent-guard.mjs --mark <review|security-audit>`; the guard blocks
-   `gh pr create` and `gh stack submit` until they match. A docs-only branch needs neither{{/if}}.
+   migrations, uploads or webhooks{{#if CLAUDE_CODE}}. Each runs as a fresh subagent and records its
+   own mark on the committed `HEAD`; the session that built the change cannot. A code change also
+   needs `{{RUNTIME}} scripts/checks/test-proof.mjs --mark`{{#if HAS_UI}}, and a UI change a passing
+   `{{RUNTIME}} scripts/verify/run.mjs` (`/verify`){{/if}}. The guard blocks `gh pr create` and
+   `gh stack submit` until every mark matches `HEAD`. A docs-only branch needs none{{/if}}.
+   Publishing, deploying, merging, deleting data, sending and paying are one-way doors: they
+   always need an explicit yes{{#if CLAUDE_CODE}}, and the guard asks before each{{/if}}.
 2. **Opening:** once the PR is open, add `do-not-merge` once if a check was not run, failed, or its
    output was not read. Do not re-add it on later pushes while it is still set; re-add it only if it
    was already removed and a later push adds code you have not verified. The **Merge gate**

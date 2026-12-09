@@ -53,7 +53,8 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
 {{/if}}
 <!-- FILL: 6–12 bullets from the invariants catalog plus brief-specific ones: rule in one sentence, then where it is enforced. Data/security first, style last. -->
 - Unfamiliar library API: read the [library docs](context/library-docs.md) or installed skill. Project rules override generic examples.
-- Same problem after one corrective attempt → stop and run `/recover`.
+- Same problem after one corrective attempt → stop and run `/recover`. A correction becomes a
+  check (`/lock-in`), not another line here.
 - Questions: plain text, then end the turn; never `AskUserQuestion` or plan-approval dialogs (they
   block the session). Ask only when the answer changes the implementation and docs and code don't
   settle it, recommended option first; small choices: `Assumed: X (alternative: Y)`, continue.
@@ -74,6 +75,7 @@ regression risk ([testing](context/standards/testing.md)).
 | Typecheck | `{{CMD_TYPECHECK}}` | any TS change |
 {{/if}}
 | Affected tests | `{{CMD_TEST_CHANGED}}` | any code change |
+| Tests fail without the change | `{{RUNTIME}} scripts/checks/test-proof.mjs` | a committed test change |
 {{#if HAS_E2E}}
 | End-to-end | `{{CMD_E2E}}` | only when explicitly asked |
 {{/if}}
@@ -82,7 +84,7 @@ regression risk ([testing](context/standards/testing.md)).
 {{/if}}
 | Docs | `{{RUNTIME}} scripts/checks/docs-check.mjs` | any `.md` or `package.json` change |
 {{#if HAS_UI}}
-| Runtime | drive the running app (see the app's `AGENTS.md`) | any UI or request-path change |
+| Runtime, as a user | `/verify`, then `{{RUNTIME}} scripts/verify/run.mjs` | any UI or request-path change |
 {{/if}}
 
 {{#if GITHUB}}
@@ -108,6 +110,7 @@ Read only the rows your task touches. [context/README.md](context/README.md) map
 | Visual design planning, redesign, or Stitch briefs | [design-taste](.agents/skills/design-taste/SKILL.md) (detailed reference only on demand) |
 | React state, data fetching, caching, performance | [React](context/standards/react.md) |
 | Building or matching a UI component | [UI registry](context/ui-registry.md), then `/imprint` after |
+| Which feature a user means | [feature map](context/feature-map.md) |
 | Links, routes, loading boundaries, lazy pages, or a click that flashes or shifts | [navigation](.agents/skills/navigation/SKILL.md) |
 {{/if}}
 {{#if NEXTJS}}
@@ -145,7 +148,11 @@ verification commands above even without a completion hook.
 
 - `/architect`: before any non-trivial feature — get a confirmed plan.
 - `/architecture`: boundaries, SOLID, source ownership.
-- `/review`: after a feature, before a demo, or when something feels off.
+- `/review`: after a feature, before a PR, or when something feels off; a fresh reviewer.
+{{#if HAS_UI}}
+- `/verify`: use the change like a user; keeps screenshots and a replayable script.
+{{/if}}
+- `/lock-in`: turn a correction into a check.
 {{#if HAS_UI}}
 - `/imprint`: after building any new UI component.
 {{/if}}

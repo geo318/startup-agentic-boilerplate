@@ -79,7 +79,9 @@ removed it.
 - [ ] Hooks read one config file at run time, so nothing has to be rendered into the project.
 - [x] Package the guard and the Stop evidence check as a Claude Code plugin, watch-only by
       default, and publish this repo as a plugin marketplace (PR #28).
-- [ ] Add the pre-PR review gate to the plugin.
+- [x] Add the pre-PR review gate to the plugin, with a fresh-review skill and the test proof.
+- [x] The five verification rules: test proof (tests fail without the change), fresh reviewer
+      that records its own mark, one-way doors ask, `/verify` with a feature map, `/lock-in`.
 - [ ] Submit the plugins to the official directory (needs an icon).
 - [ ] Release `audit`.
 - [x] Make `navigation`, `skeleton`, `page-load`, `data-access-audit` and `security-audit`
@@ -98,7 +100,7 @@ leads, and stop adding features.
 ### M3: Launch and the PR side (Feb 1 to Mar 14, 2027)
 
 - [ ] GitHub Action that checks the evidence for the PR's head commit and posts one comment for
-      the reviewer.
+      the reviewer, with the `/verify` screenshots.
 - [ ] Monthly update PR: bumps the package, runs `sync`, carries the changelog. Never
       auto-merged.
 - [ ] Codex adapter (`Stop` hook).

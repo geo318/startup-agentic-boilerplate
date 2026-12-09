@@ -1,6 +1,8 @@
 ---
 name: review
-description: After building a feature, verify it matches what was planned, respects the architecture and standards, handles failure and edge cases, and is ready to ship. Reports findings by severity and fixes nothing unless asked. Use after a feature, before a demo, or when something feels off.
+description: After building a feature, verify it matches what was planned, respects the architecture and standards, handles failure and edge cases, and is ready to ship. Runs as a fresh reviewer that never saw the building conversation. Reports findings by severity and fixes nothing unless asked. Use after a feature, before a demo, before a PR, or when something feels off. Pass the plan's path or the request as the argument.
+context: fork
+background: false
 ---
 
 # Review
@@ -8,9 +10,14 @@ description: After building a feature, verify it matches what was planned, respe
 Building is done when the code is correct, not when it runs. This skill reports; the developer
 decides what to fix.
 
+You run as a fresh subagent: you did not build this and never saw the conversation that did, so
+you are not swayed by its reasoning. Agents grade their own work too kindly; your job is to find
+what the builder missed. Judge the code, the tests and the evidence, never the builder's claims.
+
 ## 1. Establish the benchmark
 
-Read the `/architect` plan (conversation or `context/plans/`), the original request, the
+The request or plan: $ARGUMENTS. Read it, or the matching `/architect` plan in `context/plans/`
+(no plan and no argument: the commit messages and PR template are the request). Read the
 `AGENTS.md` invariants, and `REVIEW.md` if present (its severity and always-check rules apply here
 too). Then get the diff (`git diff {{DEFAULT_BRANCH}}...HEAD` plus uncommitted
 changes) and read every changed file in full, not only the hunks.
@@ -45,7 +52,10 @@ safe, and necessary; report a flawed requirement or rule with concrete evidence.
    path, repository method or page also gets `/data-access-audit`, and its budget is lowered.
 {{/if}}
 8. **Tests** — new behaviour has tests that would fail without it; bug fixes carry a regression
-   test; nothing asserts implementation details.
+   test; nothing asserts implementation details. A test that restates the code (mock returns X,
+   assert X), compares against a value computed by the code under test, or never calls the
+   changed code proves nothing{{#if CLAUDE_CODE}}; `{{RUNTIME}} scripts/checks/test-proof.mjs` checks the
+   changed tests fail without the change{{/if}}.
 9. **Standards** — `context/code-standards.md` rules, design principles{{#if HAS_UI}}, UI rules and the UI registry{{/if}}, naming, dead code.
 10. **Docs** — build plan, progress tracker, and any rule docs updated in the same change; a new
    module has its `context/code-map.md` row, a new dependency its `context/library-docs.md` row
@@ -83,8 +93,11 @@ fix anything unless the developer asks.
 
 ## 4. Record
 
-Once the reviewed changes are committed and the verdict is ready, or the developer has decided on
-every finding, run `{{RUNTIME}} scripts/checks/agent-guard.mjs --mark review`. The guard blocks
-`gh pr create` until this mark matches `HEAD`, so a later commit needs a new review.
+You record the verdict, not the session that built the change: when the reviewed changes are
+committed and the verdict is ready (no Critical finding), run
+`{{RUNTIME}} scripts/checks/agent-guard.mjs --mark review`. Otherwise record nothing; after the
+fixes are committed, a new review runs. The guard blocks `gh pr create` until this mark matches
+`HEAD`, and blocks the building session from writing it. A developer who accepts a finding
+records the mark from their own terminal.
 {{/if}}
 {{/if}}

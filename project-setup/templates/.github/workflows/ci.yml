@@ -42,6 +42,34 @@ jobs:
           {{RUNTIME}} scripts/git/conventions.mjs title "$PR_TITLE"
           {{RUNTIME}} scripts/git/conventions.mjs commits "$BASE_SHA" HEAD
 
+  # The changed tests must fail with the PR's source changes taken out; otherwise they prove
+  # nothing about them. Runs on the PR's commits only.
+  test-proof:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+{{#if BUN}}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+{{else}}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # pnpm/yarn: add their setup action here before Install.
+{{/if}}
+      - name: Install
+        run: "{{CMD_INSTALL_CI}}"
+      - name: Tests fail without the change
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: {{RUNTIME}} scripts/checks/test-proof.mjs --base "$BASE_SHA"
+
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
