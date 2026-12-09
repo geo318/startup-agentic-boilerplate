@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Shows the reviewer what was proven for a pull request's head commit, in one comment.
 //
-//   evidence.mjs publish [--remote origin] [--dry-run] [--quiet]
+//   evidence.mjs publish [--remote origin] [--only review,proof] [--dry-run] [--quiet]
 //       On the author's machine: packs the marks recorded for HEAD (review, security-audit,
 //       proof, verify) and the /verify screenshots into one commit and pushes it to
 //       refs/agent-evidence/<HEAD sha> on the remote. That ref is no branch: it is in no branch
 //       list and never merges. The agent guard runs this when the agent pushes or opens a PR,
-//       with the remote that push goes to; run it by hand after pushing from a terminal. Does nothing when HEAD has no mark and no screenshot, or when
+//       with the remote that push goes to; run it by hand after pushing from a terminal.
+//       --only names the marks this setup records, so the comment lists no check it never runs. Does nothing when HEAD has no mark and no screenshot, or when
 //       .claude/agent-guard.json has "off": ["evidence"]. The screenshots become readable by
 //       everyone who can read the repository.
 //   evidence.mjs comment [--print] [--require review,proof] [--remote origin]
@@ -102,7 +103,9 @@ function publish(args) {
   } catch {
     // An unreadable settings file turns nothing off.
   }
-  const { head, marks, folder, screenshots, skipped } = collect();
+  const { head, marks: all, folder, screenshots, skipped } = collect();
+  const only = (option(args, "--only") ?? "").split(",").filter((name) => Object.hasOwn(all, name));
+  const marks = only.length > 0 ? Object.fromEntries(only.map((name) => [name, all[name]])) : all;
   const held = MARKS.map(([name]) => name).filter((name) => marks[name]);
   if (held.length === 0 && screenshots.length === 0) {
     say(`Nothing to publish: no mark and no screenshot for ${head.slice(0, 12)}.`);
@@ -165,8 +168,13 @@ function fetchEvidence(remote, sha) {
   for (const [name] of MARKS) {
     marks[name] = record.marks?.[name] === true;
   }
+  // A setup that records fewer checks publishes only those: the others get no row.
+  const named = MARKS.map(([name]) => name).filter(
+    (name) => record.marks !== null && typeof record.marks === "object" && Object.hasOwn(record.marks, name),
+  );
+  const rows = named.length > 0 ? named : MARKS.map(([name]) => name);
   const time = typeof record.time === "string" && !Number.isNaN(Date.parse(record.time)) ? record.time : null;
-  return { sha, commit: git(["rev-parse", ref]), marks, screenshots, time };
+  return { sha, commit: git(["rev-parse", ref]), marks, rows, screenshots, time };
 }
 
 // The newest evidence among the PR's commits: for its head, or for an older commit.
@@ -193,7 +201,7 @@ function newestEvidence(remote, head, base) {
 
 function table(evidence) {
   const shots = evidence.screenshots.length;
-  const rows = MARKS.map(([name, label]) => {
+  const rows = MARKS.filter(([name]) => evidence.rows.includes(name)).map(([name, label]) => {
     const extra = name === "verify" && shots > 0 ? `, ${shots === 1 ? "1 screenshot" : `${shots} screenshots`}` : "";
     return `| ${label}${extra} | ${evidence.marks[name] ? "✅ recorded" : "not recorded"} |`;
   });
@@ -329,7 +337,7 @@ async function main() {
   } else if (command === "comment") {
     await comment(args);
   } else {
-    console.error("usage: evidence.mjs publish [--remote origin] [--dry-run] [--quiet]\n       evidence.mjs comment [--print] [--require review,proof] [--remote origin]");
+    console.error("usage: evidence.mjs publish [--remote origin] [--only review,proof] [--dry-run] [--quiet]\n       evidence.mjs comment [--print] [--require review,proof] [--remote origin]");
     process.exit(1);
   }
 }

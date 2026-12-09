@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// agent-guard plugin for Claude Code. One file, Node built-ins only, no network.
+// agent-guard plugin for Claude Code. Node built-ins only. No network, with one exception you
+// turn on yourself: "evidence": true pushes the marks to your own git remote (see below).
 //
 //   gate.mjs guard     PreToolUse hook (Bash|Edit|Write and MCP tools): denies hook bypasses,
 //                      credentials in edits, reads of real .env files and hand-written marks; asks
@@ -22,6 +23,10 @@
 //                      star or feedback. Silent when nothing was logged. Turn it off with
 //                      "off": ["weekly-summary"].
 //   audit.mjs          Separate file: replays these rules over past Claude Code sessions.
+//   evidence.mjs       Separate file: `publish` carries the review and proof marks on HEAD to
+//                      refs/agent-evidence/<sha> on your remote, and `comment` (the reusable
+//                      action runs it) shows them to the reviewer in one PR comment. The guard
+//                      publishes on the agent's pushes and PRs only with "evidence": true.
 //
 // Mode: "observe" (default) only logs what it would block and tells the user; "strict" blocks
 // (deny for the guard, exit 2 for stop). Asks always ask. Set the mode in /plugin configure, or
@@ -31,7 +36,7 @@
 //     "typecheck": "npm run typecheck", "test": "npm test", "testCommands": ["npx vitest run"],
 //     "proofCommand": "npx vitest run {files}",
 //     "rules": [{ "name": "no-prod-db", "command": "--db-url\\s+\\S*prod", "decision": "deny" }],
-//     "off": ["one-way-delete", "pr-without-review"] }
+//     "evidence": true, "off": ["one-way-delete", "pr-without-review"] }
 //
 // A command set to "" turns that check off. A rule matches "command", "path" (a file an edit
 // writes) or "tool" (any tool name) as a regular expression; "off" names rules to skip. Unset commands are read from package.json scripts.
@@ -158,6 +163,7 @@ function config(root) {
   return {
     rules: Array.isArray(own.rules) ? own.rules : [],
     off: new Set(Array.isArray(own.off) ? own.off : []),
+    evidence: own.evidence === true,
     proofCommand,
     mode: mode ?? "observe",
     defaultBranch: typeof own.defaultBranch === "string" ? own.defaultBranch : defaultBranch(root),
@@ -406,6 +412,42 @@ function missingMarks(cwd, base) {
   return missing;
 }
 
+// What the command the guard is judging will do, for the evidence publish: where a real
+// `git push` goes ([remote, directory]; a dry run sets nothing), and whether it opens a PR with
+// every mark on HEAD.
+let pushing = null;
+let openingPr = false;
+
+const PUSH_OPTIONS_WITH_VALUE = new Set(["-o", "--push-option", "--receive-pack", "--exec", "--repo"]);
+
+function isDryRun(args) {
+  return args.some((arg) => arg === "--dry-run" || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(arg));
+}
+
+// The remote a push goes to, the way git picks it: the argument, then the branch's settings.
+function pushRemote(args, cwd) {
+  let repo = "";
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg.startsWith("--repo=")) {
+      repo = arg.slice("--repo=".length);
+    } else if (PUSH_OPTIONS_WITH_VALUE.has(arg)) {
+      repo = arg === "--repo" ? (args[index + 1] ?? "") : repo;
+      index += 1;
+    } else if (!arg.startsWith("-")) {
+      return arg;
+    }
+  }
+  const current = currentBranch(cwd);
+  return (
+    repo ||
+    (current && git(["config", "--get", `branch.${current}.pushRemote`], cwd)) ||
+    git(["config", "--get", "remote.pushDefault"], cwd) ||
+    (current && git(["config", "--get", `branch.${current}.remote`], cwd)) ||
+    "origin"
+  );
+}
+
 // `replay` judges a command from a past session (audit.mjs): the rules that read today's git state
 // or the plugin's own marks cannot be asked about the past, so they are left out.
 function checkBash(command, cwd, base, fromSubagent, replay = false) {
@@ -429,7 +471,11 @@ function checkBash(command, cwd, base, fromSubagent, replay = false) {
     if (missing.length > 0) {
       found.push(["deny", "pr-without-review", `Before a PR, the committed HEAD needs ${missing.join(" and ")}.`]);
     }
+    openingPr ||= opensPr && !replay && missing.length === 0;
     const call = gitCall(tokens, dir);
+    if (!replay && call?.sub === "push" && !isDryRun(call.args)) {
+      pushing = [pushRemote(call.args, call.dir), call.dir];
+    }
     const bypass = ["deny", "no-verify", "Never bypass git hooks. Fix what the hook reports instead."];
     if (
       call?.sub === "commit" &&
@@ -493,10 +539,20 @@ function guard() {
     found.push(...mcpDoor(tool));
   }
   found = found.filter(([, rule]) => !settings.off.has(rule));
-  if (found.length === 0) return;
   const { mode } = settings;
   const deny = found.filter(([decision]) => decision === "deny");
   const decided = mode === "strict" && deny.length > 0 ? deny : found.filter(([decision]) => decision === "ask");
+  // Opt-in, and never for a command the guard refuses: carry HEAD's marks to the remote the
+  // work goes to, so the evidence action's comment covers this commit. Best effort.
+  const target = pushing ?? (openingPr ? [pushRemote([], cwd), cwd] : null);
+  if (settings.evidence && target && !decided.some(([decision]) => decision === "deny")) {
+    spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, "evidence.mjs"), "publish", "--quiet", "--only", "review,proof", "--remote", target[0]],
+      { cwd: target[1], stdio: "ignore", timeout: 20_000 },
+    );
+  }
+  if (found.length === 0) return;
   const output = {};
   if (decided.length > 0) {
     output.hookSpecificOutput = {
@@ -626,12 +682,23 @@ function untestedEdit(transcriptPath, testCommands) {
 
 function stop() {
   const payload = readPayload();
-  // Already sent back once this turn: let the agent stop instead of looping.
-  if (payload === null || payload.stop_hook_active === true) {
+  if (payload === null) {
     return;
   }
   const cwd = toplevel(payload.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
   if (git(["rev-parse", "--git-dir"], cwd) === "" || hasOwnCopy(cwd, "agent-stop.mjs")) {
+    return;
+  }
+  // Sent back at this session's previous stop: let the agent stop instead of looping. The flag
+  // alone is not enough: another Stop hook that keeps the session going (/goal is one) sets it
+  // too, and every check after a goal's first turn would be skipped.
+  const sent = gitPath("agent-guard-stop.sent", cwd);
+  const session = typeof payload.session_id === "string" && payload.session_id !== "" ? payload.session_id : "-";
+  const sentBack = sent === "" || readText(sent).split("\n")[0] === session;
+  if (sent !== "") {
+    rmSync(sent, { force: true });
+  }
+  if (payload.stop_hook_active === true && sentBack) {
     return;
   }
   const settings = config(cwd);
@@ -676,6 +743,9 @@ function stop() {
   }
   log(failures.map(([rule]) => ["block", rule]), cwd, settings.mode);
   if (settings.mode === "strict") {
+    if (sent !== "") {
+      writeFileSync(sent, `${session}\n`);
+    }
     console.error(`Checks failed on your changes. Fix them before finishing:\n\n${failures.map(([, text]) => text).join("\n\n")}`);
     process.exit(2);
   }

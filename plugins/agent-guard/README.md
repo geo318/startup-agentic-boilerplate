@@ -70,7 +70,48 @@ Every key is optional. Set a command to `""` to turn that check off. A rule matc
 Bash command), `path` (a file an edit writes) or `tool` (a tool name) as a regular expression,
 and asks or denies. When you correct the agent about a command it ran or a file it touched, add
 a rule here instead of another line in `CLAUDE.md`. `off` takes rule names as the report prints
-them, such as `one-way-delete` or `pr-without-review`.
+them, such as `one-way-delete` or `pr-without-review`. `"evidence": true` is the one key not
+shown: it turns on the [evidence comment](#evidence-comment-on-the-pr).
+
+## Evidence comment on the PR
+
+Off until you turn it on. With `"evidence": true` in `.claude/agent-guard.json`, the guard
+carries the marks recorded for `HEAD` (the fresh review and the test proof) to your git remote
+when the agent pushes or opens a PR: one commit on `refs/agent-evidence/<sha>`, which is no
+branch and never merges. It goes to the remote the push goes to, never for a dry run and never
+for a command the guard refuses. This is the plugin's only network use, and it talks to your
+own remote only. After a push from a terminal, publish by hand:
+
+```bash
+npx @geo318/agentic-boilerplate evidence publish --only review,proof
+```
+
+A workflow in your repository then shows the reviewer what was recorded, in one comment that it
+keeps up to date. It says so when the newest evidence is for an older commit:
+
+```yaml
+name: Evidence
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  comment:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: geo318/startup-agentic-boilerplate/actions/evidence@main
+        # with:
+        #   require: review,proof   # fail the job when the head commit lacks one
+```
+
+Pin the action to a commit SHA if you want it fixed. Marks are recorded on the author's
+machine, so the comment informs a reviewer; what CI ran itself is in the PR's checks.
 
 ## Weekly summary
 
@@ -120,8 +161,12 @@ Without the plugin, `npx @geo318/agentic-boilerplate audit` runs the same script
 - It appends one line per decision (time, rule, decision, mode) to `agent-guard.log` in the git
   directory. Commands, file contents and paths are not logged.
 - The weekly summary keeps the time it was last shown in `agent-guard.summary`, next to the log.
+- The Stop hook keeps the session it last sent back in `agent-guard-stop.sent`, so it checks
+  every turn of a `/goal` and never sends the work back twice in a row.
+- Only with `"evidence": true`: one `git push` of the marks to your own remote (see above).
 
-It makes no network requests and sends nothing anywhere. It needs Node 22 or later.
+Out of the box it makes no network requests and sends nothing anywhere. It needs Node 22 or
+later.
 
 Projects set up with `project-setup` already carry their own copy of these hooks in
 `scripts/checks/`. The plugin sees that and stays out of the way, so it never runs twice.

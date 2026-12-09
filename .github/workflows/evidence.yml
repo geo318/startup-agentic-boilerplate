@@ -1,8 +1,9 @@
 name: Evidence
 
-# Runs the evidence comment that scaffolded projects get (project-setup/templates/scripts/
-# checks/evidence.mjs) on this repository's own pull requests, so the real path against GitHub
-# is exercised here first. Silent on a pull request that published no evidence.
+# Runs the reusable evidence action (actions/evidence, the one plugin users call) on this
+# repository's own pull requests, so the real path against GitHub is exercised here first. It
+# runs the script scaffolded projects get (project-setup/templates/scripts/checks/evidence.mjs).
+# Silent on a pull request that published no evidence.
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
@@ -27,7 +28,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Comment
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node project-setup/templates/scripts/checks/evidence.mjs comment
+      - uses: ./actions/evidence

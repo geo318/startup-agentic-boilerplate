@@ -8,6 +8,7 @@
 //
 // Hand-written, not generated: plugins/agent-guard/{scripts,hooks,skills,README.md},
 // project-setup/README.md and assets/plugin-icon.png (copied to each plugin's .claude-plugin/).
+// One script in plugins/agent-guard/scripts is generated: evidence.mjs, a copy of the template's.
 // The plugin directory rejects symlinks, so skills are copied, not linked.
 
 import { spawnSync } from "node:child_process";
@@ -83,7 +84,7 @@ const REWRITES = [
   [/node \.agents\/skills\/navigation\/scripts\/measure\.mjs/g, 'node "${CLAUDE_SKILL_DIR}/scripts/measure.mjs"'],
 ];
 
-// Generated files are keyed by their path with forward slashes, on Windows too: with `\\` a
+// Generated files are keyed by their path with forward slashes, on Windows too: with `\` a
 // check would call every skill file stale, and a write would delete what it had just written.
 function relativePath(from, to) {
   return relative(from, to).split(sep).join("/");
@@ -223,6 +224,11 @@ function expected() {
     ),
   );
   files.set("project-setup/.claude-plugin/plugin.json", json(manifest(SETUP)));
+  // One source for the evidence script: the plugin and the reusable action run the template's.
+  files.set(
+    `plugins/${GUARD.name}/scripts/evidence.mjs`,
+    readFileSync(join(root, "project-setup/templates/scripts/checks/evidence.mjs"), "utf8"),
+  );
 
   const icon = readFileSync(join(root, "assets/plugin-icon.png"));
   for (const base of [...SKILLS.map((skill) => `plugins/${skill.name}`), `plugins/${GUARD.name}`, "project-setup", `plugins/${BUNDLE}`]) {

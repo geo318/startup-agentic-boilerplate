@@ -2,9 +2,9 @@ name: Evidence
 
 # One comment per pull request for the reviewer: which checks the author's agent recorded for
 # the head commit (a fresh review, a security audit, tests that fail without the change, the
-# app used like a user) and the /verify screenshots. The pre-push hook and the guard publish
-# them (scripts/checks/evidence.mjs). Says so when the evidence is for an older commit, and
-# stays silent on a pull request that has none.
+# app used like a user) and the /verify screenshots. The agent guard publishes them when the
+# agent pushes or opens the PR (scripts/checks/evidence.mjs publish; by hand otherwise). Says so
+# when the evidence is for an older commit, and stays silent on a pull request that has none.
 #
 # To make marks mandatory, add `--require review,proof` to the last step and make this job a
 # required status check.

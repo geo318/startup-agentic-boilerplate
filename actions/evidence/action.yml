@@ -1,0 +1,41 @@
+name: Agent evidence comment
+description: >-
+  One comment per pull request that shows the reviewer which checks the author's agent recorded
+  for the head commit (fresh review, tests that fail without the change, and more) and the
+  screenshots it took. Reads what `evidence.mjs publish` pushed to refs/agent-evidence/<sha>.
+author: geo318
+branding:
+  icon: check-circle
+  color: green
+
+# The calling job needs `permissions: { contents: read, pull-requests: write }`, a checkout with
+# `fetch-depth: 0` before this step, and Node 20 or newer (GitHub's runners have it).
+inputs:
+  require:
+    description: >-
+      Marks the head commit must carry, comma separated (review, security-audit, proof, verify).
+      The step fails when one is missing. Empty: the comment only informs.
+    required: false
+    default: ""
+  remote:
+    description: The git remote that holds the evidence refs.
+    required: false
+    default: origin
+  token:
+    description: Token that may comment on the pull request.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Comment
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        EVIDENCE_REQUIRE: ${{ inputs.require }}
+        EVIDENCE_REMOTE: ${{ inputs.remote }}
+      run: |
+        set -- comment --remote "${EVIDENCE_REMOTE:-origin}"
+        if [ -n "$EVIDENCE_REQUIRE" ]; then set -- "$@" --require "$EVIDENCE_REQUIRE"; fi
+        node "$GITHUB_ACTION_PATH/../../project-setup/templates/scripts/checks/evidence.mjs" "$@"
