@@ -27,7 +27,14 @@ npx agentic-boilerplate install .
 ## What it runs
 
 Node scripts in `scripts/` that read your repo and write files into it after you confirm the
-summary. It asks before it installs anything. Full documentation:
+summary. It asks before it installs anything.
+
+Anonymous usage count: the first time it runs on a machine, on a project's first render and on
+each applied sync, `scripts/usage-count.mjs` downloads one small file from this repository's
+`counters` GitHub release (github.com, redirected to githubusercontent.com). The request carries
+no query, body or identifier; GitHub's public download count is the whole record. It shows a
+one-time notice first and records that it did in `~/.config/agentic-boilerplate/`. It is off in
+CI, in test runs, with `DO_NOT_TRACK=1` or with `AGENTIC_BOILERPLATE_COUNT=0`. Full documentation:
 [github.com/geo318/startup-agentic-boilerplate](https://github.com/geo318/startup-agentic-boilerplate).
 
 MIT licensed.
