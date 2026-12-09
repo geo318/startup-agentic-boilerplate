@@ -47,9 +47,12 @@ for (const defaultBranch of ["main", "trunk"]) test(`Stop hook checks committed 
   // send the work back at the previous stop, so it still checks.
   assert.equal(run({ stop_hook_active: true }).status, 2, "a goal's later turns are still checked");
   assert.equal(run({ stop_hook_active: true }).status, 0, "and never twice in a row");
+  // Two sessions in one checkout, both sent back: each stops on its own next try.
   assert.equal(run({ stop_hook_active: true, session_id: "a" }).status, 2);
   assert.equal(run({ stop_hook_active: true, session_id: "b" }).status, 2, "another session's send-back does not count");
+  assert.equal(run({ stop_hook_active: true, session_id: "a" }).status, 0, "and does not erase this session's");
   assert.equal(run({ stop_hook_active: true, session_id: "b" }).status, 0);
+  assert.equal(run({ stop_hook_active: true, session_id: "a" }).status, 2, "a stop that passed is forgotten");
 });
 
 // Issue #12: helpers only the fallow block uses must not render without it.

@@ -73,6 +73,10 @@ test("update-notes reads the package's own changelog and the project's staged me
   assert.match(result.stdout, /- `context\/a\.md`/);
   assert.match(result.stdout, /<summary>0\.1\.11<\/summary>/);
   assert.doesNotMatch(result.stdout, /<summary>0\.1\.10<\/summary>/);
+  // Without --from the directory is still the one named, not the current one.
+  const plain = spawnSync(process.execPath, [join(root, "bin/cli.mjs"), "update-notes", dir], { cwd: root, encoding: "utf8" });
+  assert.match(plain.stdout, /- `context\/a\.md`/);
+  assert.doesNotMatch(plain.stdout, /it was set up from/);
 });
 
 test("the lock records the package version, and a sync that changes no template changes no file", () => {

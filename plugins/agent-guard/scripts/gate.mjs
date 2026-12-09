@@ -692,11 +692,19 @@ function stop() {
   // Sent back at this session's previous stop: let the agent stop instead of looping. The flag
   // alone is not enough: another Stop hook that keeps the session going (/goal is one) sets it
   // too, and every check after a goal's first turn would be skipped.
+  // One line per session that was sent back and has not stopped again: two sessions in one
+  // checkout must not take each other's place.
   const sent = gitPath("agent-guard-stop.sent", cwd);
   const session = typeof payload.session_id === "string" && payload.session_id !== "" ? payload.session_id : "-";
-  const sentBack = sent === "" || readText(sent).split("\n")[0] === session;
-  if (sent !== "") {
-    rmSync(sent, { force: true });
+  const waiting = readText(sent).split("\n").filter(Boolean);
+  const others = waiting.filter((id) => id !== session).slice(-50);
+  const sentBack = sent === "" || waiting.includes(session);
+  if (sent !== "" && sentBack) {
+    if (others.length > 0) {
+      writeFileSync(sent, `${others.join("\n")}\n`);
+    } else {
+      rmSync(sent, { force: true });
+    }
   }
   if (payload.stop_hook_active === true && sentBack) {
     return;
@@ -744,7 +752,7 @@ function stop() {
   log(failures.map(([rule]) => ["block", rule]), cwd, settings.mode);
   if (settings.mode === "strict") {
     if (sent !== "") {
-      writeFileSync(sent, `${session}\n`);
+      writeFileSync(sent, `${[...others, session].join("\n")}\n`);
     }
     console.error(`Checks failed on your changes. Fix them before finishing:\n\n${failures.map(([, text]) => text).join("\n\n")}`);
     process.exit(2);

@@ -141,6 +141,11 @@ test("stop runs package.json lint, sends failures back only in strict mode, and 
   // Under /goal the flag stays set from the goal's own hook: later turns are still checked.
   assert.equal(strict.call("stop", { stop_hook_active: true }).status, 2, "a goal's later turns are still checked");
   assert.equal(strict.call("stop", { stop_hook_active: true }).status, 0, "and never twice in a row");
+  // Two sessions in one checkout, both sent back: each stops on its own next try.
+  assert.equal(strict.call("stop", { stop_hook_active: true, session_id: "a" }).status, 2);
+  assert.equal(strict.call("stop", { stop_hook_active: true, session_id: "b" }).status, 2);
+  assert.equal(strict.call("stop", { stop_hook_active: true, session_id: "a" }).status, 0);
+  assert.equal(strict.call("stop", { stop_hook_active: true, session_id: "b" }).status, 0);
 
   const observe = project({ scripts, pnpm: false });
   writeFileSync(join(observe.dir, "lint.mjs"), "process.exit(3);\n");

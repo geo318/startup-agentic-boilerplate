@@ -82,7 +82,7 @@ function main() {
   const args = process.argv.slice(2);
   const at = args.indexOf("--from");
   const from = at === -1 ? "" : (args[at + 1] ?? "");
-  const dir = resolve(args.find((arg, index) => !arg.startsWith("-") && index !== at + 1) ?? ".");
+  const dir = resolve(args.find((arg, index) => !arg.startsWith("-") && (at === -1 || index !== at + 1)) ?? ".");
   const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
   const staged = join(dir, ".project-setup", "sync");
   process.stdout.write(
