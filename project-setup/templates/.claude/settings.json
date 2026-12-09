@@ -40,6 +40,12 @@
       "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --report)",
       "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --summary)",
       "Bash({{RUNTIME}} scripts/checks/test-proof.mjs)",
+{{#if GITHUB}}
+{{#unless LEAN}}
+      "Bash({{RUNTIME}} scripts/checks/evidence.mjs publish)",
+      "Bash({{RUNTIME}} scripts/checks/evidence.mjs publish --dry-run)",
+{{/unless}}
+{{/if}}
       "Bash({{RUNTIME}} scripts/checks/test-proof.mjs *)",
 {{#if HAS_UI}}
       "Bash({{RUNTIME}} scripts/verify/run.mjs)",

@@ -411,6 +411,19 @@ function branchChanges(cwd) {
   return null;
 }
 
+// Set when a command opens a PR and every mark it needs is on HEAD.
+let openingPr = false;
+
+// The marks are complete and the PR is about to exist: carry them to it, so the Evidence
+// workflow's comment covers this commit. Best effort; a failed publish never blocks the PR.
+function publishEvidence(cwd) {
+  spawnSync(process.execPath, [join(import.meta.dirname, "evidence.mjs"), "publish", "--quiet"], {
+    cwd,
+    stdio: "ignore",
+    timeout: 20_000,
+  });
+}
+
 function missingReviews(cwd) {
   // No base to compare with: judge it as a code change.
   const changed = branchChanges(cwd) ?? [""];
@@ -549,6 +562,7 @@ function checkBash(command, cwd) {
       ((tokens[1] === "pr" && tokens[2] === "create") ||
         (tokens[1] === "stack" && tokens[2] === "submit"));
     const missing = opensPr ? missingReviews(dir) : [];
+    openingPr ||= opensPr && missing.length === 0;
     if (missing.length > 0) {
       found.push([
         "deny",
@@ -769,6 +783,13 @@ function main() {
     );
   }
   log(found, cwd, mode);
+{{#if GITHUB}}
+{{#unless LEAN}}
+  if (openingPr && decided.length === 0) {
+    publishEvidence(cwd);
+  }
+{{/unless}}
+{{/if}}
 }
 
 main();

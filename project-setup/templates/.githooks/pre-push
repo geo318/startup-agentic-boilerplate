@@ -2,6 +2,12 @@
 {{RUNTIME}} scripts/git/conventions.mjs current || exit 1
 {{RUNTIME}} scripts/checks/docs-check.mjs{{#if LEAN}} --strict{{/if}} || exit 1
 {{CMD_LINT}} || exit 1
+{{#if GITHUB}}
+{{#unless LEAN}}
+# Carry HEAD's marks and /verify screenshots to the PR comment. Never blocks the push.
+{{RUNTIME}} scripts/checks/evidence.mjs publish --quiet || true
+{{/unless}}
+{{/if}}
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
 exec {{CMD_FALLOW}}
