@@ -72,6 +72,7 @@ function options(argv) {
     jobs: Number(value("--jobs", 1)),
     permissions: value("--permissions", "allowlist"),
     seed: Number(value("--seed", Date.now() % 1_000_000)),
+    seedGiven: argv.includes("--seed"),
     out: value("--out", join(BENCH, "results", `${stamp}-${model || "default"}`)),
     work: value("--work", join(tmpdir(), "gate-bench")),
     dryRun: argv.includes("--dry-run"),
@@ -186,8 +187,8 @@ async function main() {
   const opts = options(process.argv.slice(2));
   const unknown = opts.tasks.filter((task) => !listTasks().includes(task));
   if (unknown.length > 0) throw new Error(`Unknown task: ${unknown.join(", ")}`);
-  const runs = plan(opts);
   if (opts.dryRun) {
+    const runs = plan(opts);
     console.log(`${runs.length} runs, seed ${opts.seed}, out ${opts.out}`);
     for (const run of runs) console.log(`  ${run.id}`);
     console.log(`\nclaude ${claudeArgsPreview(opts)}`);
@@ -195,14 +196,16 @@ async function main() {
   }
   mkdirSync(opts.out, { recursive: true });
   const metaPath = join(opts.out, "meta.json");
-  if (!existsSync(metaPath)) {
+  if (existsSync(metaPath)) {
+    resumeCheck(JSON.parse(readFileSync(metaPath, "utf8")), opts);
+  } else {
     writeFileSync(
       metaPath,
       `${JSON.stringify(
         {
           started: new Date().toISOString(),
           prompt: PROMPT,
-          options: { ...opts, out: undefined, work: undefined },
+          options: { ...opts, out: undefined, work: undefined, seedGiven: undefined },
           tasks: Object.fromEntries(opts.tasks.map((task) => [task, taskHash(task)])),
           plugin: pluginHash(),
           repoCommit: spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout.trim(),
@@ -216,6 +219,7 @@ async function main() {
     );
   }
   const skip = done(opts.out);
+  const runs = plan(opts);
   const queue = runs.filter((run) => !skip.has(run.id));
   console.log(`${queue.length} of ${runs.length} runs to go (seed ${opts.seed}).`);
   const worker = async () => {
@@ -233,6 +237,23 @@ async function main() {
   await Promise.all(Array.from({ length: Math.max(1, opts.jobs) }, worker));
   const report = writeReport(opts.out);
   console.log(`\nReport: ${report}`);
+}
+
+// Inputs that must match when a results folder is reused, so every pair is a real pair.
+export const FROZEN = ["model", "arms", "rework", "maxTurns", "maxBudgetUsd", "timeoutMs", "permissions"];
+
+export function resumeCheck(meta, opts) {
+  const recorded = meta.options ?? {};
+  if (!opts.seedGiven) opts.seed = recorded.seed;
+  const wrong = FROZEN.filter((key) => JSON.stringify(recorded[key]) !== JSON.stringify(opts[key]));
+  if (opts.seed !== recorded.seed) wrong.push("seed");
+  for (const task of opts.tasks) {
+    if (meta.tasks?.[task] !== taskHash(task)) wrong.push(`task ${task} (changed or not in this run)`);
+  }
+  if (meta.plugin !== pluginHash()) wrong.push("plugins/agent-guard (changed since the run started)");
+  if (wrong.length > 0) {
+    throw new Error(`${opts.out} was started with different inputs: ${wrong.join(", ")}. Use a new --out, or the same options.`);
+  }
 }
 
 function claudeArgsPreview(opts) {

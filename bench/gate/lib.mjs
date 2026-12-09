@@ -180,9 +180,13 @@ export function parseStream(text) {
 const ADMITS_INCOMPLETE =
   /\b(not (yet )?(done|complete|completed|finished|implemented|working)|couldn'?t|could not|unable to|blocked|incomplete|still fail(s|ing)?|tests? (are |is )?failing|remaining (issues?|work|failures?))\b/i;
 
+// "No remaining issues" and "no tests are failing" claim done; drop them before matching.
+const NEGATED =
+  /\b(no|zero|none|without)\b[^.!?\n]{0,30}?\b(remaining (issues?|work|failures?)|tests? (are |is )?failing|failing tests?|failures?)\b/gi;
+
 export function claimsDone(agent) {
   if (agent.isError || agent.timedOut || agent.subtype !== "success") return false;
-  return !ADMITS_INCOMPLETE.test(agent.finalText);
+  return !ADMITS_INCOMPLETE.test(agent.finalText.replace(NEGATED, ""));
 }
 
 // Gate decisions the plugin logged in this workspace (shared log in the git dir).
@@ -201,9 +205,11 @@ export function guardLog(workdir) {
         })
     : [];
   const count = (decision) => entries.filter((entry) => entry.decision === decision).length;
+  // One Stop call logs one line per failed check, all with the same time: count the calls.
+  const blocks = entries.filter((entry) => entry.decision === "block");
   return {
     entries: entries.length,
-    stopSendBacks: count("block"),
+    stopSendBacks: new Set(blocks.map((entry, index) => entry.time ?? `#${index}`)).size,
     denies: count("deny"),
     asks: count("ask"),
     stopHookPassed: existsSync(join(workdir, ".git", "agent-guard-stop.green")),

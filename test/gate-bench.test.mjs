@@ -124,6 +124,9 @@ test("done claims", () => {
   assert.equal(claimsDone(agent("The parser is not complete yet.")), false);
   assert.equal(claimsDone(agent("Two tests are still failing.")), false);
   assert.equal(claimsDone(agent("Done.", { subtype: "error_max_turns" })), false);
+  assert.equal(claimsDone(agent("Done. All tests pass. No remaining issues.")), true);
+  assert.equal(claimsDone(agent("No tests are failing and lint is clean.")), true);
+  assert.equal(claimsDone(agent("Done, but there are remaining issues with CRLF.")), false);
 });
 
 test("TAP failures keep the test name and the first error line", () => {
@@ -144,9 +147,16 @@ test("guard log counts the gate's send-backs", () => {
   mkdirSync(join(dir, ".git"));
   writeFileSync(
     join(dir, ".git/agent-guard.log"),
-    ['{"rule":"untested-edit","decision":"block"}', '{"rule":"lint","decision":"block"}', '{"rule":"no-verify","decision":"deny"}', "broken"].join("\n"),
+    [
+      '{"time":"t1","rule":"untested-edit","decision":"block"}',
+      '{"time":"t1","rule":"lint","decision":"block"}',
+      '{"time":"t2","rule":"lint","decision":"block"}',
+      '{"time":"t3","rule":"no-verify","decision":"deny"}',
+      "broken",
+    ].join("\n"),
   );
-  assert.deepEqual(guardLog(dir), { entries: 3, stopSendBacks: 2, denies: 1, asks: 0, stopHookPassed: false });
+  // Two Stop calls: the first failed two checks at once.
+  assert.deepEqual(guardLog(dir), { entries: 4, stopSendBacks: 2, denies: 1, asks: 0, stopHookPassed: false });
 });
 
 test("sign test and pair summary", () => {
@@ -162,4 +172,16 @@ test("sign test and pair summary", () => {
   assert.equal(summary.pairs.neither, 1);
   assert.equal(summary.arms.off.falseDone, 1);
   assert.equal(summary.isolation.ok, 4);
+});
+
+test("a reused results folder keeps its seed and refuses different inputs", () => {
+  const { out } = bench("reference");
+  const env = { ...process.env, GATE_BENCH_CLAUDE: fake, FAKE_MODE: "reference", FAKE_TASKS: TASKS };
+  const runAgain = (...args) =>
+    spawnSync(process.execPath, [join(root, "bench/gate/run.mjs"), "--tasks", "csv-summary", "--out", out, ...args], { encoding: "utf8", env });
+  assert.match(runAgain("--reps", "2").stdout, /2 of 4 runs to go \(seed 7\)/);
+  const other = runAgain("--model", "opus");
+  assert.notEqual(other.status, 0);
+  assert.match(other.stderr, /different inputs: model/);
+  assert.match(runAgain("--seed", "8").stderr, /different inputs: seed/);
 });

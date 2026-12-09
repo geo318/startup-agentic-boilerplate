@@ -62,7 +62,8 @@ means all three pass.
   needed; a run still failing after the last round is unresolved.
 - **Cost:** USD, tokens and turns as Claude Code reports them for every call, and wall time.
   On a subscription the USD figure is Claude Code's estimate, not a bill.
-- **Gate activity:** Stop-hook send-backs and guard denials from the gate's own log.
+- **Gate activity:** Stop-hook send-backs (one per Stop call that sent the agent back, however
+  many checks failed in it) and guard denials, from the gate's own log.
 
 Each task is run as a pair (one run per arm). The arm that goes first in each pair is picked
 from a seeded random generator; the seed is recorded. The report gives the counts per arm and
@@ -80,7 +81,8 @@ node bench/gate/report.mjs bench/gate/results/<run id>                  # rebuil
 
 `--dry-run` prints the runs and the exact `claude` command line without calling a model.
 Running again with the same `--out` skips the runs already in `runs.jsonl`, so an interrupted
-run can be resumed. Every session call is capped by `--max-turns` (80), `--max-budget-usd` (5)
+run can be resumed. It reuses the recorded seed and refuses to go on if the model, limits,
+permissions, a task or the plugin changed since the folder was started. Every session call is capped by `--max-turns` (80), `--max-budget-usd` (5)
 and `--timeout-min` (30).
 
 Permissions: by default the agent may edit files and run a fixed list of shell commands
