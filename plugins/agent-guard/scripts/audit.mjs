@@ -108,9 +108,11 @@ function project(cwd) {
   if (!projects.has(cwd)) {
     const script = readJson(join(cwd, "package.json"))?.scripts?.test;
     const own = readJson(join(cwd, ".claude", "agent-guard.json"));
+    // The project's own test commands, as gate.mjs reads them: `test` and `testCommands`.
+    const testCommands = [own?.test, ...(Array.isArray(own?.testCommands) ? own.testCommands : [])].filter((test) => typeof test === "string" && test.trim() !== "");
     projects.set(cwd, {
-      hasTests: typeof script === "string" && !/no test specified/.test(script),
-      testCommands: Array.isArray(own?.testCommands) ? own.testCommands.filter((test) => typeof test === "string" && test !== "") : [],
+      hasTests: testCommands.length > 0 || (typeof script === "string" && !/no test specified/.test(script)),
+      testCommands,
       waiting: [],
     });
   }
@@ -128,6 +130,7 @@ function promptText(content) {
 async function readSession(file, since, totals) {
   const subagentFile = file.includes(`${sep}subagents${sep}`);
   const results = new Map(); // tool_use id → what to do when its result arrives
+  const onResult = (id, callback) => results.set(id, [...(results.get(id) ?? []), callback]);
   let home = null;
   let counted = false;
   let turn = null;
@@ -165,7 +168,9 @@ async function readSession(file, since, totals) {
 
     if (entry.type === "user") {
       for (const item of Array.isArray(content) ? content : []) {
-        if (item?.type === "tool_result") results.get(item.tool_use_id)?.(item.is_error === true);
+        if (item?.type !== "tool_result") continue;
+        for (const callback of results.get(item.tool_use_id) ?? []) callback(item.is_error === true);
+        results.delete(item.tool_use_id);
       }
       const text = side || entry.isMeta === true || entry.isCompactSummary === true ? null : promptText(content);
       if (text === null || NOT_A_PROMPT.test(text)) continue;
@@ -212,7 +217,7 @@ async function readSession(file, since, totals) {
           row.count += 1;
         }
         if (rules.size > 0) {
-          results.set(item.id, (failed) => {
+          onResult(item.id, (failed) => {
             for (const rule of rules.keys()) totals.guard.get(rule).ran += failed ? 0 : 1;
           });
         }
@@ -223,19 +228,22 @@ async function readSession(file, since, totals) {
       if (!turn || side) continue;
       turn.endedWithText = false;
       turn.order += 1;
+      const { order } = turn;
+      const edited = turn;
       const path = input.file_path ?? input.notebook_path;
       if ((EDIT_TOOLS.has(item.name) || item.name === "MultiEdit") && typeof path === "string" && SOURCE_FILE.test(path) && !DOC_FILE.test(path)) {
-        turn.lastEdit = turn.order;
+        // Only an edit that went through changes the code: a rejected or failed one is no edit.
+        onResult(item.id, (failed) => {
+          if (!failed) edited.lastEdit = Math.max(edited.lastEdit, order);
+        });
       } else if (SUBAGENT_TOOLS.has(item.name)) {
         turn.delegatedAt = turn.order;
       } else if (testRun) {
         // A piped run reports the last command's status; a background run reports none.
-        const run = { order: turn.order, visible: !PIPE.test(command) && input.run_in_background !== true, failed: null };
+        const run = { order, visible: !PIPE.test(command) && input.run_in_background !== true, failed: null };
         turn.runs.push(run);
-        const guardResult = results.get(item.id);
-        results.set(item.id, (failed) => {
+        onResult(item.id, (failed) => {
           run.failed = failed;
-          guardResult?.(failed);
         });
       }
     }

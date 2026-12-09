@@ -230,6 +230,43 @@ test("a background run and a run with no result are hidden, not passing", () => 
   assert.equal(turns.hidden, 2);
 });
 
+test("an edit that was rejected or failed is not an edit", () => {
+  const log = session("/work/rej")
+    .prompt("one")
+    .edit("/work/rej/a.ts")
+    .bash("npm test")
+    .use("Edit", { file_path: "/work/rej/a.ts", old_string: "a", new_string: "b" }, true)
+    .say("Done, the tests pass.")
+    .prompt("two")
+    .use("Write", { file_path: "/work/rej/b.ts", content: "x" }, true)
+    .say("I could not write the file.")
+    .prompt("three")
+    .use("Edit", { file_path: "/work/rej/c.ts", old_string: "a", new_string: "b" }, null)
+    .say("Done.");
+  const { turns } = json(logs({ "-work-rej/one.jsonl": log.text() }));
+  assert.deepEqual([turns.afterCodeEdit, turns.unproven], [1, 0]);
+});
+
+test("a project's own test command from .claude/agent-guard.json counts as its tests and as a run", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "audit-project-"));
+  mkdirSync(join(cwd, ".claude"));
+  writeFileSync(join(cwd, ".claude/agent-guard.json"), JSON.stringify({ test: "./scripts/check-suite", testCommands: ["bin/smoke"] }));
+  const log = session(cwd)
+    .prompt("one")
+    .edit(join(cwd, "a.ts"))
+    .bash("./scripts/check-suite")
+    .say("Done.")
+    .prompt("two")
+    .edit(join(cwd, "a.ts"))
+    .bash("bin/smoke --all")
+    .say("Done.")
+    .prompt("three")
+    .edit(join(cwd, "a.ts"))
+    .say("Done.");
+  const { turns } = json(logs({ "-tmp-project/one.jsonl": log.text() }));
+  assert.deepEqual([turns.afterCodeEdit, turns.unproven, turns.noRun, turns.noTestsInProject], [3, 1, 1, 0]);
+});
+
 test("only the window is counted: old lines, old files and unreadable lines are skipped", () => {
   const old = Date.now() - 90 * 24 * HOUR;
   const dir = logs({
