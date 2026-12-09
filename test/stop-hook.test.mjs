@@ -140,7 +140,16 @@ test("Stop hook reads the transcript for a passing test run after the last code 
   assert.equal(check([...edit, ...test("t1", false, "npm test -- app")]).status, 0, "full suite counts");
   assert.equal(check([...edit, ...test("t1", true)]).status, 2, "a failing run does not count");
   assert.equal(check([...edit, ...test("t1", false, "npm run test:changed 2>&1 | tail -5")]).status, 2, "a piped run proves nothing");
-  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed || true")]).status, 0, "|| is not a pipe");
+  assert.equal(check([...edit, ...test("t1", false, "npm run lint || npm run fix && npm run test:changed")]).status, 0, "|| is not a pipe");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed || true")]).status, 2, "|| true hides a failing run");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed; echo done")]).status, 2, "a later command hides the run's status");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed && npm run lint || true")]).status, 2, "a later || hides it too");
+  assert.equal(check([...edit, ...test("t1", false, "npm run build || npm run test:changed")]).status, 2, "after || the tests may never run");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed &")]).status, 2, "a background run has no status yet");
+  assert.equal(check([...edit, use("t1", "Bash", { command: "npm run test:changed", run_in_background: true }), result("t1", false)]).status, 2, "nor has one the tool sent to the background");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed 2>&1")]).status, 0, "a redirection is not a background run");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed && npm run lint")]).status, 0, "&& after the run keeps its status");
+  assert.equal(check([...edit, ...test("t1", false, "cd apps/web; npm test;\n")]).status, 0, "a trailing separator is nothing");
   assert.equal(check([...test("t1", false), ...edit]).status, 2, "a run before the edit does not count");
   assert.equal(check([...edit, ...test("t1", false, 'echo "npm test"')]).status, 2, "a mention is not a run");
   assert.equal(check([...edit, ...test("t1", false, "echo npm test")]).status, 2, "an argument is not a run");

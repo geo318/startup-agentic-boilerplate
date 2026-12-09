@@ -620,20 +620,38 @@ function unquote(command) {
   return command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''");
 }
 
-// True when a command segment runs a test command itself (after env assignments), not merely
-// mentions it: quoted text is dropped first, so `echo "npm test"` does not count.
+// True when a command runs a test command itself (after env assignments), not merely mentions
+// it, and the command's exit status is that run's: quoted text is dropped first, so
+// `echo "npm test"` does not count, and neither does `npm test || true`, `npm test; echo done`,
+// `true || npm test` or a run sent to the background.
 function runsTest(command, testCommands) {
   const tests = testCommands.map(unquote);
-  return unquote(command)
-    .split(/&&|\|\||[;\n]/)
-    .map((segment) =>
-      segment
-        .trim()
-        .replace(/^[({]\s*/, "")
-        .replace(/\s*[)}]$/, "")
-        .replace(/^(?:\w+=\S*\s+)*/, ""),
-    )
-    .some((segment) => tests.some((test) => segment === test || segment.startsWith(`${test} `)));
+  const text = unquote(command);
+  // `npm test &` returns at once, whatever the tests do. `2>&1` and `&>` are redirections.
+  if (/(^|[^&<>])&(?![&>])/.test(text)) {
+    return false;
+  }
+  const clean = (segment) =>
+    segment
+      .trim()
+      .replace(/^[({]\s*/, "")
+      .replace(/\s*[)}]$/, "")
+      .replace(/^(?:\w+=\S*\s+)*/, "");
+  // Segments at even indexes, the operators between them at odd ones.
+  const parts = text.split(/(&&|\|\||[;\n])/);
+  return parts.some((part, index) => {
+    const segment = index % 2 === 0 ? clean(part) : "";
+    if (!tests.some((test) => segment === test || segment.startsWith(`${test} `))) {
+      return false;
+    }
+    // After `||` the tests run only when something else failed.
+    if (parts[index - 1] === "||") {
+      return false;
+    }
+    // The run's exit status has to be the command's: only `&&` may follow it, or nothing.
+    const rest = parts.slice(index + 1);
+    return rest.every((entry, offset) => (offset % 2 === 0 ? entry === "&&" || rest.slice(offset + 1).every((later, at) => at % 2 === 1 || clean(later) === "") : true));
+  });
 }
 
 // True when the transcript shows a code edit with no passing test run after it.
@@ -669,7 +687,7 @@ function untestedEdit(transcriptPath, testCommands) {
       }
       const command = item.input?.command;
       // A piped run reports the last command's status, so it proves nothing about the tests.
-      if (item.name === "Bash" && typeof command === "string" && !PIPE.test(command) && runsTest(command, testCommands)) {
+      if (item.name === "Bash" && typeof command === "string" && item.input.run_in_background !== true && !PIPE.test(command) && runsTest(command, testCommands)) {
         testRuns.push({ id: item.id, order });
       }
     }
@@ -739,7 +757,7 @@ function stop() {
   ) {
     failures.push([
       "untested-edit",
-      `No passing \`${settings.test}\` run after your last code edit. Run it unpiped (a pipe reports the last command's status) and read the output.`,
+      `No passing \`${settings.test}\` run after your last code edit. Run it unpiped and on its own (a pipe, \`|| true\` or a command after it hides its exit status) and read the output.`,
     ]);
   }
 

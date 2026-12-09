@@ -171,6 +171,16 @@ test("stop reads the transcript for a passing pnpm test run after the last code 
   assert.match(untested.stderr, /No passing `pnpm test` run/);
   const piped = [...edit, use("t1", "Bash", { command: "pnpm test | tail" }), result("t1", false)];
   assert.equal(call("stop", { transcript_path: transcript(piped) }).status, 2);
+  for (const command of ["pnpm test || true", "pnpm test; echo done", "pnpm build || pnpm test", "pnpm test &"]) {
+    const masked = [...edit, use("t1", "Bash", { command }), result("t1", false)];
+    const sentBack = call("stop", { transcript_path: transcript(masked) });
+    assert.equal(sentBack.status, 2, `${command} proves nothing`);
+    assert.match(sentBack.stderr, /unpiped and on its own/);
+  }
+  const background = [...edit, use("t1", "Bash", { command: "pnpm test", run_in_background: true }), result("t1", false)];
+  assert.equal(call("stop", { transcript_path: transcript(background) }).status, 2);
+  const chained = [...edit, use("t1", "Bash", { command: "cd . && pnpm test 2>&1 && pnpm lint" }), result("t1", false)];
+  assert.equal(call("stop", { transcript_path: transcript(chained) }).status, 0);
   const tested = [...edit, use("t2", "Bash", { command: "pnpm run test -- app" }), result("t2", false)];
   assert.equal(call("stop", { transcript_path: transcript(tested) }).status, 0);
 });
