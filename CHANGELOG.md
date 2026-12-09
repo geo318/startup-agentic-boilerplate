@@ -82,13 +82,22 @@ Also in this release:
   hidden result and a failing run, how often the last message still said the tests pass, and
   every command or edit the guard denies or asks about. Read-only, offline, not counted, and it
   leans low. `--days`, `--project` and `--json` (counts only).
+- Weekly catch summary. Once a week, at the start of a session, the guard shows one sentence
+  from its log: how often the agent was sent back, what was denied and what was asked about,
+  with one ask for a star or feedback. The first one comes a week after install, a week with
+  nothing logged shows nothing, and `"off": ["weekly-summary"]` in `.claude/agent-guard.json`
+  turns it off. `gate.mjs summary` (plugin) and `agent-guard.mjs --summary` (project) print it
+  on demand. In projects set up with `project-setup`, the Stop hook now adds each failed check
+  to the guard's log, so `--report` counts them too.
+- The skills install on their own with `npx skills add geo318/startup-agentic-boilerplate`. The
+  three `agent-guard` skills say what to do when the plugin is not there.
 - `docs/roadmap.md` is now four milestones, each ending at a gate that counts outside users.
 - `npm version` regenerates the plugin manifests, so a version bump keeps them in step.
 
 Upgrading:
 
 - `sync` does not overwrite an edited `.claude/settings.json`. Merge the new `hooks` and
-  `permissions` blocks by hand.
+  `permissions` blocks by hand; the weekly summary is the new `SessionStart` hook.
 - The CI audit and `noSkippedTests` can turn an existing project red. Fix the advisories or the
   skipped tests, or remove the step or rule deliberately.
 

@@ -72,6 +72,29 @@ and asks or denies. When you correct the agent about a command it ran or a file 
 a rule here instead of another line in `CLAUDE.md`. `off` takes rule names as the report prints
 them, such as `one-way-delete` or `pr-without-review`.
 
+## Weekly summary
+
+Once a week, at the start of a session, the plugin shows one sentence from that log, with one
+ask for a star or feedback:
+
+```text
+agent-guard, last 7 days: sent the agent back 3 times (untested-edit 2, lint 1); denied 2
+commands or edits (no-verify 2); asked before 1 risky action (force-push 1).
+```
+
+The first one comes a week after install, and a week with nothing logged shows nothing.
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" summary` prints it on demand (`--days 30` for a
+longer window). To turn the weekly note off, add `"off": ["weekly-summary"]` to
+`.claude/agent-guard.json`.
+
+## Without the plugin
+
+`npx skills add geo318/startup-agentic-boilerplate` installs the skills on their own, for any
+agent the [skills CLI](https://github.com/vercel-labs/skills) supports. The hooks do not come
+with them, so the three skills of this plugin say what to do instead: `audit` falls back to
+`npx @geo318/agentic-boilerplate audit`, `fresh-review` reviews without recording a mark, and
+`guard-report` points back here.
+
 ## Audit past sessions
 
 `/agent-guard:audit` counts what these hooks would have caught in the Claude Code sessions
@@ -90,12 +113,12 @@ Without the plugin, `npx @geo318/agentic-boilerplate audit` runs the same script
 ## What it runs and stores
 
 - `audit` reads Claude Code's session logs and prints counts. It writes nothing.
-
 - `git` read commands, plus `git add` and `git write-tree` into a private index file in the git
   directory, to fingerprint the working tree. Your real index is untouched.
 - Your own lint and typecheck commands, in the project root.
 - It appends one line per decision (time, rule, decision, mode) to `agent-guard.log` in the git
   directory. Commands, file contents and paths are not logged.
+- The weekly summary keeps the time it was last shown in `agent-guard.summary`, next to the log.
 
 It makes no network requests and sends nothing anywhere. It needs Node 22 or later.
 

@@ -282,3 +282,19 @@ test("the weekly summary can be turned off, and steps aside for a project's own 
   const hooks = JSON.parse(readFileSync(join(root, "plugins/agent-guard/hooks/hooks.json"), "utf8")).hooks;
   assert.deepEqual(hooks.SessionStart[0].matcher, "startup", "only a new session, not every resume or compaction");
 });
+
+// `npx skills add geo318/startup-agentic-boilerplate` copies one skill folder and nothing else.
+test("every skill installs on its own: named after its folder, and plugin-only steps say what to do without the plugin", () => {
+  const files = [...walk(join(root, "plugins")).filter((file) => file.endsWith("SKILL.md")), join(root, "project-setup/SKILL.md")];
+  assert.equal(files.length, 9);
+  for (const file of files) {
+    const text = readFileSync(file, "utf8");
+    const folder = file.split(/[\\/]/).at(-2);
+    assert.equal(text.match(/^---\r?\nname: (.+)$/m)?.[1], folder, file);
+    assert.match(text, /^description: .{40,}$/m, file);
+    if (text.includes("CLAUDE_PLUGIN_ROOT")) {
+      assert.match(file, /agent-guard/, `${file}: only the guard's skills may need the plugin`);
+      assert.match(text, /`\$\{CLAUDE_PLUGIN_ROOT\}` is empty/, `${file} has to say what to do without the plugin`);
+    }
+  }
+});

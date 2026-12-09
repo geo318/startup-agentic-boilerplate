@@ -15,7 +15,9 @@ Read before committing, pushing, opening a PR, or marking work complete.
 - In Claude Code, `scripts/checks/agent-guard.mjs` enforces these rules: it blocks `--no-verify`,
   credentials in edits, and reads of real `.env` files, and asks before a push to
   `{{DEFAULT_BRANCH}}` or a force push. `{{RUNTIME}} scripts/checks/agent-guard.mjs --report` counts
-  what it caught; delete a rule that has not fired in 60 days.
+  what it caught; delete a rule that has not fired in 60 days. Once a week it shows one sentence
+  on what it and the Stop hook caught (`--summary` on demand; `"off": ["weekly-summary"]` in
+  `.claude/agent-guard.json` turns that off).
 {{/if}}
 {{#if GITHUB}}
 - Turn on GitHub secret scanning with push protection (Settings → Code security) so a credential

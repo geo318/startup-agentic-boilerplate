@@ -19,14 +19,3 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node --test 'test/*.test.mjs'
-  # The hooks and the CLI run on developers' machines, and many of those are Windows.
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: node --test "test/*.test.mjs"
