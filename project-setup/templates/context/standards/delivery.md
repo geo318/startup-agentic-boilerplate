@@ -19,6 +19,11 @@ Read before committing, pushing, opening a PR, or marking work complete.
   on what it and the Stop hook caught (`--summary` on demand; `"off": ["weekly-summary"]` in
   `.claude/agent-guard.json` turns that off).
 {{/if}}
+{{#if CODEX}}
+- In Codex, `.codex/hooks.json` runs the same guard and Stop checks (trust them once with
+  `/hooks`). A Codex hook cannot ask: at a one-way door, a push to `{{DEFAULT_BRANCH}}` or a force
+  push the guard denies the command, and you hand it to the person to run.
+{{/if}}
 {{#if GITHUB}}
 - Turn on GitHub secret scanning with push protection (Settings → Code security) so a credential
   is rejected at push, not found later.
@@ -76,6 +81,20 @@ installing it; without it, open the dependent PR against its parent branch.
    `gh stack submit` until every mark matches `HEAD`. A docs-only branch needs none{{/if}}.
    Publishing, deploying, merging, deleting data, sending and paying are one-way doors: they
    always need an explicit yes{{#if CLAUDE_CODE}}, and the guard asks before each{{/if}}.
+{{#unless LEAN}}
+   **Evidence comment:** `{{RUNTIME}} scripts/checks/evidence.mjs publish` carries the marks on
+   `HEAD` and the `/verify` screenshots to the **Evidence** workflow's comment on the PR.
+{{#if AGENT_HOOKS}}
+   The guard runs it when the agent pushes or opens the PR, with the remote that push goes to,
+   and never for a dry run. After a push from a terminal, or a mark recorded after the push, run
+   it yourself (`--remote <name>` when the push did not go to `origin`) and re-run the workflow.
+{{/if}}
+{{#unless AGENT_HOOKS}}
+   Run it after the checks pass and before the PR opens (`--remote <name>` when the push does
+   not go to `origin`); nothing runs it for you.
+{{/unless}}
+   A comment that says the evidence is behind means the head commit is unproven.
+{{/unless}}
 2. **Opening:** once the PR is open, add `do-not-merge` once if a check was not run, failed, or its
    output was not read. Do not re-add it on later pushes while it is still set; re-add it only if it
    was already removed and a later push adds code you have not verified. The **Merge gate**

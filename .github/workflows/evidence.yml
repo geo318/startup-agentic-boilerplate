@@ -1,0 +1,33 @@
+name: Evidence
+
+# Runs the evidence comment that scaffolded projects get (project-setup/templates/scripts/
+# checks/evidence.mjs) on this repository's own pull requests, so the real path against GitHub
+# is exercised here first. Silent on a pull request that published no evidence.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  comment:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Comment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node project-setup/templates/scripts/checks/evidence.mjs comment

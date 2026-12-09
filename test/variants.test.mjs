@@ -332,6 +332,24 @@ test("detector recognizes a fresh harness-only project without enabling Claude",
   assert.equal(JSON.parse(docs.stdout).mode, "adopt", "an existing README is not a plan file");
 });
 
+test("detector suggests a code graph only for a large codebase that has none configured", () => {
+  const p = tmp();
+  const git = (...args) => spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: p, encoding: "utf8" });
+  const codeGraph = () =>
+    JSON.parse(spawnSync(process.execPath, [join(root, "project-setup/scripts/detect.mjs"), "--target", p], { encoding: "utf8" }).stdout).codeGraph;
+  git("init", "-q");
+  mkdirSync(join(p, "src"));
+  for (let index = 0; index < 999; index += 1) writeFileSync(join(p, "src", `m${index}.ts`), "");
+  writeFileSync(join(p, "README.md"), "# docs do not count\n");
+  git("add", ".");
+  assert.deepEqual(codeGraph(), { sourceFiles: 999, configured: false, suggest: false });
+  writeFileSync(join(p, "src", "last.py"), "");
+  git("add", ".");
+  assert.deepEqual(codeGraph(), { sourceFiles: 1000, configured: false, suggest: true });
+  writeFileSync(join(p, ".mcp.json"), JSON.stringify({ mcpServers: { "codebase-memory-mcp": { command: "codebase-memory-mcp" } } }));
+  assert.deepEqual(codeGraph(), { sourceFiles: 1000, configured: true, suggest: false });
+});
+
 test("token audit counts canonical skills once across Claude symlinks", () => {
   const p = tmp(),
     home = tmp();

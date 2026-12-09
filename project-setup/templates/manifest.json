@@ -30,13 +30,17 @@
     { "path": ".githooks", "flag": "!OWN_HOOKS" },
     { "path": ".github/workflows/ci.yml", "flag": "!OWN_CI" },
     { "path": "context/plans/adoption.md", "flag": "ADOPT" },
-    { "path": "scripts/checks/agent-stop.mjs", "flag": "CLAUDE_CODE" },
-    { "path": "scripts/checks/agent-guard.mjs", "flag": "CLAUDE_CODE" },
+    { "path": "scripts/checks/agent-stop.mjs", "flag": "AGENT_HOOKS" },
+    { "path": "scripts/checks/agent-guard.mjs", "flag": "AGENT_HOOKS" },
     { "path": ".agents/routines", "flag": "GITHUB" },
+    { "path": "scripts/checks/evidence.mjs", "flag": "GITHUB" },
+    { "path": "scripts/checks/evidence.mjs", "flag": "!LEAN" },
+    { "path": ".github/workflows/evidence.yml", "flag": "!LEAN" },
     { "path": "tsconfig.base.json", "flag": "TYPESCRIPT" },
     { "path": ".github", "flag": "GITHUB" },
     { "path": "REVIEW.md", "flag": "GITHUB" },
     { "path": "REVIEW.md", "flag": "CLAUDE_CODE" },
-    { "path": ".claude", "flag": "CLAUDE_CODE" }
+    { "path": ".claude", "flag": "CLAUDE_CODE" },
+    { "path": ".codex", "flag": "CODEX" }
   ]
 }

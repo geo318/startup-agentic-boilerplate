@@ -10,6 +10,7 @@
 - [Agent files](#agent-files)
 - [Verify](#verify)
 - [Token audit](#token-audit)
+- [Code graph (large repos)](#code-graph-large-repos)
 
 Recipes for step 7 when `detect.mjs` reports `mode: adopt` or `upgrade`. The rule: the system fits
 the project, not the reverse. Keep its tools, add our checks to them, gate only new code, and
@@ -160,3 +161,21 @@ title), see each fail, and revert.
 An adopted project often arrives with MCP servers, skills, and long agent files already loaded
 every session. Run the audit in [token-tools.md](token-tools.md) at hand-off; it reports, it
 does not trim.
+
+## Code graph (large repos)
+
+When `detect.mjs` reports `codeGraph.suggest: true` (about 1,000 source files or more, and no
+code-graph MCP server configured), offer one in the confirm step. The context docs say where
+things go; a code graph lets the agent look up callers, imports and symbols without reading
+half the repository. It is optional, and this skill does not build or bundle one.
+
+- Suggest [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) (MIT), with
+  [repo-graph](https://github.com/James-Chahwan/repo-graph) as the alternative. Check the
+  license of anything else before suggesting it: some graph servers are not free for
+  commercial use.
+- The user installs it and adds it to the agent's MCP configuration (`.mcp.json` for Claude
+  Code, `.codex/config.toml` for Codex). Do not install it or edit MCP configuration unasked:
+  an MCP server runs code and reads the repository.
+- If they accept, add one row to `AGENTS.md` → "What to read, and when": use the graph to find
+  callers, imports and symbols before reading files. If they decline, change nothing.
+- Record the choice in `context/plans/adoption.md`, so a later sync does not ask again.

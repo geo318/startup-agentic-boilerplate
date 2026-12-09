@@ -19,9 +19,10 @@ harness's skill picker (`$project-setup` in Codex, `/project-setup` in Claude), 
 and follow it directly. Slash commands below mean the named skill, not a required command syntax.
 Use the active harness's available tools; do not assume Claude tools, plugins, or scheduling exist.
 Confirm agents used during intake. Set `CLAUDE_CODE` and `CLAUDE_SKILL_LINKS` only when Claude
-compatibility is wanted; other harnesses use `AGENTS.md`, shared skills, git hooks, and CI.
-Claude's hooks (Stop checks, PreToolUse guard) enforce what they can; every harness must still run
-step 8 before handoff.
+compatibility is wanted, and `CODEX` when Codex is used (it renders `.codex/hooks.json`; tell the
+user to trust the hooks once with `/hooks`). Other harnesses use `AGENTS.md`, shared skills, git
+hooks, and CI. The hooks (Stop checks, PreToolUse guard) enforce what they can; every harness
+must still run step 8 before handoff.
 
 ## Prerequisites
 
@@ -57,6 +58,7 @@ do not assume harness plugins or global tools are present.
     the project — follow [references/adopt.md](references/adopt.md) alongside the steps below.
     Read the README and any agent docs too; the code is the source of truth.
   - Every mode: `tokenTools` in the JSON says whether rtk, headroom, and ponytail are installed.
+  - `codeGraph.suggest` is true for a large codebase with no code-graph MCP server configured.
   - **sync** (has `docs/archive/project-setup.answers.json`): go to [Sync](#sync).
 - Get the brief: a file path, pasted text, or a URL the user gives. If there is none, ask for it
   (a few paragraphs are enough) — in adopt/upgrade mode the README and the user's answers stand
@@ -80,6 +82,8 @@ issue for moderate ones? (auto / ask each time / never)"* Save the answer as `va
 Show the one-screen summary from intake.md. Do not write files until the user confirms.
 Add one line per missing `tokenTools` entry with its install command from
 [references/token-tools.md](references/token-tools.md); the user may accept or skip each.
+When `codeGraph.suggest` is true, add one line offering the optional code graph from
+[references/adopt.md](references/adopt.md#code-graph-large-repos); never install it unasked.
 
 ### Lean preset
 
@@ -242,8 +246,9 @@ Never pass `--force` without the user's yes; `--sync` never overwrites an edited
 | `scripts/usage-count.mjs` | Anonymous usage counter: one request with no data on a project's first render and on an applied sync. Off in CI and with `DO_NOT_TRACK=1`. |
 | `templates/scripts/checks/docs-check.mjs` | Ships into the project: placeholders, FILL markers, links, anchors, line budgets, stale skill catalog, dependencies missing from library-docs. |
 | `templates/scripts/skills/index.mjs` | Ships into the project: generates `.agents/skills-index.md` from each `SKILL.md`; `--check` for CI. |
-| `templates/scripts/checks/agent-stop.mjs` | Ships into the project: Claude Code Stop hook — docs-check, lint, typecheck and `fallow audit` on changed files, plus a transcript check for a passing test run after the last code edit; failures returned to the agent. |
-| `templates/scripts/checks/agent-guard.mjs` | Ships into the project: Claude Code PreToolUse guard — denies `--no-verify`, credentials in edits, `.env` reads and an unreviewed `gh pr create`; asks before pushing to the default branch or forcing. Observe-only when adopting; `--report` counts decisions; `--summary` is the last week in one sentence, shown once a week by a SessionStart hook (`--weekly`); `--mark review|security-audit` records the reviewed `HEAD` for the pre-PR gate. |
+| `templates/scripts/checks/agent-stop.mjs` | Ships into the project: Stop hook for Claude Code and Codex (`--codex`) — docs-check, lint, typecheck and `fallow audit` on changed files, plus a transcript check for a passing test run after the last code edit; failures returned to the agent. |
+| `templates/scripts/checks/agent-guard.mjs` | Ships into the project: PreToolUse guard for Claude Code and Codex (`--codex`: asks become denies handed to the person, edits are read from the patch) — denies `--no-verify`, credentials in edits, `.env` reads and an unreviewed `gh pr create`; asks before pushing to the default branch or forcing. Observe-only when adopting; `--report` counts decisions; `--summary` is the last week in one sentence, shown once a week by a SessionStart hook (`--weekly`); `--mark review|security-audit` records the reviewed `HEAD` for the pre-PR gate. |
+| `templates/scripts/checks/evidence.mjs` | Ships into the project (GitHub, full preset): `publish` pushes the marks on `HEAD` and the `/verify` screenshots to `refs/agent-evidence/<sha>` (the guard runs it when the agent pushes or opens a PR; by hand otherwise); `comment` is the Evidence workflow's one comment per PR. |
 | `templates/scripts/checks/deps-audit.mjs` | Ships into the project: CI audit of production dependencies, command chosen by lockfile. |
 | `references/upstream-reporting.md` | What to do when this skill has a bug or an inconsistency: severity rules, redaction, issue vs PR. |
 | `scripts/detect.mjs` | Read-only inventory of a target: mode, draft answers, tooling, layers, conflicts. |

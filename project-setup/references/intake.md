@@ -131,6 +131,7 @@ re-rendered). All `vars` values are strings; all `flags` are booleans.
     "GITHUB": true,
     "CLAUDE_CODE": true,
     "CLAUDE_SKILL_LINKS": true,
+    "CODEX": false,
     "ADOPT": false,
     "OWN_LINTER": false,
     "OWN_HOOKS": false,
@@ -152,7 +153,7 @@ re-rendered). All `vars` values are strings; all `flags` are booleans.
 Notes:
 
 - `LEAN` selects minimal project docs and omits generic architecture, workflow skills other than `remember` and `sweep`, and fallow configuration. Full mode is retained when false or absent. Existing files are not deleted on sync.
-- `CLAUDE_CODE` enables Claude settings and its Stop hook; `CLAUDE_SKILL_LINKS` enables compatibility symlinks. Set them for the confirmed harnesses, not the model provider. Codex and other agents use `AGENTS.md` and `.agents/skills/` without these flags.
+- `CLAUDE_CODE` enables Claude settings and its Stop hook; `CLAUDE_SKILL_LINKS` enables compatibility symlinks. Set them for the confirmed harnesses, not the model provider. `CODEX` renders `.codex/hooks.json`, which runs the same guard and Stop hook in Codex; the user trusts them once with `/hooks`. Other agents use `AGENTS.md` and `.agents/skills/` without these flags.
 
 - `RUNTIME` runs the generated `.mjs` scripts: `bun` when `BUN`, else `node`.
 - `AUTH_PACKAGE_PATTERNS` is required when `HAS_AUTH`: the auth library's packages as YAML list

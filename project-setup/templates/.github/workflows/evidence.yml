@@ -1,0 +1,46 @@
+name: Evidence
+
+# One comment per pull request for the reviewer: which checks the author's agent recorded for
+# the head commit (a fresh review, a security audit, tests that fail without the change, the
+# app used like a user) and the /verify screenshots. The pre-push hook and the guard publish
+# them (scripts/checks/evidence.mjs). Says so when the evidence is for an older commit, and
+# stays silent on a pull request that has none.
+#
+# To make marks mandatory, add `--require review,proof` to the last step and make this job a
+# required status check.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  comment:
+    # A fork's token cannot comment, and its evidence would be in the fork.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Full history: the script walks the PR's commits to find evidence for an older one.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+{{#if BUN}}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+{{else}}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+{{/if}}
+      - name: Comment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: {{RUNTIME}} scripts/checks/evidence.mjs comment

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Claude Code Stop hook: before the agent hands back, run the fast checks on what it changed and
+// Stop hook for Claude Code and Codex: before the agent hands back, run the fast checks on what it changed and
 // return failures to it (exit 2), so code and docs are fixed in the same turn, not at push time.
 // It also reads the session transcript instead of trusting the agent's word that tests ran, and
 // skips everything when the working tree is unchanged since the last green run. Each failed check
 // is added to the guard's log, so `agent-guard.mjs --report` and the weekly summary count it.
 //
-//   Wired in .claude/settings.json → hooks.Stop. Reads the hook payload on stdin.
+//   Wired in .claude/settings.json → hooks.Stop, and in .codex/hooks.json with --codex (Codex
+//   wants JSON on stdout even when nothing is wrong). Reads the hook payload on stdin.
 //
 // Runs under both Node and Bun; no dependencies.
 
@@ -137,6 +138,46 @@ function runsTest(command) {
     .some((segment) => tests.some((test) => segment === test || segment.startsWith(`${test} `)));
 }
 
+// Codex in a shell call: `bash -lc 'npm test'` as one string or as an argument list.
+function shellCommand(raw) {
+  if (Array.isArray(raw)) {
+    return /sh$/.test(String(raw[0])) && /^-l?c$/.test(String(raw[1])) ? String(raw[2] ?? "") : raw.join(" ");
+  }
+  const wrapped = /^\S*sh -l?c (['"])([\s\S]*)\1$/.exec(String(raw ?? ""));
+  return wrapped ? wrapped[2] : String(raw ?? "");
+}
+
+// Codex keeps its session as rollout lines. Turn one into the items Claude Code writes, so one
+// reader serves both: a shell call is a Bash call, a patch is an Edit per file it touches.
+function codexItems(entry) {
+  const payload = entry?.type === "response_item" ? entry.payload : null;
+  if (payload === null || typeof payload !== "object") {
+    return [];
+  }
+  const id = payload.call_id;
+  if (payload.type === "function_call_output" || payload.type === "custom_tool_call_output") {
+    const output = typeof payload.output === "string" ? payload.output : JSON.stringify(payload.output ?? "");
+    const code = /"exit_code":\s*(\d+)|^Exit code: (\d+)|Process exited with code (\d+)/m.exec(output);
+    // No exit code to read: not counted as a failure, like any other line this cannot parse.
+    const failed = code !== null && Number(code[1] ?? code[2] ?? code[3]) !== 0;
+    return [{ type: "tool_result", tool_use_id: id, is_error: failed }];
+  }
+  if (!["function_call", "custom_tool_call", "local_shell_call"].includes(payload.type)) {
+    return [];
+  }
+  const args = payload.input ?? payload.action ?? parse(payload.arguments ?? "") ?? {};
+  const command = shellCommand(typeof args === "string" ? args : (args.command ?? args.cmd));
+  if (payload.name === "apply_patch" || command.includes("*** Begin Patch")) {
+    return [...command.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm)].map(([, file]) => ({
+      type: "tool_use",
+      id,
+      name: "Edit",
+      input: { file_path: file.trim() },
+    }));
+  }
+  return [{ type: "tool_use", id, name: "Bash", input: { command } }];
+}
+
 // True when the transcript shows a code edit with no passing test run after it.
 // ponytail: the transcript format is undocumented, so anything unexpected skips this check (fail
 // open; pre-push and CI still run the tests). Edits made through Bash (sed, heredocs) are not seen.
@@ -146,11 +187,9 @@ function untestedEdit(transcriptPath) {
   const testRuns = [];
   const failed = new Map();
   for (const line of readLines(transcriptPath)) {
-    const content = parse(line)?.message?.content;
-    if (!Array.isArray(content)) {
-      continue;
-    }
-    for (const item of content) {
+    const entry = parse(line);
+    const content = entry?.message?.content;
+    for (const item of Array.isArray(content) ? content : codexItems(entry)) {
       if (item?.type === "tool_result") {
         failed.set(item.tool_use_id, item.is_error === true);
         continue;
@@ -263,3 +302,6 @@ function main() {
 }
 
 main();
+if (process.argv.includes("--codex")) {
+  process.stdout.write("{}");
+}

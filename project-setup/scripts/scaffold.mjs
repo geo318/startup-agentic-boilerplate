@@ -331,6 +331,8 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   const target = resolve(args.target);
   const answers = loadAnswers(resolve(args.answers));
+  // The guard and the Stop hook serve both harnesses: render them when either one is used.
+  answers.flags.AGENT_HOOKS = answers.flags.CLAUDE_CODE === true || answers.flags.CODEX === true;
   const context = { vars: answers.vars, flags: answers.flags, apps: answers.apps };
   const report = { created: [], updated: [], merge: [], skipped: [], excluded: 0, linked: [] };
   checkOutputPath(target, join(target, LOCK_PATH));
