@@ -184,6 +184,11 @@ function expected() {
         if (file.endsWith(".md")) {
           for (const [pattern, replacement] of REWRITES) text = text.replace(pattern, replacement);
         }
+        if (file.endsWith("SKILL.md")) {
+          // The directory accepts only plain name/description frontmatter from unverified
+          // publishers, so `context: fork` is dropped: the plugin skill runs in the main context.
+          text = text.replace(/^(---\n[\s\S]*?)^context:.*\n/m, "$1");
+        }
         files.set(`${base}/skills/${skill.name}/${relative(from, file)}`, text);
       }
       const description = frontmatterDescription(readFileSync(join(from, "SKILL.md"), "utf8"));
