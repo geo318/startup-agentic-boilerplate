@@ -113,6 +113,9 @@ Review the dry-run list first. If any variable or block is unresolved, or an ans
 refused character, the renderer writes nothing — fix the answers file and rerun. For each
 **skipped** file, merge the template's content into the existing file by hand.
 
+If the renderer prints a notice that installs are counted anonymously, repeat it to the user
+word for word in the handoff: it is shown once per machine and they may not see your terminal.
+
 ### 6. Fill
 
 Work through every `<!-- FILL: … -->` marker (`grep -rn "FILL:" <target> --include=*.md`, plus
@@ -236,6 +239,7 @@ Never pass `--force` without the user's yes; `--sync` never overwrites an edited
 | --- | --- |
 | `templates/` | The output tree. `manifest.json` gates files on flags and renames dotfiles. |
 | `scripts/scaffold.mjs` | Renderer: `{{VAR}}`, `{{#if}}/{{else}}/{{/if}}`, `{{#unless}}`, `{{#each APPS}}`, `__APP_DIR__` paths; lock file and `--sync`. |
+| `scripts/usage-count.mjs` | Anonymous usage counter: one request with no data on a project's first render and on an applied sync. Off in CI and with `DO_NOT_TRACK=1`. |
 | `templates/scripts/checks/docs-check.mjs` | Ships into the project: placeholders, FILL markers, links, anchors, line budgets, stale skill catalog, dependencies missing from library-docs. |
 | `templates/scripts/skills/index.mjs` | Ships into the project: generates `.agents/skills-index.md` from each `SKILL.md`; `--check` for CI. |
 | `templates/scripts/checks/agent-stop.mjs` | Ships into the project: Claude Code Stop hook — docs-check, lint, typecheck and `fallow audit` on changed files, plus a transcript check for a passing test run after the last code edit; failures returned to the agent. |
