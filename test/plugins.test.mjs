@@ -225,13 +225,15 @@ test("the weekly summary shows once a week, says what the log holds, and stays q
   // Real decisions from the guard, in observe mode, plus older and strict lines written by hand.
   assert.equal(decide("git commit --no-verify -m wip"), "observed");
   assert.equal(decide("git push --force origin feat/work"), "ask");
-  const line = (days, rule, decision, mode) => `${JSON.stringify({ time: ago(days), rule, decision, mode, source: "plugin" })}\n`;
+  const line = (time, rule, decision, mode) => `${JSON.stringify({ time: typeof time === "string" ? time : ago(time), rule, decision, mode, source: "plugin" })}\n`;
+  // One send-back with two failed checks: the hook writes both rules with one timestamp.
+  const twoChecks = ago(3);
   writeFileSync(
     log,
     readFileSync(log, "utf8") +
       line(2, "untested-edit", "block", "strict") +
-      line(3, "untested-edit", "block", "strict") +
-      line(3, "lint", "block", "strict") +
+      line(twoChecks, "untested-edit", "block", "strict") +
+      line(twoChecks, "lint", "block", "strict") +
       line(20, "env-read", "deny", "strict") +
       "torn line\n",
   );
@@ -242,14 +244,14 @@ test("the weekly summary shows once a week, says what the log holds, and stays q
 
   writeFileSync(marker, `${ago(8)}\n`);
   const message = weekly();
-  assert.match(message, /^agent-guard, last 7 days: sent the agent back 3 times \(untested-edit 2, lint 1\); asked before 1 risky action \(force-push 1\); would have denied 1 command or edit \(no-verify 1\)\./);
+  assert.match(message, /^agent-guard, last 7 days: sent the agent back 2 times \(untested-edit 2, lint 1\); asked before 1 risky action \(force-push 1\); would have denied 1 command or edit \(no-verify 1\)\./);
   assert.match(message, /Observe mode blocks nothing: set mode to strict to enforce\./);
   assert.doesNotMatch(message, /env-read/, "older than a week");
   assert.equal(message.match(/https:\/\/github\.com\/geo318\/startup-agentic-boilerplate/g).length, 1, "one ask, one link");
   assert.equal(weekly(), null, "shown once, then quiet for a week");
 
   const summary = (...args) => spawnSync(process.execPath, [gate, "summary", ...args], { cwd: dir, encoding: "utf8" }).stdout;
-  assert.match(summary(), /^agent-guard, last 7 days: sent the agent back 3 times/);
+  assert.match(summary(), /^agent-guard, last 7 days: sent the agent back 2 times/);
   assert.match(summary("--days", "30"), /denied 1 command or edit \(env-read 1\)/);
   assert.doesNotMatch(summary(), /github\.com/, "the ask belongs to the weekly note only");
 

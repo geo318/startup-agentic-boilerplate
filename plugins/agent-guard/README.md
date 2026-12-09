@@ -82,7 +82,8 @@ agent-guard, last 7 days: sent the agent back 3 times (untested-edit 2, lint 1);
 commands or edits (no-verify 2); asked before 1 risky action (force-push 1).
 ```
 
-The first one comes a week after install, and a week with nothing logged shows nothing.
+Each count is hook decisions: one send-back that failed lint and typecheck counts once, and
+both rules show in the brackets. The first one comes a week after install, and a week with nothing logged shows nothing.
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" summary` prints it on demand (`--days 30` for a
 longer window). To turn the weekly note off, add `"off": ["weekly-summary"]` to
 `.claude/agent-guard.json`.

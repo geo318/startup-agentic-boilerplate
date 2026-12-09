@@ -631,8 +631,11 @@ function summarize(cwd) {
       }
       // An ask asks in either mode; a deny or a block only acts in strict mode.
       const key = entry.decision === "ask" ? "ask" : `${entry.decision} ${entry.mode}`;
-      const rules = groups.get(key) ?? new Map();
-      groups.set(key, rules.set(entry.rule, (rules.get(entry.rule) ?? 0) + 1));
+      const group = groups.get(key) ?? { rules: new Map(), decisions: new Set() };
+      groups.set(key, group);
+      group.rules.set(entry.rule, (group.rules.get(entry.rule) ?? 0) + 1);
+      // One hook call writes all its rules with one timestamp: that is one decision, not several.
+      group.decisions.add(entry.time);
     } catch {
       // A torn line from a crashed write; skip it.
     }
@@ -640,11 +643,11 @@ function summarize(cwd) {
   const times = (count) => (count === 1 ? "once" : `${count} times`);
   const things = (count, one, many) => `${count} ${count === 1 ? one : many}`;
   const part = (key, say) => {
-    const rules = groups.get(key);
+    const { rules, decisions } = groups.get(key) ?? {};
     if (!rules) {
       return [];
     }
-    const total = [...rules.values()].reduce((sum, count) => sum + count, 0);
+    const total = decisions.size;
     const top = [...rules].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3);
     const named = top.map(([rule, count]) => `${rule} ${count}`).join(", ");
     return [`${say(total)} (${named}${rules.size > 3 ? ", …" : ""})`];

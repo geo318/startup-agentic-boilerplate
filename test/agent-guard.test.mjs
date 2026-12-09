@@ -213,13 +213,15 @@ test("the weekly summary shows once a week from the log, counts Stop-hook send-b
   };
   assert.equal(bash("git commit --no-verify -m wip"), "deny");
   assert.equal(bash("git push origin main"), "ask");
-  const line = (days, rule, decision, mode = "strict") => `${JSON.stringify({ time: ago(days), rule, decision, mode })}\n`;
-  writeFileSync(log, readFileSync(log, "utf8") + line(1, "untested-edit", "block") + line(2, "lint", "block") + line(30, "env-read", "deny") + line(1, "secret", "deny", "observe"));
+  const line = (time, rule, decision, mode = "strict") => `${JSON.stringify({ time: typeof time === "string" ? time : ago(time), rule, decision, mode })}\n`;
+  // One send-back with two failed checks: the Stop hook writes both rules with one timestamp.
+  const twoChecks = ago(2);
+  writeFileSync(log, readFileSync(log, "utf8") + line(1, "untested-edit", "block") + line(twoChecks, "lint", "block") + line(twoChecks, "typecheck", "block") + line(30, "env-read", "deny") + line(1, "secret", "deny", "observe"));
 
   assert.equal(weekly(), null, "the first week starts at setup");
   writeFileSync(marker, `${ago(8)}\n`);
   const message = weekly();
-  assert.match(message, /^agent-guard, last 7 days: sent the agent back 2 times \(lint 1, untested-edit 1\); denied 1 command or edit \(no-verify 1\); asked before 1 risky action \(push-default 1\); would have denied 1 command or edit \(secret 1\)\./);
+  assert.match(message, /^agent-guard, last 7 days: sent the agent back 2 times \(lint 1, typecheck 1, untested-edit 1\); denied 1 command or edit \(no-verify 1\); asked before 1 risky action \(push-default 1\); would have denied 1 command or edit \(secret 1\)\./);
   assert.doesNotMatch(message, /env-read/);
   assert.equal(message.match(/github\.com\/geo318\/startup-agentic-boilerplate/g).length, 1);
   assert.equal(weekly(), null, "once a week");
