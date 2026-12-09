@@ -1,0 +1,21 @@
+{
+  "name": "page-load",
+  "version": "0.1.11",
+  "description": "Fast Next.js pages: static shells, deferred third parties, LCP rules and CI bundle budgets.",
+  "author": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "repository": "https://github.com/geo318/startup-agentic-boilerplate",
+  "license": "MIT",
+  "keywords": [
+    "nextjs",
+    "performance",
+    "web-vitals",
+    "lcp"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

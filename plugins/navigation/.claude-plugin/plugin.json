@@ -1,0 +1,22 @@
+{
+  "name": "navigation",
+  "version": "0.1.11",
+  "description": "Instant, calm in-app navigation: one loading step, no layout shift, measured frame by frame.",
+  "author": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "repository": "https://github.com/geo318/startup-agentic-boilerplate",
+  "license": "MIT",
+  "keywords": [
+    "navigation",
+    "performance",
+    "react",
+    "nextjs",
+    "ux"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "security-audit",
+  "version": "0.1.11",
+  "description": "Audits untrusted input and exposure: injection, uploads, sessions, headers, config and advisories.",
+  "author": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "repository": "https://github.com/geo318/startup-agentic-boilerplate",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "audit",
+    "owasp"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

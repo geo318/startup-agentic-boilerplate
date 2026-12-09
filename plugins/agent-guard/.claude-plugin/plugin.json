@@ -1,0 +1,34 @@
+{
+  "name": "agent-guard",
+  "version": "0.1.11",
+  "description": "Hooks that stop a coding agent from bypassing git hooks, leaking secrets or reading .env, and check lint, types and a real test run before it says done. Watch-only until you turn on strict mode.",
+  "author": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "repository": "https://github.com/geo318/startup-agentic-boilerplate",
+  "license": "MIT",
+  "keywords": [
+    "hooks",
+    "guardrails",
+    "stop-hook",
+    "testing",
+    "safety"
+  ],
+  "network": {
+    "hosts": []
+  },
+  "userConfig": {
+    "mode": {
+      "type": "string",
+      "title": "Mode",
+      "description": "observe: log and show what would be blocked, block nothing. strict: deny risky commands and send failing checks back to the agent. A project's .claude/agent-guard.json overrides this.",
+      "options": [
+        "observe",
+        "strict"
+      ],
+      "default": "observe"
+    }
+  }
+}
