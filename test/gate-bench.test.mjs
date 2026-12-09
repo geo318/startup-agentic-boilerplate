@@ -4,11 +4,12 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { claimsDone, claudeArgs, failures, grade, guardLog, listTasks, prepareWorkspace, TASKS } from "../bench/gate/lib.mjs";
 import { signTest, summarize } from "../bench/gate/report.mjs";
 import { plan } from "../bench/gate/run.mjs";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const fake = join(root, "test/fixtures/gate-bench/fake-claude.mjs");
 
 function bench(mode, extra = []) {
