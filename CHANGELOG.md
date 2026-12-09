@@ -96,11 +96,29 @@ Also in this release:
   its links without Developer Mode, `deps-audit` and the documented changed-file lint start
   package managers and linters, `token-audit` finds a project's session logs, and
   `scripts/build-plugins.mjs` no longer calls every skill file stale.
+- **Evidence comment on the PR** (GitHub, full preset). `scripts/checks/evidence.mjs publish`
+  packs the marks recorded for `HEAD` (fresh review, security audit, test proof, `/verify`) and
+  the `/verify` screenshots into one commit on `refs/agent-evidence/<sha>`, which is no branch.
+  The pre-push hook runs it, and so does the guard when a PR may open. The new **Evidence**
+  workflow posts one comment per PR for the reviewer, says when the newest evidence is for an
+  older commit, and stays silent on a PR without evidence. `--require review,proof` makes marks
+  mandatory. `"off": ["evidence"]` in `.claude/agent-guard.json` turns publishing off.
+- **Codex.** `flags.CODEX` (detected from `.codex/`) renders `.codex/hooks.json`, which runs the
+  guard and the Stop hook in Codex. A Codex hook cannot ask, so what would ask is denied and
+  handed to the person; edits are read from the `apply_patch` patch; the pre-PR gate asks for
+  the test proof and `/verify` only; the Stop hook reads Codex session files for a passing
+  test run. Built from Codex's documented hook payloads and not yet run inside Codex.
+- `detect.mjs` reports `codeGraph`; in a codebase of about 1,000 source files or more the
+  adopt flow offers an optional code-graph MCP server. Nothing is installed unasked.
 - `docs/roadmap.md` is now four milestones, each ending at a gate that counts outside users.
 - `npm version` regenerates the plugin manifests, so a version bump keeps them in step.
 
 Upgrading:
 
+- After a sync, a push also pushes `refs/agent-evidence/<sha>` when `HEAD` carries a mark or a
+  `/verify` screenshot. The screenshots become readable by everyone who can read the
+  repository: check what your verify scripts capture, or turn it off with
+  `"off": ["evidence"]`. The Evidence workflow needs `pull-requests: write`.
 - `sync` does not overwrite an edited `.claude/settings.json`. Merge the new `hooks` and
   `permissions` blocks by hand; the weekly summary is the new `SessionStart` hook.
 - The CI audit and `noSkippedTests` can turn an existing project red. Fix the advisories or the

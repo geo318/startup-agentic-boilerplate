@@ -19,6 +19,11 @@ Read before committing, pushing, opening a PR, or marking work complete.
   on what it and the Stop hook caught (`--summary` on demand; `"off": ["weekly-summary"]` in
   `.claude/agent-guard.json` turns that off).
 {{/if}}
+{{#if CODEX}}
+- In Codex, `.codex/hooks.json` runs the same guard and Stop checks (trust them once with
+  `/hooks`). A Codex hook cannot ask: at a one-way door, a push to `{{DEFAULT_BRANCH}}` or a force
+  push the guard denies the command, and you hand it to the person to run.
+{{/if}}
 {{#if GITHUB}}
 - Turn on GitHub secret scanning with push protection (Settings → Code security) so a credential
   is rejected at push, not found later.

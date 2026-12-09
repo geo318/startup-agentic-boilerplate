@@ -106,13 +106,16 @@ leads, and stop adding features.
 
 ### M3: Launch and the PR side (Feb 1 to Mar 14, 2027)
 
-- [ ] GitHub Action that checks the evidence for the PR's head commit and posts one comment for
-      the reviewer, with the `/verify` screenshots.
+- [x] GitHub Action that checks the evidence for the PR's head commit and posts one comment for
+      the reviewer, with the `/verify` screenshots. Scaffolded projects only so far.
+- [ ] Evidence comment for plugin users: opt-in publish from the plugin and a reusable action.
+- [ ] Try the evidence comment on a real pull request with screenshots (public and private).
 - [ ] Monthly update PR: bumps the package, runs `sync`, carries the changelog. Never
       auto-merged.
-- [ ] Codex adapter (`Stop` hook).
+- [x] Codex adapter: the `Stop` hook and the guard, through `.codex/hooks.json`.
+- [ ] Run the Codex adapter inside Codex and fix what its real payloads break.
 - [ ] A "use with" page and preset for Superpowers, Spec Kit and `/goal`.
-- [ ] Recommend an optional code-graph MCP server in the adopt flow for large repos.
+- [x] Recommend an optional code-graph MCP server in the adopt flow for large repos.
 - [ ] Launch post built on audit data from us and the testers, with their consent: Show HN,
       r/ClaudeAI, newsletters.
 - [ ] A fair comparison post: the main stop-hook gates tested side by side, ours included.

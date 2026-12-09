@@ -170,6 +170,23 @@ function tokenTools() {
   return { rtk: onPath("rtk"), headroom: onPath("headroom"), ponytail: plugins.includes("ponytail@") };
 }
 
+// A large codebase reads better through a code graph: the agent looks up callers and imports
+// instead of opening half the repo (references/adopt.md → Code graph). 1,000 source files is a
+// rule of thumb, not a measurement.
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|go|rs|rb|java|kt|swift|cs|php)$/;
+const CODE_GRAPH_FROM = 1000;
+function codeGraph(root) {
+  const sourceFiles = git(root, ["ls-files"]).split("\n").filter((file) => SOURCE_FILE.test(file)).length;
+  const configured = [".mcp.json", ".codex/config.toml", ".cursor/mcp.json"].some((file) => {
+    try {
+      return /codebase-memory|repo-graph|code-?graph/i.test(readFileSync(join(root, file), "utf8"));
+    } catch {
+      return false;
+    }
+  });
+  return { sourceFiles, configured, suggest: sourceFiles >= CODE_GRAPH_FROM && !configured };
+}
+
 function main() {
   const root = parseArgs(process.argv.slice(2));
   readdirSync(root); // A missing or unreadable target is not an empty project.
@@ -353,6 +370,7 @@ function main() {
     layerDirs: layerDirs(root),
     conflicts,
     tokenTools: tokenTools(),
+    codeGraph: codeGraph(root),
   };
   console.log(JSON.stringify(result, null, 2));
 }
