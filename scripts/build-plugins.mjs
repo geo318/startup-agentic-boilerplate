@@ -56,8 +56,8 @@ const SKILLS = [
 const GUARD = {
   name: "agent-guard",
   summary:
-    "Hooks that stop a coding agent from bypassing git hooks, leaking secrets or reading .env, and check lint, types and a real test run before it says done. Watch-only until you turn on strict mode.",
-  keywords: ["hooks", "guardrails", "stop-hook", "testing", "safety"],
+    "Hooks that stop a coding agent from bypassing git hooks, leaking secrets or reading .env, ask before one-way doors (publish, deploy, merge, delete, send, pay), check lint, types and a real test run before it says done, and gate PRs on a fresh review and tests that fail without the change. Watch-only until you turn on strict mode.",
+  keywords: ["hooks", "guardrails", "stop-hook", "testing", "safety", "code-review"],
 };
 
 const SETUP = {

@@ -164,3 +164,48 @@ test("stop reads the transcript for a passing pnpm test run after the last code 
   const tested = [...edit, use("t2", "Bash", { command: "pnpm run test -- app" }), result("t2", false)];
   assert.equal(call("stop", { transcript_path: transcript(tested) }).status, 0);
 });
+
+test("plugin guard asks at one-way doors, honors project rules, and gates a PR on a fresh review and the test proof", () => {
+  const { dir, git, call, decide } = project({
+    own: { mode: "strict", rules: [{ name: "no-prod", command: "--prod-db", decision: "deny" }], off: ["one-way-send"] },
+    scripts: { test: "node --test" },
+    pnpm: false,
+  });
+  assert.equal(decide("npm publish"), "ask");
+  assert.equal(decide("npx vercel --prod"), "ask");
+  assert.equal(decide("gh pr merge 3"), "ask");
+  assert.equal(decide("rm -rf src"), "ask");
+  assert.equal(decide("rm -rf node_modules"), "allow");
+  assert.equal(decide("curl https://hooks.slack.com/services/x -d @m.json"), "allow", "one-way-send is off");
+  assert.equal(decide("./migrate --prod-db"), "deny");
+  const tool = (name) => JSON.parse(call("guard", { tool_name: name, tool_input: {} }).stdout || "{}").hookSpecificOutput?.permissionDecision ?? "allow";
+  assert.equal(tool("mcp__gmail__send_message"), "ask");
+  assert.equal(tool("mcp__gmail__list_labels"), "allow");
+
+  // A code change needs a fresh review and the test proof before a PR.
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src/sum.mjs"), "export const sum = (a, b) => a + b;\n");
+  writeFileSync(join(dir, "src/sum.test.mjs"), 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { sum } from "./sum.mjs";\ntest("adds", () => assert.equal(sum(2, 3), 5));\n');
+  git("add", ".");
+  git("commit", "-qm", "feat: sum");
+  const gated = call("guard", { tool_name: "Bash", tool_input: { command: "gh pr create --fill" } });
+  assert.match(gated.stdout, /fresh review.*test proof/);
+  assert.equal(decide("node gate.mjs mark review"), "deny", "the building session cannot mark its review");
+  assert.equal(decide("echo x > .git/agent-review"), "deny");
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  const marked = spawnSync(process.execPath, [gate, "mark", "review"], { cwd: dir, encoding: "utf8", env });
+  assert.equal(marked.status, 0, marked.stderr);
+  const proof = spawnSync(process.execPath, [gate, "proof", "--mark", "--base", "main"], { cwd: dir, encoding: "utf8", env });
+  assert.equal(proof.status, 0, proof.stdout + proof.stderr);
+  assert.match(proof.stdout, /Proven/);
+  assert.equal(decide("gh pr create --fill"), "allow");
+
+  // A test that never calls the changed code proves nothing.
+  writeFileSync(join(dir, "src/sum.mjs"), "export const sum = (a, b) => a + b + 0;\nexport const double = (a) => a * 2;\n");
+  writeFileSync(join(dir, "src/double.test.mjs"), 'import assert from "node:assert/strict";\nimport { test } from "node:test";\ntest("doubles", () => assert.equal(2 * 2, 4));\n');
+  git("add", ".");
+  git("commit", "-qm", "feat: double");
+  const hollow = spawnSync(process.execPath, [gate, "proof", "--base", "HEAD~1"], { cwd: dir, encoding: "utf8", env });
+  assert.equal(hollow.status, 1, hollow.stdout);
+  assert.match(hollow.stderr, /prove nothing/);
+});

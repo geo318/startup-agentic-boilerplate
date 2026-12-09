@@ -87,6 +87,7 @@ test("guard blocks hook bypasses, secrets and env reads, and asks before risky p
 test("guard requires /review, and /security-audit for risky paths, before a PR opens", () => {
   const { dir, git, guard, bash } = project();
   const markHead = (name) => guard({}, ["--mark", name]);
+  const markProof = () => writeFileSync(git("rev-parse", "--path-format=absolute", "--git-path", "agent-proof"), `${git("rev-parse", "HEAD")}\n`);
   const commit = (path, message) => {
     mkdirSync(join(dir, path, ".."), { recursive: true });
     writeFileSync(join(dir, path), `// ${message}\n`);
@@ -106,15 +107,19 @@ test("guard requires /review, and /security-audit for risky paths, before a PR o
   git("checkout", "--", "src/app.ts");
   assert.equal(markHead("review").status, 0);
   assert.equal(markHead("other").status, 1, "unknown marks are refused");
+  const noProof = guard({ tool_name: "Bash", tool_input: { command: "gh pr create" } });
+  assert.match(noProof.stdout, /test-proof\.mjs --mark/, "a code change needs its tests proven");
+  markProof();
   assert.equal(bash("gh pr create --fill"), "allow");
 
   commit("src/routes/users.ts", "feat: add users route");
   assert.equal(bash("gh pr create --fill"), "deny", "stale review mark");
   markHead("review");
   const missingAudit = guard({ tool_name: "Bash", tool_input: { command: "gh pr create" } });
-  assert.match(missingAudit.stdout, /\/security-audit/);
-  assert.doesNotMatch(missingAudit.stdout, /\/review and/);
+  assert.match(missingAudit.stdout, /needs \/security-audit/);
+  assert.doesNotMatch(missingAudit.stdout, /needs \/review/);
   markHead("security-audit");
+  markProof();
   assert.equal(bash("gh pr create --fill"), "allow");
 });
 
@@ -138,7 +143,10 @@ test("guard judges git state in the worktree the command runs in, and logs to th
   assert.equal(push("gh pr create", tree), "deny");
   const mark = spawnSync(process.execPath, [join(tree, "scripts/checks/agent-guard.mjs"), "--mark", "review"], { cwd: tree, encoding: "utf8" });
   assert.equal(mark.status, 0, mark.stderr);
-  assert.equal(push("gh pr create", tree), "allow", "the mark written in the worktree is read there");
+  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: tree, encoding: "utf8" }).stdout.trim();
+  const proof = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-path", "agent-proof"], { cwd: tree, encoding: "utf8" }).stdout.trim();
+  writeFileSync(proof, `${head}\n`);
+  assert.equal(push("gh pr create", tree), "allow", "the marks written in the worktree are read there");
   const report = guard({}, ["--report"]);
   assert.match(report.stdout, /push-default ask/);
   assert.match(report.stdout, /pr-without-review deny/);
@@ -177,7 +185,7 @@ for (const flags of [{ LEAN: true }, { GITHUB: false }, { TYPESCRIPT: false }]) 
 test("settings register the guard and keep real env files out of the session", () => {
   const { dir } = project();
   const settings = JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8"));
-  assert.equal(settings.hooks.PreToolUse[0].matcher, "Bash|Edit|Write");
+  assert.equal(settings.hooks.PreToolUse[0].matcher, "Bash|Edit|Write|mcp__.*");
   assert.match(settings.hooks.PreToolUse[0].hooks[0].command, /agent-guard\.mjs/);
   assert.ok(settings.permissions.deny.includes("Read(./.env)"));
   assert.ok(!settings.permissions.deny.some((rule) => rule.includes(".env.example") || rule === "Read(./.env.*)"));
@@ -188,6 +196,6 @@ test("review skills tell the session to record marks only where the guard ships"
   for (const [flags, expected] of [[{}, true], [{ CLAUDE_CODE: false }, false], [{ GITHUB: false }, false]]) {
     const { dir } = project(flags);
     assert.equal(readFileSync(join(dir, ".agents/skills/review/SKILL.md"), "utf8").includes("--mark review"), expected, JSON.stringify(flags));
-    assert.equal(readFileSync(join(dir, ".agents/skills/security-audit/SKILL.md"), "utf8").includes("--mark\n  security-audit"), expected);
+    assert.equal(readFileSync(join(dir, ".agents/skills/security-audit/SKILL.md"), "utf8").includes("--mark security-audit"), expected);
   }
 });

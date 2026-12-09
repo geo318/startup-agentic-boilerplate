@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+
+function project(flags = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "verification-"));
+  const answers = JSON.parse(readFileSync(join(root, "test/fixtures/answers.json"), "utf8"));
+  answers.flags = { ...answers.flags, ...flags };
+  const answersPath = join(dir, "answers.json");
+  writeFileSync(answersPath, JSON.stringify(answers));
+  const render = spawnSync(process.execPath, [join(root, "project-setup/scripts/scaffold.mjs"), "--answers", answersPath, "--target", dir], { encoding: "utf8" });
+  assert.equal(render.status, 0, render.stderr);
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  const commit = (message) => {
+    git("add", ".");
+    git("commit", "-qm", message);
+  };
+  git("init", "-q", "-b", "main");
+  commit("fixture");
+  git("checkout", "-qb", "feat/work");
+  const guard = (payload) => spawnSync(process.execPath, [join(dir, "scripts/checks/agent-guard.mjs")], {
+    cwd: dir, input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+  });
+  const decide = (payload) => {
+    const result = guard(payload);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout === "" ? "allow" : JSON.parse(result.stdout).hookSpecificOutput.permissionDecision;
+  };
+  const bash = (command, extra = {}) => decide({ tool_name: "Bash", tool_input: { command }, ...extra });
+  // Without NODE_TEST_CONTEXT, a nested `node --test` reports its own exit status, not to this runner.
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  const script = (path, args = []) => spawnSync(process.execPath, [join(dir, path), ...args], { cwd: dir, encoding: "utf8", env });
+  return { dir, git, write, commit, guard, decide, bash, script };
+}
+
+test("one-way doors always ask, in strict and in observe mode", () => {
+  for (const flags of [{}, { ADOPT: true }]) {
+    const { bash } = project(flags);
+    const cases = [
+      ["npm publish", "ask"],
+      ["pnpm -r publish --access public", "ask"],
+      ["npx -y vercel --prod", "ask"],
+      ["vercel", "allow"],
+      ["netlify deploy --prod", "ask"],
+      ["netlify deploy", "allow"],
+      ["terraform apply", "ask"],
+      ["terraform plan", "allow"],
+      ["gh pr merge 12 --squash", "ask"],
+      ["gh pr view 12", "allow"],
+      ["gh api -X PUT repos/o/r/pulls/12/merge", "ask"],
+      ["rm -rf src/legacy", "ask"],
+      ["rm -rf node_modules dist .next", "allow"],
+      ["rm -rf /tmp/scratch", "allow"],
+      ["rm notes.txt", "allow"],
+      ['psql "$DATABASE_URL" -c "DROP TABLE users"', "ask"],
+      ['psql -c "select * from users"', "allow"],
+      ["npx prisma migrate reset --force", "ask"],
+      ["npx prisma migrate dev", "allow"],
+      ["git push origin --delete feat/old", "ask"],
+      ["git push origin :feat/old", "ask"],
+      ["curl -X POST https://api.resend.com/emails -d @mail.json", "ask"],
+      ["curl https://api.example.com/health", "allow"],
+      ["curl https://api.stripe.com/v1/refunds -d charge=ch_1", "ask"],
+      ["stripe refunds create --live", "ask"],
+      ['git commit -m "chore: never npm publish by hand"', "allow"],
+    ];
+    for (const [command, expected] of cases) {
+      assert.equal(bash(command), expected, `${command} ${JSON.stringify(flags)}`);
+    }
+  }
+});
+
+test("MCP tools that send, delete or publish ask; reading ones pass", () => {
+  const { decide } = project();
+  const tool = (name) => decide({ tool_name: name, tool_input: {} });
+  assert.equal(tool("mcp__gmail__send_message"), "ask");
+  assert.equal(tool("mcp__claude_ai_Google_Drive__trash_file"), "ask");
+  assert.equal(tool("mcp__slack__postMessage"), "ask");
+  assert.equal(tool("mcp__github__merge_pull_request"), "ask");
+  assert.equal(tool("mcp__gmail__search_threads"), "allow");
+  assert.equal(tool("mcp__gmail__create_draft"), "allow");
+  assert.equal(tool("mcp__drive__get_post_count"), "allow", "post only counts as the leading verb");
+});
+
+test("projects add their own rules, turn rules off and pick the mode in .claude/agent-guard.json", () => {
+  const { write, bash, decide } = project();
+  write(".claude/agent-guard.json", JSON.stringify({
+    rules: [
+      { name: "no-prod-db", command: "--db-url\\s+\\S*prod", decision: "deny", reason: "No production database." },
+      { name: "generated", path: "src/generated/", decision: "deny" },
+      { name: "no-linear-delete", tool: "^mcp__linear__", decision: "ask" },
+      { name: "broken", command: "(", decision: "deny" },
+    ],
+    off: ["one-way-delete"],
+  }));
+  assert.equal(bash("supabase db push --db-url postgres://prod-host/db"), "deny");
+  assert.equal(bash("rm -rf src/legacy"), "allow", "one-way-delete is off");
+  assert.equal(bash("npm publish"), "ask", "other doors stay on");
+  assert.equal(decide({ tool_name: "Edit", tool_input: { file_path: "src/generated/api.ts", new_string: "x" } }), "deny");
+  assert.equal(decide({ tool_name: "Write", tool_input: { file_path: "src/app.ts", content: "x" } }), "allow");
+  assert.equal(decide({ tool_name: "mcp__linear__list_issues", tool_input: {} }), "ask");
+  write(".claude/agent-guard.json", JSON.stringify({ mode: "observe" }));
+  assert.equal(bash("git commit --no-verify"), "allow", "observe mode only logs denies");
+});
+
+test("only a fresh subagent records a review, and no one writes a mark by hand", () => {
+  const { git, write, commit, bash, decide } = project();
+  write("src/app.ts", "export {};\n");
+  commit("feat: app");
+  const markCommand = "node scripts/checks/agent-guard.mjs --mark review";
+  assert.equal(bash(markCommand), "deny", "the building session cannot mark its own review");
+  assert.equal(bash(markCommand, { agent_id: "agent-1", agent_type: "general-purpose" }), "allow");
+  assert.equal(bash("cd . && node ./scripts/checks/agent-guard.mjs --mark security-audit"), "deny");
+  const markFile = git("rev-parse", "--path-format=absolute", "--git-path", "agent-review");
+  assert.equal(bash(`git rev-parse HEAD > ${markFile}`), "deny");
+  assert.equal(bash("echo abc > .git/agent-proof"), "deny");
+  assert.equal(decide({ tool_name: "Write", tool_input: { file_path: join(dirname(markFile), "agent-verify"), content: "abc" } }), "deny");
+  assert.equal(bash("node scripts/checks/test-proof.mjs --mark"), "allow");
+});
+
+test("a UI change needs a passing /verify run before a PR, and run.mjs records it", () => {
+  const { dir, git, write, commit, bash, script } = project({ HAS_UI: true });
+  assert.ok(existsSync(join(dir, "context/feature-map.md")));
+  assert.ok(existsSync(join(dir, ".agents/skills/verify/SKILL.md")));
+  const mark = (name) => writeFileSync(git("rev-parse", "--path-format=absolute", "--git-path", `agent-${name}`), `${git("rev-parse", "HEAD")}\n`);
+  write("src/cart.tsx", "export const Cart = () => null;\n");
+  commit("feat: cart");
+  mark("review");
+  mark("proof");
+  const gate = spawnSync(process.execPath, [join(dir, "scripts/checks/agent-guard.mjs")], {
+    cwd: dir, input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr create" } }), encoding: "utf8",
+  });
+  assert.match(gate.stdout, /needs \/verify/);
+
+  const none = script("scripts/verify/run.mjs");
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /No verify scripts yet/);
+
+  write("scripts/verify/cart.mjs", 'import { writeFileSync } from "node:fs";\nwriteFileSync(`${process.env.VERIFY_EVIDENCE}/cart.png`, "png");\nif (!process.env.VERIFY_URL.startsWith("http")) process.exit(1);\n');
+  commit("test: verify the cart");
+  mark("review");
+  mark("proof");
+  const passed = script("scripts/verify/run.mjs");
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, /Recorded verify/);
+  assert.match(passed.stdout, /Evidence \(1 files\)/);
+  assert.equal(bash("gh pr create --fill"), "allow");
+
+  write("scripts/verify/broken.mjs", "process.exit(1);\n");
+  const failed = script("scripts/verify/run.mjs", ["broken"]);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /Failed: broken/);
+});
+
+// A tiny project whose test runner is `node --test`, so `npm test -- <files>` runs just those.
+function testedProject() {
+  const p = project();
+  p.write("package.json", JSON.stringify({ name: "fixture", private: true, type: "module", scripts: { test: "node --test" } }));
+  p.write("src/price.mjs", "export const total = (items) => items.reduce((sum, item) => sum + item.price, 0);\n");
+  p.commit("feat: price");
+  p.git("branch", "-f", "main", "HEAD");
+  return p;
+}
+
+test("test-proof passes a test that fails without the change, and records it", () => {
+  const { git, write, commit, script } = testedProject();
+  write("src/price.mjs", "export const total = (items, discount = 0) => items.reduce((sum, item) => sum + item.price, 0) * (1 - discount);\n");
+  write("src/price.test.mjs", 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { total } from "./price.mjs";\ntest("a discount lowers the total", () => assert.equal(total([{ price: 10 }, { price: 10 }], 0.1), 18));\n');
+  commit("feat: discount codes");
+  const result = script("scripts/checks/test-proof.mjs", ["--mark"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Proven/);
+  const markFile = git("rev-parse", "--path-format=absolute", "--git-path", "agent-proof");
+  assert.equal(readFileSync(markFile, "utf8").trim(), git("rev-parse", "HEAD"));
+  assert.equal(git("worktree", "list").split("\n").length, 1, "the scratch worktree is removed");
+});
+
+test("test-proof rejects a test that passes with or without the change", () => {
+  const { git, write, commit, script } = testedProject();
+  write("src/price.mjs", "export const total = (items, discount = 0) => items.reduce((sum, item) => sum + item.price, 0) * (1 - discount);\n");
+  // Restates the arithmetic instead of calling the changed code.
+  write("src/price.test.mjs", 'import assert from "node:assert/strict";\nimport { test } from "node:test";\ntest("a discount lowers the total", () => assert.equal(20 * (1 - 0.1), 18));\n');
+  commit("feat: discount codes");
+  const result = script("scripts/checks/test-proof.mjs", ["--mark"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /pass with or without the branch's source changes/);
+  assert.match(result.stderr, /src\/price\.test\.mjs/);
+  assert.equal(existsSync(git("rev-parse", "--path-format=absolute", "--git-path", "agent-proof")), false);
+});
+
+test("test-proof refuses tests that fail on HEAD, and passes branches with no test change", () => {
+  const { write, commit, script } = testedProject();
+  write("src/price.test.mjs", 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { total } from "./price.mjs";\ntest("wrong", () => assert.equal(total([{ price: 1 }]), 2));\n');
+  commit("test: wrong expectation");
+  const red = script("scripts/checks/test-proof.mjs");
+  assert.equal(red.status, 1);
+  assert.match(red.stderr, /fail on HEAD itself/);
+
+  const clean = testedProject();
+  clean.write("src/price.mjs", "export const total = (items) => items.reduce((sum, { price }) => sum + price, 0);\n");
+  clean.commit("refactor: destructure");
+  const refactor = clean.script("scripts/checks/test-proof.mjs");
+  assert.equal(refactor.status, 0, refactor.stderr);
+  assert.match(refactor.stdout, /No test changed/);
+});

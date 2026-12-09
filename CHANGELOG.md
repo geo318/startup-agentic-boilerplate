@@ -3,6 +3,35 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+Five verification rules: done means proven, the agent uses what it built, a fresh reviewer
+grades it, one-way doors need a person, and a correction becomes a check.
+
+- **Tests must fail without the change.** `scripts/checks/test-proof.mjs` runs the branch's
+  changed test files in a scratch worktree of `HEAD` (they must pass), then with the branch's
+  source changes taken out (at least one must fail). A test that restates the code passes both
+  and is rejected. CI runs it on every PR; the pre-PR gate needs its `--mark` on a code change.
+- **A fresh reviewer.** `/review` runs as a forked subagent that never saw the building
+  conversation, and records its own mark. The guard denies `--mark` from the main session
+  (Claude Code tags subagent tool calls with `agent_id`) and denies writing any mark file by
+  hand. `/security-audit` records its mark the same way.
+- **One-way doors always ask**, in strict and observe mode: package publish, deploys and
+  infrastructure applies, `gh pr merge`, recursive deletes outside build folders, dropping or
+  resetting data stores, deleting remote branches, sending mail or chat messages, payment APIs,
+  and MCP tools that send, delete, publish, merge or pay. The guard now also runs on MCP tools.
+- **Project rules at run time.** `.claude/agent-guard.json` adds `rules` (a `command`, `path` or
+  `tool` pattern with `ask` or `deny`), `off` (rule names to skip) and `mode`.
+- **Use it like a user** (UI projects). `context/feature-map.md` lists features in the user's
+  words; `/verify` drives the app, keeps screenshots and saves the steps as
+  `scripts/verify/<feature>.mjs`; `scripts/verify/run.mjs` replays them and records a verify mark
+  that the pre-PR gate needs on a UI change.
+- **`/lock-in`** turns a correction into a test, lint rule, guard rule or docs-check rule and
+  proves it red then green, instead of another AGENTS.md line. `/recover` hands off to it.
+- **agent-guard plugin:** the same one-way doors, MCP coverage, project rules and mark
+  protection, plus a pre-PR gate (`gh pr create` needs `/agent-guard:fresh-review` and
+  `gate.mjs proof --mark` on a code change) and the forked `fresh-review` skill.
+
 ## 0.1.12 — 2026-12-09
 
 - README rewritten around the gate, with two start paths (new project, existing JS/TS codebase)

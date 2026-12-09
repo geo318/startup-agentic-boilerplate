@@ -35,6 +35,8 @@ const OWN_SKILLS = new Set([
   "review",
   "recover",
   "remember",
+  "lock-in",
+  "verify",
   "sweep",
   "security-audit",
   "data-access-audit",
@@ -46,8 +48,10 @@ const OWN_SKILLS = new Set([
   "add-library-skill",
 ]);
 // estimated characters / 4. AGENTS.md: +50 over 1500 for the request-cost hard defaults, +30
-// for the loading-state one, +70 for the navigation hard default and its routing row.
-const TOKEN_BUDGETS = { "AGENTS.md": 1650, "context/README.md": 800 };
+// for the loading-state one, +70 for the navigation hard default and its routing row, +110 for
+// the verification rules (test-proof row, /verify, /lock-in, the feature map); README +20 for
+// the feature map row.
+const TOKEN_BUDGETS = { "AGENTS.md": 1760, "context/README.md": 820 };
 const LINE_BUDGETS = {
   "AGENTS.md": 200,
   "context/README.md": 80,

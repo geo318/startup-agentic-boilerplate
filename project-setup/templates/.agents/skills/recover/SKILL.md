@@ -35,8 +35,9 @@ State the diagnosis and the evidence for it before proposing any change.
 
 ## 4. Record it
 
-If the cause took real effort to find, add it to `memory.md` (problems solved) and, if it will bite
-again, to the relevant doc's gotchas (e.g. `docs/local-setup.md`).
+If it will bite again, run `/lock-in` so a check fails the next time, instead of a gotcha line
+someone has to remember. If the cause took real effort to find, also add it to `memory.md`
+(problems solved).
 
 Never retry the same fix with small variations. A repeated failure is a reason to stop and gather
 new evidence (a different observation, log, or reproduction), not proof that the hypothesis is

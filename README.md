@@ -30,11 +30,14 @@ This project fixes both halves with one setup:
 | Check | When it runs | What it catches |
 | --- | --- | --- |
 | **Stop hook** (Claude Code) | Every time the agent tries to hand back | Lint and typecheck failures on changed code, broken docs, and no passing test run after the last code edit. It reads the session transcript instead of trusting the agent's claim, and sends failures back with exit code 2 |
-| **Guard** (Claude Code, PreToolUse) | Before each tool call | `--no-verify`, credentials pasted into edits, reads of real `.env` files. Asks before a push to the default branch, a force push or a publish |
-| **Pre-PR gate** | Before `gh pr create` | Opening a PR without `/review` recorded on the exact commit, or without `/security-audit` when the diff touches routes, auth, migrations, uploads or webhooks |
+| **Guard** (Claude Code, PreToolUse) | Before each tool call, MCP tools included | `--no-verify`, credentials pasted into edits, reads of real `.env` files, hand-written review marks. Asks at every one-way door: publish, deploy, merge, delete data, send, pay, a push to the default branch or a force push. Your own rules go in `.claude/agent-guard.json` |
+| **Test proof** | Before a PR, and in CI | Tests that pass with or without the change. It reruns the changed tests with the branch's source changes taken out, and at least one has to fail |
+| **Pre-PR gate** | Before `gh pr create` | Opening a PR without a fresh review recorded on the exact commit, the test proof, a passing `/verify` run on UI changes, or `/security-audit` when the diff touches routes, auth, migrations, uploads or webhooks. The review runs as a subagent that never saw the building conversation, and the agent that built the change cannot record it |
 | **`docs-check`** | Stop hook, git hooks, CI | Dead links, leftover placeholders, oversized docs, undocumented dependencies |
 | **Git hooks and CI** | Commit, push, PR | Branch and commit rules, tests, dependency audit |
 | **Merge gate** | Every PR | Blocks the merge while the PR carries `do-not-merge`, which agents add when local checks weren't run or weren't green |
+
+Where these come from: done means proven, the agent uses what it built like a user (`/verify`, with screenshots), a fresh reviewer grades it, one-way doors need a person, and every correction becomes a check (`/lock-in`) instead of another line in `AGENTS.md`.
 
 The honest version: the Stop hook *catches* unproven handoffs, it doesn't make them impossible. It sends work back once per turn, and if it can't read the transcript it skips the test check (pre-push and CI still run). Other agents (Codex and the rest) get the git hooks, CI and merge gate, but not the in-session hooks yet.
 
@@ -100,8 +103,8 @@ That installs everything. Each part is also its own plugin: `agent-guard`, `proj
 | **UI** | `ui-rules.md`, `ui-tokens.md`, `ui-registry.md`, `design-taste` skill | Visual rules and on-demand design guidance |
 | **Next.js** | `page-load` skill | Static shells, deferred third parties, LCP and bundle budgets |
 | **Planning** | `build-plan.md`, `progress-tracker.md`, `decisions/` | Milestones, dated progress, ADRs |
-| **Skills** | `architect`, `architecture`, `review`, `security-audit`, `data-access-audit`, `recover`, `remember`, `sweep`, `imprint`, `skeleton`, `navigation`, `add-library-skill` | Planning, architecture from the first implementation, and repeatable workflows |
-| **Checks** | `scripts/checks/docs-check.mjs`, Claude Code stop hook | Docs stay true; in Claude Code, failures go back to the agent |
+| **Skills** | `architect`, `architecture`, `review`, `verify`, `lock-in`, `security-audit`, `data-access-audit`, `recover`, `remember`, `sweep`, `imprint`, `skeleton`, `navigation`, `add-library-skill` | Planning, architecture from the first implementation, and repeatable workflows |
+| **Checks** | `scripts/checks/docs-check.mjs`, `test-proof.mjs`, `scripts/verify/`, Claude Code stop hook and guard | Docs stay true, tests prove the change, the app is checked like a user would; in Claude Code, failures go back to the agent |
 | **Git & CI** | `.githooks/`, `ci.yml`, `merge-gate.yml`, PR template, `REVIEW.md`, Dependabot | Branch, commit and PR rules, enforced |
 | **Code quality** | `biome.json`, strict `tsconfig`, `.fallowrc.json`, oxlint | Boundaries, dead code, duplication, complexity |
 
