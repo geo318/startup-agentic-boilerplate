@@ -5,6 +5,9 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
+- README rewritten around the gate, with two start paths (new project, existing JS/TS codebase)
+  and an optional code-graph MCP for large repos. Sponsor links in `.github/FUNDING.yml` and
+  `package.json` `funding`.
 - Add a Claude Code PreToolUse guard (`scripts/checks/agent-guard.mjs`). It denies `--no-verify`,
   credentials in edits, and reads of real `.env` files. It asks before a push to the default
   branch or a force push. It judges git state in the worktree the command runs in.
