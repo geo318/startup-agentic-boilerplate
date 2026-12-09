@@ -80,7 +80,14 @@ Install it the same way and run `/project-setup`; with no plan, the repo's READM
 
 ## 🧩 Claude Code plugin
 
-A Claude Code plugin that installs the guard, the gate and the skills with one `/plugin install` is in progress. Until it lands, use the npm install above. Progress is tracked in the [roadmap](docs/roadmap.md).
+Install the guard, the setup skill and the standalone skills in Claude Code with one command:
+
+```text
+/plugin marketplace add geo318/startup-agentic-boilerplate
+/plugin install agentic-boilerplate@agentic-boilerplate
+```
+
+That installs everything. Each part is also its own plugin: `agent-guard`, `project-setup`, `navigation`, `page-load`, `skeleton`, `data-access-audit` and `security-audit`. The guard starts in observe mode: it shows what it would block and blocks nothing until you switch it to strict. For Codex and other agents, use the npm install above.
 
 ## 📦 Everything the setup renders
 
@@ -179,7 +186,7 @@ install.sh              install from a clone (--link for live edits)
 - **Test:** `node --test 'test/*.test.mjs'`
 - **Try a template change:** render with `node project-setup/scripts/scaffold.mjs --answers a.json --target /tmp/x`, stand in for the agent's prose with `grep -rl --null '<!-- FILL:' /tmp/x | xargs -0 perl -0pi -e 's/<!-- FILL:.*?-->/Fixture./gs'`, then run `node /tmp/x/scripts/checks/docs-check.mjs --root /tmp/x`
 - **Token audit:** `node project-setup/scripts/token-audit.mjs --target <repo> --harness claude|codex|all`
-- **Release:** merge to `main`, then on an up-to-date `main` commit a `CHANGELOG.md` entry, then run `npm version patch && git push --follow-tags`. CI publishes the tag only if its commit is on `main`.
+- **Release:** merge to `main`, then on an up-to-date `main` commit a `CHANGELOG.md` entry, then run `npm version patch && git push --follow-tags` (the `version` script regenerates the plugin manifests so they carry the new version). CI publishes the tag only if its commit is on `main`. Then publish a GitHub Release for the tag with the changelog entry as its notes.
 - **Usage counts:** `npx agentic-boilerplate stats` prints the totals. The `counters` release is created by the "Usage counters" workflow the first time it reaches `main`; never delete or re-upload its files, because that resets the counts. Set `DO_NOT_TRACK=1` in your own shell so your installs in other projects aren't counted. Work in a clone of this repo is never counted.
 - **Install from a clone:** `./install.sh --global --link`, so edits here apply immediately.
 

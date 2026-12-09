@@ -1,8 +1,12 @@
 {
   "name": "@geo318/agentic-boilerplate",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Coding-agent skill that sets up a project from a plan, plus a sync command to take in template updates.",
   "type": "module",
+  "scripts": {
+    "test": "node --test 'test/*.test.mjs'",
+    "version": "node scripts/build-plugins.mjs && git add plugins project-setup/.claude-plugin .claude-plugin"
+  },
   "bin": {
     "agentic-boilerplate": "bin/cli.mjs"
   },

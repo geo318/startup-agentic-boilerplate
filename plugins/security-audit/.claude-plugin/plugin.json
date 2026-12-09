@@ -1,6 +1,6 @@
 {
   "name": "security-audit",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Audits untrusted input and exposure: injection, uploads, sessions, headers, config and advisories.",
   "author": {
     "name": "Giorgi Lomidze",

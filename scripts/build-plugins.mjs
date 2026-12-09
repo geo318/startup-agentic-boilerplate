@@ -253,7 +253,8 @@ ${members.map((name) => `- \`${name}\``).join("\n")}
 
 The agent-guard hooks start in observe mode: they show what they would block and block nothing
 until you switch them to strict. Each plugin's README says what it runs. None of them sends data
-anywhere.
+about you or your code anywhere. \`project-setup\` makes one empty request to GitHub when it first
+renders a project or applies a sync, so installs can be counted; \`DO_NOT_TRACK=1\` turns that off.
 
 MIT licensed.
 `,

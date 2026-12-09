@@ -1,6 +1,6 @@
 {
   "name": "page-load",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Fast Next.js pages: static shells, deferred third parties, LCP rules and CI bundle budgets.",
   "author": {
     "name": "Giorgi Lomidze",
