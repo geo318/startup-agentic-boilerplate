@@ -1,0 +1,40 @@
+name: Usage counters
+
+# Creates the "counters" release. The download count of each file on it is an anonymous usage
+# count (project-setup/scripts/usage-count.mjs). Runs once when this file reaches main, and by
+# hand. It never replaces a file that exists: uploading one again would reset its count.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/counters.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: usage-counters
+  cancel-in-progress: false
+
+jobs:
+  counters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Create the release and any missing counter file
+        run: |
+          set -euo pipefail
+          if ! gh release view counters >/dev/null 2>&1; then
+            gh release create counters --title "Usage counters" --latest=false \
+              --notes "Not a software release. The download count of each file here is an anonymous usage count. See the README section \"Anonymous install counts\"."
+          fi
+          existing=$(gh release view counters --json assets --jq '.assets[].name')
+          for event in user install setup sync; do
+            if ! grep -qx "$event.txt" <<<"$existing"; then
+              printf '%s\n' "$event" > "$event.txt"
+              gh release upload counters "$event.txt"
+            fi
+          done

@@ -35,6 +35,11 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   lockfile). Biome fails on skipped and focused tests; `REVIEW.md` flags a changed assertion
   without a reason. `/security-audit` runs in a forked subagent. AI projects get eval-in-CI and
   judge calibration rules.
+- Anonymous usage counts, so real installs can be told apart from mirror and bot downloads.
+  `install`, a project's first render and an applied `sync` each make one request with no data
+  to a file on this repo's `counters` release; GitHub's public download count is the record.
+  A notice is shown once per machine. Off in CI, in tests and with `DO_NOT_TRACK=1`.
+  `agentic-boilerplate stats` prints the totals. See the README, "Anonymous install counts".
 
 Upgrading:
 

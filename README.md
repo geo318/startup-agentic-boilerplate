@@ -129,6 +129,24 @@ npx agentic-boilerplate sync             # apply
 
 Changes are listed in the [release notes](CHANGELOG.md).
 
+## 📊 Anonymous install counts
+
+npm download numbers include mirrors, bots and CI, so they can't show how many people use this. To find out, the CLI and the setup script count four events:
+
+| Counter | Counted when |
+| --- | --- |
+| `user` | The first counted run on a machine |
+| `install` | `agentic-boilerplate install` succeeds |
+| `setup` | A project is rendered for the first time |
+| `sync` | `agentic-boilerplate sync` is applied (not `--dry-run`) |
+
+Each count is one request for a small file on this repo's [`counters` release](https://github.com/geo318/startup-agentic-boilerplate/releases/tag/counters), and GitHub's public download count for that file is the whole record. The request has no query, body or identifier. Nothing about you, your machine or your project is sent beyond what any HTTPS request to github.com carries. The source is [`usage-count.mjs`](project-setup/scripts/usage-count.mjs).
+
+- **Turn it off:** set `DO_NOT_TRACK=1` (or `AGENTIC_BOILERPLATE_COUNT=0`).
+- **Never counted:** CI, test runs, dry runs, and a git clone of this repo.
+- **First run:** a two-line notice is printed once per machine. If that can't be recorded, nothing is counted.
+- **See the totals:** `npx agentic-boilerplate stats`. They are public.
+
 ## 🤝 Works with
 
 **Claude Code**, **Codex**, or any agent that can read Markdown and run shell commands. `.agents/skills/` is the canonical location, and Claude gets symlinks in `.claude/skills/`. Requires **Node 22+** (or Bun) and Git.
@@ -153,7 +171,8 @@ project-setup/
   templates/            the output tree ({{VAR}}, {{#if FLAG}}, {{#each APPS}}, FILL markers)
   scripts/scaffold.mjs  deterministic renderer + lock file + --sync
   scripts/detect.mjs    read-only inventory of an existing repo
-bin/cli.mjs             npm CLI: install, sync
+  scripts/usage-count.mjs  anonymous usage counter (README → Anonymous install counts)
+bin/cli.mjs             npm CLI: install, sync, stats
 install.sh              install from a clone (--link for live edits)
 ```
 
@@ -161,6 +180,7 @@ install.sh              install from a clone (--link for live edits)
 - **Try a template change:** render with `node project-setup/scripts/scaffold.mjs --answers a.json --target /tmp/x`, stand in for the agent's prose with `grep -rl --null '<!-- FILL:' /tmp/x | xargs -0 perl -0pi -e 's/<!-- FILL:.*?-->/Fixture./gs'`, then run `node /tmp/x/scripts/checks/docs-check.mjs --root /tmp/x`
 - **Token audit:** `node project-setup/scripts/token-audit.mjs --target <repo> --harness claude|codex|all`
 - **Release:** merge to `main`, then on an up-to-date `main` commit a `CHANGELOG.md` entry, then run `npm version patch && git push --follow-tags`. CI publishes the tag only if its commit is on `main`.
+- **Usage counts:** `npx agentic-boilerplate stats` prints the totals. The `counters` release is created by the "Usage counters" workflow the first time it reaches `main`; never delete or re-upload its files, because that resets the counts. Set `DO_NOT_TRACK=1` in your own shell so your installs in other projects aren't counted. Work in a clone of this repo is never counted.
 - **Install from a clone:** `./install.sh --global --link`, so edits here apply immediately.
 
 The skill can report setup bugs it hits back upstream (`auto`, `ask` or `off`, default `ask`), using synthetic examples with project data redacted. See [upstream reporting](project-setup/references/upstream-reporting.md).

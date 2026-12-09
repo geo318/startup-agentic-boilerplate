@@ -35,6 +35,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { count } from "./usage-count.mjs";
 
 const skillDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const templatesDir = join(skillDir, "templates");
@@ -331,6 +332,7 @@ function main() {
   const report = { created: [], updated: [], merge: [], skipped: [], excluded: 0, linked: [] };
   checkOutputPath(target, join(target, LOCK_PATH));
   const lock = readLock(target);
+  const firstRender = lockMeta === undefined && Object.keys(lock).length === 0;
   const missing = new Set();
   const pending = [];
 
@@ -465,6 +467,10 @@ function main() {
       ? "\nNext: merge the listed files, delete .project-setup/, then run scripts/checks/docs-check.mjs."
       : "\nNext: replace every <!-- FILL: … --> marker, then run scripts/checks/docs-check.mjs.",
   );
+  // Anonymous usage count (see usage-count.mjs): a project's first render, and each applied sync.
+  if (!args.dryRun && (args.sync || firstRender)) {
+    count(args.sync ? "sync" : "setup");
+  }
 }
 
 try {
