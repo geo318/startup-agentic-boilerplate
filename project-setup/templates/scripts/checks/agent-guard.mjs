@@ -5,6 +5,9 @@
 //   Wired in .claude/settings.json → hooks.PreToolUse (Bash|Edit|Write and MCP tools). Reads the
 //   payload on stdin.
 //   agent-guard.mjs --report     counts of every decision in the log, per rule
+//   agent-guard.mjs --summary    the last 7 days of the log in one sentence
+//   agent-guard.mjs --weekly     SessionStart hook: shows that sentence once a week. Silent in a
+//                                week with nothing logged; "off": ["weekly-summary"] turns it off.
 {{#if GITHUB}}
 {{#unless LEAN}}
 //   agent-guard.mjs --mark review|security-audit
@@ -29,7 +32,7 @@
 // rule that has not fired in 60 days. Runs under both Node and Bun; no dependencies.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync{{#if GITHUB}}{{#unless LEAN}}, writeFileSync{{/unless}}{{/if}} } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 // strict: deny blocks. observe: deny is only logged (ask still asks). Switch to strict once the log
@@ -612,9 +615,101 @@ function report() {
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HOME_URL = "https://github.com/geo318/startup-agentic-boilerplate";
+
+// The log's last seven days as one sentence, or "" when nothing was logged in them. The Stop hook
+// writes the "block" lines.
+function summarize(cwd) {
+  const since = Date.now() - 7 * DAY_MS;
+  const groups = new Map();
+  for (const line of readText(logPath(cwd)).split("\n").filter(Boolean)) {
+    try {
+      const entry = JSON.parse(line);
+      if (!(Date.parse(entry.time) >= since) || typeof entry.rule !== "string") {
+        continue;
+      }
+      // An ask asks in either mode; a deny or a block only acts in strict mode.
+      const key = entry.decision === "ask" ? "ask" : `${entry.decision} ${entry.mode}`;
+      const rules = groups.get(key) ?? new Map();
+      groups.set(key, rules.set(entry.rule, (rules.get(entry.rule) ?? 0) + 1));
+    } catch {
+      // A torn line from a crashed write; skip it.
+    }
+  }
+  const times = (count) => (count === 1 ? "once" : `${count} times`);
+  const things = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  const part = (key, say) => {
+    const rules = groups.get(key);
+    if (!rules) {
+      return [];
+    }
+    const total = [...rules.values()].reduce((sum, count) => sum + count, 0);
+    const top = [...rules].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3);
+    const named = top.map(([rule, count]) => `${rule} ${count}`).join(", ");
+    return [`${say(total)} (${named}${rules.size > 3 ? ", …" : ""})`];
+  };
+  const edits = ["command or edit", "commands or edits"];
+  const parts = [
+    ...part("block strict", (count) => `sent the agent back ${times(count)}`),
+    ...part("deny strict", (count) => `denied ${things(count, ...edits)}`),
+    ...part("ask", (count) => `asked before ${things(count, "risky action", "risky actions")}`),
+    ...part("deny observe", (count) => `would have denied ${things(count, ...edits)}`),
+  ];
+  if (parts.length === 0) {
+    return "";
+  }
+  const watching = groups.has("deny observe")
+    ? ' Observe mode denies nothing: set "mode": "strict" in .claude/agent-guard.json to enforce.'
+    : "";
+  return `agent-guard, last 7 days: ${parts.join("; ")}.${watching}`;
+}
+
+// SessionStart: at most one summary a week per repository, and none in a week with nothing to say.
+function weekly() {
+  let payload;
+  try {
+    payload = JSON.parse(readFileSync(0, "utf8") || "{}");
+  } catch {
+    return;
+  }
+  const cwd = payload.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const path = logPath(cwd);
+  const off = readConfig(cwd).off;
+  if (!path || (Array.isArray(off) && off.includes("weekly-summary"))) {
+    return;
+  }
+  const shown = path.replace(/\.log$/, ".summary");
+  const last = Date.parse(readText(shown).trim());
+  if (Date.now() - last < 7 * DAY_MS) {
+    return;
+  }
+  // The first week starts now: no summary on the day the project is set up.
+  const text = Number.isNaN(last) ? "" : summarize(cwd);
+  if (Number.isNaN(last) || text !== "") {
+    try {
+      writeFileSync(shown, `${new Date().toISOString()}\n`);
+    } catch {
+      return; // Cannot remember that it was shown: stay quiet instead of repeating every session.
+    }
+  }
+  if (text !== "") {
+    const ask = `Did it catch something, or get in your way? A star or an issue helps: ${HOME_URL}`;
+    process.stdout.write(JSON.stringify({ systemMessage: `${text}\n${ask}` }));
+  }
+}
+
 function main() {
   if (process.argv.includes("--report")) {
     report();
+    return;
+  }
+  if (process.argv.includes("--summary")) {
+    console.log(summarize() || "No guard decisions in the last 7 days.");
+    return;
+  }
+  if (process.argv.includes("--weekly")) {
+    weekly();
     return;
   }
 {{#if GITHUB}}

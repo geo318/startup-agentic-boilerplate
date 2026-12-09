@@ -38,6 +38,7 @@
       "Bash({{RUNTIME}} scripts/checks/docs-check.mjs)",
       "Bash({{RUNTIME}} scripts/checks/docs-check.mjs *)",
       "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --report)",
+      "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --summary)",
       "Bash({{RUNTIME}} scripts/checks/test-proof.mjs)",
       "Bash({{RUNTIME}} scripts/checks/test-proof.mjs *)",
 {{#if HAS_UI}}
@@ -68,6 +69,18 @@
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{RUNTIME}} \"$CLAUDE_PROJECT_DIR/scripts/checks/agent-guard.mjs\" --weekly",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash|Edit|Write|mcp__.*",

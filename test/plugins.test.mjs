@@ -209,3 +209,76 @@ test("plugin guard asks at one-way doors, honors project rules, and gates a PR o
   assert.equal(hollow.status, 1, hollow.stdout);
   assert.match(hollow.stderr, /prove nothing/);
 });
+
+test("the weekly summary shows once a week, says what the log holds, and stays quiet with nothing to say", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+  const { dir, decide, call } = project();
+  const marker = join(dir, ".git/agent-guard.summary");
+  const log = join(dir, ".git/agent-guard.log");
+  const weekly = () => {
+    const result = call("weekly", { hook_event_name: "SessionStart", source: "startup" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout === "" ? null : JSON.parse(result.stdout).systemMessage;
+  };
+
+  // Real decisions from the guard, in observe mode, plus older and strict lines written by hand.
+  assert.equal(decide("git commit --no-verify -m wip"), "observed");
+  assert.equal(decide("git push --force origin feat/work"), "ask");
+  const line = (days, rule, decision, mode) => `${JSON.stringify({ time: ago(days), rule, decision, mode, source: "plugin" })}\n`;
+  writeFileSync(
+    log,
+    readFileSync(log, "utf8") +
+      line(2, "untested-edit", "block", "strict") +
+      line(3, "untested-edit", "block", "strict") +
+      line(3, "lint", "block", "strict") +
+      line(20, "env-read", "deny", "strict") +
+      "torn line\n",
+  );
+
+  assert.equal(weekly(), null, "the first week starts at install: nothing on day one");
+  assert.ok(existsSync(marker));
+  assert.equal(weekly(), null, "and nothing again inside that week");
+
+  writeFileSync(marker, `${ago(8)}\n`);
+  const message = weekly();
+  assert.match(message, /^agent-guard, last 7 days: sent the agent back 3 times \(untested-edit 2, lint 1\); asked before 1 risky action \(force-push 1\); would have denied 1 command or edit \(no-verify 1\)\./);
+  assert.match(message, /Observe mode blocks nothing: set mode to strict to enforce\./);
+  assert.doesNotMatch(message, /env-read/, "older than a week");
+  assert.equal(message.match(/https:\/\/github\.com\/geo318\/startup-agentic-boilerplate/g).length, 1, "one ask, one link");
+  assert.equal(weekly(), null, "shown once, then quiet for a week");
+
+  const summary = (...args) => spawnSync(process.execPath, [gate, "summary", ...args], { cwd: dir, encoding: "utf8" }).stdout;
+  assert.match(summary(), /^agent-guard, last 7 days: sent the agent back 3 times/);
+  assert.match(summary("--days", "30"), /denied 1 command or edit \(env-read 1\)/);
+  assert.doesNotMatch(summary(), /github\.com/, "the ask belongs to the weekly note only");
+
+  // A week with nothing logged: no note, and the clock is not reset, so the next catch is reported.
+  const quiet = project();
+  writeFileSync(join(quiet.dir, ".git/agent-guard.summary"), `${ago(9)}\n`);
+  writeFileSync(join(quiet.dir, ".git/agent-guard.log"), line(20, "env-read", "deny", "strict"));
+  const silent = quiet.call("weekly", {});
+  assert.equal(silent.stdout, "");
+  assert.match(readFileSync(join(quiet.dir, ".git/agent-guard.summary"), "utf8"), new RegExp(ago(9).slice(0, 10)));
+  assert.match(spawnSync(process.execPath, [gate, "summary"], { cwd: quiet.dir, encoding: "utf8" }).stdout, /^No guard decisions in the last 7 days\.$/m);
+});
+
+test("the weekly summary can be turned off, and steps aside for a project's own copy", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const old = new Date(Date.now() - 8 * DAY).toISOString();
+  const entry = `${JSON.stringify({ time: new Date().toISOString(), rule: "no-verify", decision: "deny", mode: "strict", source: "plugin" })}\n`;
+  const seeded = (options) => {
+    const made = project(options);
+    writeFileSync(join(made.dir, ".git/agent-guard.summary"), `${old}\n`);
+    writeFileSync(join(made.dir, ".git/agent-guard.log"), entry);
+    return made;
+  };
+  assert.match(seeded().call("weekly", {}).stdout, /denied 1 command or edit/);
+  assert.equal(seeded({ own: { off: ["weekly-summary"] } }).call("weekly", {}).stdout, "");
+  const own = seeded();
+  mkdirSync(join(own.dir, "scripts/checks"), { recursive: true });
+  writeFileSync(join(own.dir, "scripts/checks/agent-guard.mjs"), "");
+  assert.equal(own.call("weekly", {}).stdout, "");
+  const hooks = JSON.parse(readFileSync(join(root, "plugins/agent-guard/hooks/hooks.json"), "utf8")).hooks;
+  assert.deepEqual(hooks.SessionStart[0].matcher, "startup", "only a new session, not every resume or compaction");
+});

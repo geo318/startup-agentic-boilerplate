@@ -100,6 +100,9 @@ test("Stop hook runs lint and typecheck on code changes, and skips typecheck whe
   assert.equal(failed.status, 2);
   assert.match(failed.stderr, /lint broke/);
   assert.match(failed.stderr, /types broke/);
+  // Each failed check lands in the guard's log, where --report and the weekly summary count it.
+  const logged = readFileSync(join(fresh.dir, ".git/agent-guard.log"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(logged.map(({ rule, decision, mode }) => [rule, decision, mode]), [["lint", "block", "strict"], ["typecheck", "block", "strict"]]);
 
   const adopted = project({ ADOPT: true });
   writeFileSync(join(adopted.dir, "typecheck.mjs"), "process.exit(3);\n");

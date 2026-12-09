@@ -55,3 +55,7 @@ When the tree is committed and nothing is Critical, run
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" mark review`. Otherwise record nothing: after the
 fixes are committed, a new review runs. The guard blocks `gh pr create` until the mark matches
 `HEAD`, and blocks the session that built the change from writing it.
+
+If `${CLAUDE_PLUGIN_ROOT}` is empty, this skill was installed without the agent-guard plugin:
+there is no gate to record for. Do the review and the report, judge the tests by reading them
+instead of running `proof`, and skip this step.

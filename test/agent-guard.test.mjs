@@ -199,3 +199,41 @@ test("review skills tell the session to record marks only where the guard ships"
     assert.equal(readFileSync(join(dir, ".agents/skills/security-audit/SKILL.md"), "utf8").includes("--mark security-audit"), expected);
   }
 });
+
+test("the weekly summary shows once a week from the log, counts Stop-hook send-backs, and can be turned off", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+  const { dir, guard, bash } = project();
+  const marker = join(dir, ".git/agent-guard.summary");
+  const log = join(dir, ".git/agent-guard.log");
+  const weekly = () => {
+    const result = guard({ hook_event_name: "SessionStart", source: "startup" }, ["--weekly"]);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout === "" ? null : JSON.parse(result.stdout).systemMessage;
+  };
+  assert.equal(bash("git commit --no-verify -m wip"), "deny");
+  assert.equal(bash("git push origin main"), "ask");
+  const line = (days, rule, decision, mode = "strict") => `${JSON.stringify({ time: ago(days), rule, decision, mode })}\n`;
+  writeFileSync(log, readFileSync(log, "utf8") + line(1, "untested-edit", "block") + line(2, "lint", "block") + line(30, "env-read", "deny") + line(1, "secret", "deny", "observe"));
+
+  assert.equal(weekly(), null, "the first week starts at setup");
+  writeFileSync(marker, `${ago(8)}\n`);
+  const message = weekly();
+  assert.match(message, /^agent-guard, last 7 days: sent the agent back 2 times \(lint 1, untested-edit 1\); denied 1 command or edit \(no-verify 1\); asked before 1 risky action \(push-default 1\); would have denied 1 command or edit \(secret 1\)\./);
+  assert.doesNotMatch(message, /env-read/);
+  assert.equal(message.match(/github\.com\/geo318\/startup-agentic-boilerplate/g).length, 1);
+  assert.equal(weekly(), null, "once a week");
+  assert.match(guard({}, ["--summary"]).stdout, /^agent-guard, last 7 days: sent the agent back 2 times/);
+
+  writeFileSync(marker, `${ago(8)}\n`);
+  mkdirSync(join(dir, ".claude"), { recursive: true });
+  writeFileSync(join(dir, ".claude/agent-guard.json"), JSON.stringify({ off: ["weekly-summary"] }));
+  assert.equal(weekly(), null, "turned off in .claude/agent-guard.json");
+
+  const empty = project();
+  assert.match(empty.guard({}, ["--summary"]).stdout, /^No guard decisions in the last 7 days\.$/m);
+  const settings = JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8"));
+  assert.equal(settings.hooks.SessionStart[0].matcher, "startup");
+  assert.match(settings.hooks.SessionStart[0].hooks[0].command, /agent-guard\.mjs" --weekly$/);
+  assert.ok(settings.permissions.allow.some((rule) => rule.endsWith("agent-guard.mjs --summary)")));
+});
