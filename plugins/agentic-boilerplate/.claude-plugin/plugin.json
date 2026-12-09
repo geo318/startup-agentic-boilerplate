@@ -1,0 +1,31 @@
+{
+  "name": "agentic-boilerplate",
+  "version": "0.1.11",
+  "description": "Everything in Agentic Boilerplate: project-setup, the agent-guard hooks and every standalone skill.",
+  "author": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "repository": "https://github.com/geo318/startup-agentic-boilerplate",
+  "license": "MIT",
+  "keywords": [
+    "bundle",
+    "boilerplate",
+    "agents",
+    "hooks",
+    "skills"
+  ],
+  "network": {
+    "hosts": []
+  },
+  "dependencies": [
+    "project-setup",
+    "agent-guard",
+    "navigation",
+    "page-load",
+    "skeleton",
+    "data-access-audit",
+    "security-audit"
+  ]
+}

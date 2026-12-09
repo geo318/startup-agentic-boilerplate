@@ -1,0 +1,22 @@
+{
+  "name": "project-setup",
+  "version": "0.1.11",
+  "description": "Turns a product plan, or an existing JS/TS codebase, into a repo coding agents can build in: rules, context docs, checks, hooks and CI.",
+  "author": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "repository": "https://github.com/geo318/startup-agentic-boilerplate",
+  "license": "MIT",
+  "keywords": [
+    "scaffold",
+    "agents-md",
+    "context",
+    "boilerplate",
+    "ci"
+  ],
+  "network": {
+    "hosts": []
+  }
+}
