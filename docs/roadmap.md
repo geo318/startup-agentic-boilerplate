@@ -70,6 +70,8 @@ Each milestone ends at a gate. Dates are targets for one person.
 - [ ] Recruit 10 outside testers one by one: people who post about agents faking "done" on
       r/ClaudeAI, in Claude Code discussions, and authors of stop-hook posts.
 - [ ] Archive `feat/agent-runtime-m1`; keep its benchmark harness (`scripts/fp602-benchmark`).
+- [ ] Benchmark: the same plan built with and without the gate, with the method and raw data
+      published. Pulled forward from M4; runs start Dec 10 (`bench/gate`).
 - [x] Add `FUNDING.yml` for GitHub Sponsors and Buy Me a Coffee (PR #27).
 - [ ] Enroll in GitHub Sponsors and confirm the Buy Me a Coffee page, so the links resolve.
 - [ ] Turn on Discussions and GitHub Releases.
@@ -125,8 +127,6 @@ leads, and stop adding features.
 
 ### M4: Proof and depth (Mar 15 to Jun 13, 2027)
 
-- [ ] Benchmark with the existing harness: the same plan built with and without the gate, with
-      the method and raw data published.
 - [ ] Stale-context checks: paths and commands named in docs exist, and docs much older than the
       code they describe are flagged.
 - [ ] A skill that writes tests pinning down current behavior before an agent changes old code.
