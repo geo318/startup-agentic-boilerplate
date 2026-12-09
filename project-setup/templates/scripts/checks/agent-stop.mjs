@@ -13,13 +13,13 @@
 import { spawnSync } from "node:child_process";
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 {{else}}
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 {{/unless}}
 {{else}}
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 {{/if}}
 
 const MAX_LINES = 30;
@@ -236,13 +236,21 @@ function logBlocks(rules) {
 
 function main() {
   const payload = JSON.parse(readFileSync(0, "utf8") || "{}");
-  // Already sent back once this turn: let the agent stop instead of looping.
-  if (payload.stop_hook_active === true) {
-    return;
-  }
   // The session may be working in a worktree: check the checkout it is in.
   const cwd = payload.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   process.chdir(git(["rev-parse", "--show-toplevel"], { cwd }) || cwd);
+  // Sent back at this session's previous stop: let the agent stop instead of looping. The flag
+  // alone is not enough: another Stop hook that keeps the session going (/goal is one) sets it
+  // too, and every check after a goal's first turn would be skipped.
+  const sent = gitPath("agent-stop.sent");
+  const session = typeof payload.session_id === "string" && payload.session_id !== "" ? payload.session_id : "-";
+  const sentBack = sent === "" || readLines(sent)[0] === session;
+  if (sent !== "") {
+    rmSync(sent, { force: true });
+  }
+  if (payload.stop_hook_active === true && sentBack) {
+    return;
+  }
 
   const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], {
     encoding: "utf8",
@@ -292,6 +300,9 @@ function main() {
   const found = failures.filter(([, failure]) => failure !== null);
   if (found.length > 0) {
     logBlocks(found.map(([rule]) => rule));
+    if (sent !== "") {
+      writeFileSync(sent, `${session}\n`);
+    }
     const output = found.map(([, failure]) => failure).join("\n\n");
     console.error(`Checks failed on your changes. Fix them before finishing:\n\n${output}`);
     process.exit(2);
