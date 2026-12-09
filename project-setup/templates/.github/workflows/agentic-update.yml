@@ -1,0 +1,107 @@
+name: Agentic update
+
+# Once a month: takes in the newest templates of @geo318/agentic-boilerplate (`sync`) and opens
+# one pull request with what changed and the package's changelog since the last update. Files
+# you edited are never overwritten: where you and the templates both changed a file, the new
+# version is staged under .project-setup/sync/ and the pull request gets `do-not-merge` until
+# someone merges those by hand. Nothing here merges the pull request.
+#
+# Needs: Settings → Actions → General → "Allow GitHub Actions to create and approve pull
+# requests". A pull request opened with the default token starts no other workflow, so CI stays
+# empty until you push to it or close and reopen it; add a repository secret
+# AGENTIC_UPDATE_TOKEN (a fine-grained token with contents and pull requests write) to have CI
+# run by itself. The job runs the newest published version of the package with write access to
+# this repository, and its whole result is the pull request you review. Delete this file to
+# stop the updates.
+on:
+  schedule:
+    - cron: "17 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: agentic-update
+  cancel-in-progress: false
+
+env:
+  PACKAGE: "@geo318/agentic-boilerplate"
+  BRANCH: chore/agentic-update
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.AGENTIC_UPDATE_TOKEN || github.token }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+{{#if BUN}}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+{{/if}}
+      # Only when the project lists the package as a dependency (the linked install). Lifecycle
+      # scripts stay off. A bump that fails is undone and named in the pull request.
+      - name: Bump the package
+        id: bump
+        run: |
+          listed=$(node -e 'const p = JSON.parse(require("fs").readFileSync("package.json", "utf8")); console.log({ ...p.dependencies, ...p.devDependencies }[process.env.PACKAGE] ? "yes" : "no")' 2>/dev/null || echo no)
+          if [ "$listed" != yes ]; then exit 0; fi
+          if [ -f pnpm-lock.yaml ]; then
+            bump() { corepack enable && pnpm add --save-dev --ignore-scripts "$PACKAGE@latest"; }
+          elif [ -f bun.lock ] || [ -f bun.lockb ]; then
+            bump() { bun add --dev --ignore-scripts "$PACKAGE@latest"; }
+          elif [ -f yarn.lock ]; then
+            bump() { corepack enable && YARN_ENABLE_SCRIPTS=false yarn add --dev "$PACKAGE@latest"; }
+          else
+            bump() { npm install --save-dev --ignore-scripts "$PACKAGE@latest"; }
+          fi
+          if ! bump; then
+            git checkout -- .
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Sync with the newest templates
+        id: sync
+        run: |
+          from=$(node -e 'try { console.log(JSON.parse(require("fs").readFileSync("docs/archive/project-setup.lock.json", "utf8")).$meta.version ?? "") } catch { console.log("") }')
+          npx --yes "$PACKAGE@latest" sync
+          npx --yes "$PACKAGE@latest" update-notes --from "$from" > "$RUNNER_TEMP/body.md"
+          echo "version=$(npm view "$PACKAGE" version)" >> "$GITHUB_OUTPUT"
+          if [ -d .project-setup/sync ]; then
+            git add --force .project-setup/sync
+            echo "staged=true" >> "$GITHUB_OUTPUT"
+          fi
+          git add --all
+          if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Open or update the pull request
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.AGENTIC_UPDATE_TOKEN || github.token }}
+          VERSION: ${{ steps.sync.outputs.version }}
+          STAGED: ${{ steps.sync.outputs.staged }}
+          BUMP_FAILED: ${{ steps.bump.outputs.failed }}
+        run: |
+          if [ "$BUMP_FAILED" = true ]; then
+            printf '\n> The package is a dependency of this project and its bump failed in the job. Update `%s` with your package manager on this branch.\n' "$PACKAGE" >> "$RUNNER_TEMP/body.md"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git commit --quiet -m "chore: update the agent setup to agentic-boilerplate $VERSION"
+          git push --force origin "$BRANCH"
+          title="chore: update the agent setup to agentic-boilerplate $VERSION"
+          if [ "$(gh pr list --head "$BRANCH" --state open --json number --jq length)" = 0 ]; then
+            gh pr create --head "$BRANCH" --base "{{DEFAULT_BRANCH}}" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr edit "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          if [ "$STAGED" = true ]; then
+            gh label create do-not-merge --color B60205 --description "Not verified or not ready: the merge gate blocks it" 2>/dev/null || true
+            gh pr edit "$BRANCH" --add-label do-not-merge
+          fi
