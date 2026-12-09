@@ -12,8 +12,9 @@
 // frames are not what users see. Flows file: see the skill's "Measure" section.
 import fs from "node:fs";
 import http from "node:http";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { chromium } from "playwright";
+import { pathToFileURL } from "node:url";
 
 // A state counts as settled once nothing changed and no skeleton bar showed for this long.
 const SETTLE_MS = 1500;
@@ -266,12 +267,32 @@ function printResult(r) {
 }
 
 /**
+ * Playwright from the project being measured. Node resolves a bare import from this script's own
+ * folder, which is not the project when the skill is installed elsewhere (a Claude Code plugin
+ * cache, a global skills folder), so resolve it from the working directory first.
+ */
+async function loadChromium() {
+  let specifier = "playwright";
+  try {
+    specifier = pathToFileURL(createRequire(path.join(process.cwd(), "package.json")).resolve("playwright")).href;
+  } catch {
+    // Not in the project: fall back to whatever this script's own folder can resolve.
+  }
+  try {
+    return (await import(specifier)).chromium;
+  } catch {
+    throw new Error("Playwright not found. Run from the project root after `npm i -D playwright && npx playwright install chromium`.");
+  }
+}
+
+/**
  * The browser to measure in. With an `endpoint` (`--cdp`), the already running browser (started with
  * `--remote-debugging-port`): one new tab in its current window, closed afterwards. Without it,
  * a separate headless instance, which the project's browser rules allow only when the user
  * asked for one.
  */
 async function openBrowser(endpoint, storageState) {
+  const chromium = await loadChromium();
   if (endpoint) {
     const browser = await chromium.connectOverCDP(endpoint);
     const context = browser.contexts()[0];
