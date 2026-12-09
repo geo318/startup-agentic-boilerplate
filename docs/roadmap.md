@@ -62,8 +62,11 @@ Each milestone ends at a gate. Dates are targets for one person.
 - [ ] Pick the name, so the repo and the package are renamed once.
 - [ ] Run the guard in watch-only mode on our own repos for two weeks and keep the `--report`
       numbers.
-- [ ] Prototype `audit`: read past Claude Code session logs and report how often the agent
-      claimed "done" with no passing test run, tried `--no-verify`, or read `.env`.
+- [x] Prototype `audit`: read past Claude Code session logs and report how often the agent
+      claimed "done" with no passing test run, tried `--no-verify`, or read `.env`
+      (`npx @geo318/agentic-boilerplate audit`, `/agent-guard:audit`).
+- [ ] Run `audit` on our own machines and on two testers' machines, and fix what it miscounts
+      before the numbers are published.
 - [ ] Recruit 10 outside testers one by one: people who post about agents faking "done" on
       r/ClaudeAI, in Claude Code discussions, and authors of stop-hook posts.
 - [ ] Archive `feat/agent-runtime-m1`; keep its benchmark harness (`scripts/fp602-benchmark`).
@@ -83,7 +86,7 @@ removed it.
 - [x] The five verification rules: test proof (tests fail without the change), fresh reviewer
       that records its own mark, one-way doors ask, `/verify` with a feature map, `/lock-in`.
 - [ ] Submit the plugins to the official directory (needs an icon).
-- [ ] Release `audit`.
+- [ ] Release `audit`: after the miscount fixes from M1, with our own numbers in the README.
 - [x] Make `navigation`, `skeleton`, `page-load`, `data-access-audit` and `security-audit`
       installable on their own as plugins (PR #28).
 - [ ] Confirm the same skills install with `npx skills add`, and fix the layout if they do not.

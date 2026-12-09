@@ -12,7 +12,7 @@
 [![GitHub Sponsors](https://img.shields.io/badge/sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/geo318)
 [![Buy Me a Coffee](https://img.shields.io/badge/buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/geo318)
 
-[The gate](#-the-gate) · [New project](#-start-a-new-project) · [Existing codebase](#%EF%B8%8F-bring-it-to-an-existing-codebase) · [Roadmap](docs/roadmap.md) · [Release notes](CHANGELOG.md)
+[The gate](#-the-gate) · [Audit your sessions](#-audit-your-past-sessions) · [New project](#-start-a-new-project) · [Existing codebase](#%EF%B8%8F-bring-it-to-an-existing-codebase) · [Roadmap](docs/roadmap.md) · [Release notes](CHANGELOG.md)
 
 </div>
 
@@ -41,7 +41,41 @@ Where these come from: done means proven, the agent uses what it built like a us
 
 The honest version: the Stop hook *catches* unproven handoffs, it doesn't make them impossible. It sends work back once per turn, and if it can't read the transcript it skips the test check (pre-push and CI still run). Other agents (Codex and the rest) get the git hooks, CI and merge gate, but not the in-session hooks yet.
 
-> The guard, the pre-PR gate and the transcript test check are on `main` and ship in the next npm release. See [Unreleased](CHANGELOG.md#unreleased).
+> The guard, the pre-PR gate, the transcript test check and `audit` ship in npm 0.1.12. See the [release notes](CHANGELOG.md).
+
+## 🔎 Audit your past sessions
+
+Before you install anything, see what the gate would have caught in the Claude Code sessions already on your machine:
+
+```bash
+npx @geo318/agentic-boilerplate audit
+```
+
+```text
+agent-guard audit: Claude Code sessions from the last 30 days (2026-11-09 to 2026-12-09)
+42 sessions in 6 projects, 4,120 tool calls
+
+Handing back without proof
+    118  turns ended after the agent edited source code
+     37  of them had no passing test run after the last edit (31%)
+         21  no test run at all
+          9  tests ran but the result was hidden (piped, in the background or cut off)
+          7  the last test run failed
+         In 12 of the 28 with no run or a failing run, the agent's last message said the tests pass.
+
+What the guard would have stopped or asked about
+      5  deny  env-read           5 ran
+      3  deny  no-verify          3 ran
+      2  ask   force-push         2 ran
+```
+
+That output is an example of the format, not a measurement. Yours comes from your own logs.
+
+- **Read-only and offline.** It reads the session logs in `~/.claude/projects`, changes nothing, makes no network request and is not counted.
+- **It leans low.** A turn counts only when the project has a test command or ran tests in some session, any command that looks like a test run counts as one, and turns that were interrupted or handed work to a subagent are left out and listed as not counted.
+- **Options:** `--days 90` for a longer window, `--project .` for one project, `--json` for the counts alone (no paths or commands), which is the form to paste into an [issue](https://github.com/geo318/startup-agentic-boilerplate/issues/new?title=Audit+numbers) if you want to share them.
+
+With the plugin installed, `/agent-guard:audit` runs the same report.
 
 ## 🚀 Start a new project
 
@@ -183,7 +217,8 @@ project-setup/
   scripts/scaffold.mjs  deterministic renderer + lock file + --sync
   scripts/detect.mjs    read-only inventory of an existing repo
   scripts/usage-count.mjs  anonymous usage counter (README → Anonymous install counts)
-bin/cli.mjs             npm CLI: install, sync, stats
+bin/cli.mjs             npm CLI: install, sync, stats, audit
+plugins/agent-guard/    the guard plugin: gate.mjs (hooks), audit.mjs (past sessions), skills
 install.sh              install from a clone (--link for live edits)
 ```
 
