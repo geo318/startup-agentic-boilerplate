@@ -13,8 +13,5 @@
     "security",
     "audit",
     "owasp"
-  ],
-  "network": {
-    "hosts": []
-  }
+  ]
 }

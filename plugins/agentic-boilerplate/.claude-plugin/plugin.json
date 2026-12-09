@@ -16,9 +16,6 @@
     "hooks",
     "skills"
   ],
-  "network": {
-    "hosts": []
-  },
   "dependencies": [
     "project-setup",
     "agent-guard",

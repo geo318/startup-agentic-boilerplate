@@ -62,8 +62,6 @@ const GUARD = {
 
 const SETUP = {
   name: "project-setup",
-  // usage-count.mjs: one anonymous download of an empty release asset per first render and sync.
-  hosts: ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
   summary:
     "Turns a product plan, or an existing JS/TS codebase, into a repo coding agents can build in: rules, context docs, checks, hooks and CI.",
   keywords: ["scaffold", "agents-md", "context", "boilerplate", "ci"],
@@ -127,8 +125,6 @@ function manifest(plugin, extra = {}) {
     repository: repo,
     license: "MIT",
     keywords: plugin.keywords,
-    // Every host a plugin reaches. Keep this list true: the directory scans for it.
-    network: { hosts: plugin.hosts ?? [] },
     ...extra,
   };
 }

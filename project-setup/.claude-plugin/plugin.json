@@ -15,12 +15,5 @@
     "context",
     "boilerplate",
     "ci"
-  ],
-  "network": {
-    "hosts": [
-      "github.com",
-      "release-assets.githubusercontent.com",
-      "objects.githubusercontent.com"
-    ]
-  }
+  ]
 }
