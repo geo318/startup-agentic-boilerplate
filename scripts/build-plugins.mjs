@@ -6,7 +6,8 @@
 //                                            .claude-plugin/marketplace.json
 //   node scripts/build-plugins.mjs --check   exit 1 if any of them is out of date (CI runs this)
 //
-// Hand-written, not generated: plugins/agent-guard/{scripts,hooks,skills,README.md}.
+// Hand-written, not generated: plugins/agent-guard/{scripts,hooks,skills,README.md},
+// project-setup/README.md and assets/plugin-icon.png (copied to each plugin's .claude-plugin/).
 // The plugin directory rejects symlinks, so skills are copied, not linked.
 
 import { spawnSync } from "node:child_process";
@@ -61,6 +62,8 @@ const GUARD = {
 
 const SETUP = {
   name: "project-setup",
+  // usage-count.mjs: one anonymous download of an empty release asset per first render and sync.
+  hosts: ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
   summary:
     "Turns a product plan, or an existing JS/TS codebase, into a repo coding agents can build in: rules, context docs, checks, hooks and CI.",
   keywords: ["scaffold", "agents-md", "context", "boilerplate", "ci"],
@@ -124,8 +127,8 @@ function manifest(plugin, extra = {}) {
     repository: repo,
     license: "MIT",
     keywords: plugin.keywords,
-    // None of these plugins makes a network request. Keep this list true: the directory scans for it.
-    network: { hosts: [] },
+    // Every host a plugin reaches. Keep this list true: the directory scans for it.
+    network: { hosts: plugin.hosts ?? [] },
     ...extra,
   };
 }
@@ -214,6 +217,11 @@ function expected() {
   );
   files.set("project-setup/.claude-plugin/plugin.json", json(manifest(SETUP)));
 
+  const icon = readFileSync(join(root, "assets/plugin-icon.png"));
+  for (const base of [...SKILLS.map((skill) => `plugins/${skill.name}`), `plugins/${GUARD.name}`, "project-setup", `plugins/${BUNDLE}`]) {
+    files.set(`${base}/.claude-plugin/icon.png`, icon);
+  }
+
   const members = [SETUP.name, GUARD.name, ...SKILLS.map((skill) => skill.name)];
   files.set(
     `plugins/${BUNDLE}/.claude-plugin/plugin.json`,
@@ -298,8 +306,9 @@ function main() {
   for (const path of owned(files)) {
     const want = files.get(path);
     const full = join(root, path);
-    const have = existsSync(full) ? readFileSync(full, "utf8") : undefined;
-    if (want === have) continue;
+    const have = existsSync(full) ? readFileSync(full) : undefined;
+    if (want !== undefined && have !== undefined && have.equals(Buffer.from(want))) continue;
+    if (want === undefined && have === undefined) continue;
     stale.push(path);
     if (check) continue;
     if (want === undefined) {
