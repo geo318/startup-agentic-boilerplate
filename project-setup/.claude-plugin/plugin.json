@@ -17,6 +17,9 @@
     "ci"
   ],
   "network": {
-    "hosts": []
+    "hosts": [
+      "github.com",
+      "objects.githubusercontent.com"
+    ]
   }
 }

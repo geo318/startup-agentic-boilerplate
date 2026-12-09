@@ -66,6 +66,10 @@ const SETUP = {
   keywords: ["scaffold", "agents-md", "context", "boilerplate", "ci"],
 };
 
+// project-setup ships scripts/usage-count.mjs: one empty request for a file on this repo's
+// "counters" release, which GitHub redirects to its release-asset host.
+const COUNT_HOSTS = ["github.com", "objects.githubusercontent.com"];
+
 // Render flags: every skill on, Claude-specific lines that point at a project's own scripts off.
 const RENDER_FLAGS = {
   TYPESCRIPT: true,
@@ -124,7 +128,8 @@ function manifest(plugin, extra = {}) {
     repository: repo,
     license: "MIT",
     keywords: plugin.keywords,
-    // None of these plugins makes a network request. Keep this list true: the directory scans for it.
+    // Only project-setup makes a network request (COUNT_HOSTS below). Keep this list true: the
+    // directory scans for it.
     network: { hosts: [] },
     ...extra,
   };
@@ -212,7 +217,7 @@ function expected() {
       }),
     ),
   );
-  files.set("project-setup/.claude-plugin/plugin.json", json(manifest(SETUP)));
+  files.set("project-setup/.claude-plugin/plugin.json", json(manifest(SETUP, { network: { hosts: COUNT_HOSTS } })));
 
   const members = [SETUP.name, GUARD.name, ...SKILLS.map((skill) => skill.name)];
   files.set(
@@ -244,7 +249,8 @@ ${members.map((name) => `- \`${name}\``).join("\n")}
 
 The agent-guard hooks start in observe mode: they show what they would block and block nothing
 until you switch them to strict. Each plugin's README says what it runs. None of them sends data
-anywhere.
+about you or your code anywhere. \`project-setup\` makes one empty request to GitHub when it first
+renders a project or applies a sync, so installs can be counted; \`DO_NOT_TRACK=1\` turns that off.
 
 MIT licensed.
 `,

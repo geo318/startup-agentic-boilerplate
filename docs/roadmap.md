@@ -57,7 +57,8 @@ Each milestone ends at a gate. Dates are targets for one person.
 - [x] Merge `feat/agent-guard-hooks`: PreToolUse guard, pre-PR review gate, test evidence in the
       Stop hook, watch-only mode, `--report` (PR #25).
 - [ ] Release it to npm.
-- [ ] Count real installs anonymously, with an opt-out and a public total (PR #26).
+- [x] Count real installs anonymously, with an opt-out and a public total (PR #26). Counting
+      starts with the next npm release.
 - [ ] Pick the name, so the repo and the package are renamed once.
 - [ ] Run the guard in watch-only mode on our own repos for two weeks and keep the `--report`
       numbers.
@@ -66,8 +67,9 @@ Each milestone ends at a gate. Dates are targets for one person.
 - [ ] Recruit 10 outside testers one by one: people who post about agents faking "done" on
       r/ClaudeAI, in Claude Code discussions, and authors of stop-hook posts.
 - [ ] Archive `feat/agent-runtime-m1`; keep its benchmark harness (`scripts/fp602-benchmark`).
-- [ ] Turn on Discussions and GitHub Releases; add `FUNDING.yml` (GitHub Sponsors, Buy Me a
-      Coffee).
+- [x] Add `FUNDING.yml` for GitHub Sponsors and Buy Me a Coffee (PR #27).
+- [ ] Enroll in GitHub Sponsors and confirm the Buy Me a Coffee page, so the links resolve.
+- [ ] Turn on Discussions and GitHub Releases.
 
 **Gate:** 10 outside people installed it, and 5 of them said what it caught or why they
 removed it.
@@ -75,14 +77,17 @@ removed it.
 ### M2: Plugin and front door (Dec 28, 2026 to Jan 31, 2027)
 
 - [ ] Hooks read one config file at run time, so nothing has to be rendered into the project.
-- [ ] Package the guard, the Stop evidence check and the pre-PR gate as a Claude Code plugin,
-      watch-only by default.
-- [ ] Publish our own plugin marketplace entry and submit to the official one.
+- [x] Package the guard and the Stop evidence check as a Claude Code plugin, watch-only by
+      default, and publish this repo as a plugin marketplace (PR #28).
+- [ ] Add the pre-PR review gate to the plugin.
+- [ ] Submit the plugins to the official directory (needs an icon).
 - [ ] Release `audit`.
-- [ ] Make `navigation`, `skeleton`, `page-load` and `data-access-audit` installable on their
-      own, through the plugin and `npx skills add`.
-- [ ] Rewrite the README around what it catches, with our own numbers, a 30-second GIF, an
-      example repo, and two start paths: new project and existing codebase.
+- [x] Make `navigation`, `skeleton`, `page-load`, `data-access-audit` and `security-audit`
+      installable on their own as plugins (PR #28).
+- [ ] Confirm the same skills install with `npx skills add`, and fix the layout if they do not.
+- [x] Rewrite the README around the gate, with two start paths: new project and existing
+      codebase (PR #27).
+- [ ] Add our own catch numbers, a 30-second GIF and an example repo to the README.
 - [ ] Print a weekly catch summary from the guard log, with one ask for a star or feedback.
 - [ ] Add a Windows CI job.
 

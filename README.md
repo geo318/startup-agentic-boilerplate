@@ -80,7 +80,14 @@ Install it the same way and run `/project-setup`; with no plan, the repo's READM
 
 ## 🧩 Claude Code plugin
 
-A Claude Code plugin that installs the guard, the gate and the skills with one `/plugin install` is in progress. Until it lands, use the npm install above. Progress is tracked in the [roadmap](docs/roadmap.md).
+Install the guard, the setup skill and the standalone skills in Claude Code with one command:
+
+```text
+/plugin marketplace add geo318/startup-agentic-boilerplate
+/plugin install agentic-boilerplate@agentic-boilerplate
+```
+
+That installs everything. Each part is also its own plugin: `agent-guard`, `project-setup`, `navigation`, `page-load`, `skeleton`, `data-access-audit` and `security-audit`. The guard starts in observe mode: it shows what it would block and blocks nothing until you switch it to strict. For Codex and other agents, use the npm install above.
 
 ## 📦 Everything the setup renders
 
