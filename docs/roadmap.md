@@ -126,7 +126,11 @@ leads, and stop adding features.
 - [x] Recommend an optional code-graph MCP server in the adopt flow for large repos.
 - [ ] Launch post built on audit data from us and the testers, with their consent: Show HN,
       r/ClaudeAI, newsletters.
-- [ ] A fair comparison post: the main stop-hook gates tested side by side, ours included.
+- [x] The comparison itself: six stop-hook gates through the same fourteen sessions, ours
+      included ([bench/compare](../bench/compare/RESULTS.md)). It found a hole in ours
+      (`npm test || true` counted as a pass; fixed) and one case we still lose (skipped tests).
+- [ ] Publish the comparison post built on those results.
+- [ ] Stop on tests the session skipped or deleted, the case the comparison shows we lose.
 - [ ] Three free setup pilots on other people's existing codebases, written up as case studies.
 
 **Gate:** 400 stars, 30 outside users kept it, 3 pilots done.
