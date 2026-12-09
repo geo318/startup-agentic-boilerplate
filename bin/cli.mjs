@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // agentic-boilerplate install [dir|--global] [--link] [--force]  → link (devDependency) or copy the skill into .agents/skills
 // agentic-boilerplate sync [dir] [--dry-run]                      → take in template updates
+// agentic-boilerplate update-notes [dir] [--from <version>]        → the body of the monthly update pull request
+// agentic-boilerplate with <superpowers|spec-kit|goal> [dir] [--write] → rules for using the gate next to that tool
 // agentic-boilerplate stats                                       → public anonymous usage counts
 // agentic-boilerplate audit [--days 30] [--project dir] [--json]  → what agent-guard would have caught in past Claude Code sessions
+// agentic-boilerplate evidence publish|comment [...]              → carry HEAD's marks to the PR comment (agent-guard plugin users)
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
@@ -52,6 +55,15 @@ if (cmd === "install") {
   // Read-only and offline: it only reads the session logs Claude Code already keeps on this machine.
   const audit = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins/agent-guard/scripts/audit.mjs");
   process.exit(spawnSync(process.execPath, [audit, ...rest], { stdio: "inherit" }).status ?? 1);
+} else if (cmd === "evidence") {
+  // For projects that use the agent-guard plugin and so have no scripts/checks/evidence.mjs.
+  // `publish` pushes one ref to the project's own remote; nothing else leaves the machine.
+  const evidence = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins/agent-guard/scripts/evidence.mjs");
+  process.exit(spawnSync(process.execPath, [evidence, ...rest], { stdio: "inherit" }).status ?? 1);
+} else if (cmd === "update-notes") {
+  process.exit(spawnSync(process.execPath, [join(skill, "scripts/update-notes.mjs"), ...rest], { stdio: "inherit" }).status ?? 1);
+} else if (cmd === "with") {
+  process.exit(spawnSync(process.execPath, [join(skill, "scripts/use-with.mjs"), ...rest], { stdio: "inherit" }).status ?? 1);
 } else if (cmd === "stats") {
   try {
     for (const { event, count: total } of await totals()) console.log(`${event.padEnd(8)}${total ?? "no counter yet"}`);
@@ -60,5 +72,5 @@ if (cmd === "install") {
     fail(error instanceof Error ? error.message : String(error));
   }
 } else {
-  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force] [--no-count]\n       agentic-boilerplate sync [dir] [--dry-run] [--no-count]\n       agentic-boilerplate stats\n       agentic-boilerplate audit [--days 30] [--project <dir>] [--json]");
+  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force] [--no-count]\n       agentic-boilerplate sync [dir] [--dry-run] [--no-count]\n       agentic-boilerplate stats\n       agentic-boilerplate audit [--days 30] [--project <dir>] [--json]\n       agentic-boilerplate with <superpowers|spec-kit|goal> [dir] [--write]\n       agentic-boilerplate update-notes [dir] [--from <version>]\n       agentic-boilerplate evidence publish [--remote origin] [--only review,proof] | comment [--require review,proof]");
 }

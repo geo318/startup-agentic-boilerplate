@@ -138,6 +138,14 @@ test("stop runs package.json lint, sends failures back only in strict mode, and 
   assert.equal(failed.status, 2);
   assert.match(failed.stderr, /\$ npm run lint\n[\s\S]*lint broke/);
   assert.equal(strict.call("stop", { stop_hook_active: true }).status, 0, "never loops");
+  // Under /goal the flag stays set from the goal's own hook: later turns are still checked.
+  assert.equal(strict.call("stop", { stop_hook_active: true }).status, 2, "a goal's later turns are still checked");
+  assert.equal(strict.call("stop", { stop_hook_active: true }).status, 0, "and never twice in a row");
+  // Two sessions in one checkout, both sent back: each stops on its own next try.
+  assert.equal(strict.call("stop", { stop_hook_active: true, session_id: "a" }).status, 2);
+  assert.equal(strict.call("stop", { stop_hook_active: true, session_id: "b" }).status, 2);
+  assert.equal(strict.call("stop", { stop_hook_active: true, session_id: "a" }).status, 0);
+  assert.equal(strict.call("stop", { stop_hook_active: true, session_id: "b" }).status, 0);
 
   const observe = project({ scripts, pnpm: false });
   writeFileSync(join(observe.dir, "lint.mjs"), "process.exit(3);\n");
@@ -300,5 +308,62 @@ test("every skill installs on its own: named after its folder, and plugin-only s
       assert.match(file, /agent-guard/, `${file}: only the guard's skills may need the plugin`);
       assert.match(text, /`\$\{CLAUDE_PLUGIN_ROOT\}` is empty/, `${file} has to say what to do without the plugin`);
     }
+  }
+});
+
+test("plugin evidence is opt-in: the guard publishes review and proof on a real push, and the CLI and the action run the same script", () => {
+  const origin = mkdtempSync(join(tmpdir(), "plugin-origin-"));
+  spawnSync("git", ["init", "-q", "--bare", origin]);
+  const refs = () => spawnSync("git", ["ls-remote", origin, "refs/agent-evidence/*"], { encoding: "utf8" }).stdout;
+  const setup = (own) => {
+    const made = project({ own, pnpm: false });
+    made.git("remote", "add", "origin", origin);
+    writeFileSync(join(made.dir, "app.ts"), `export const a = ${JSON.stringify(own ?? null)};\n`);
+    made.git("add", ".");
+    made.git("commit", "-qm", "feat: a");
+    const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: made.dir, encoding: "utf8" }).stdout.trim();
+    writeFileSync(join(made.dir, ".git/agent-review"), `${head}\n`);
+    return { ...made, head };
+  };
+
+  const off = setup();
+  assert.equal(off.decide("git push -u origin feat/work"), "allow");
+  assert.equal(refs(), "", "nothing leaves the machine until the project opts in");
+
+  const on = setup({ evidence: true });
+  assert.equal(on.decide("git push --dry-run origin feat/work"), "allow");
+  assert.equal(refs(), "", "a dry run publishes nothing");
+  assert.equal(on.decide("git push -u origin feat/work"), "allow");
+  assert.match(refs(), new RegExp(`refs/agent-evidence/${on.head}`));
+  const show = spawnSync("git", ["show", `refs/agent-evidence/${on.head}:evidence.json`], { cwd: origin, encoding: "utf8" });
+  assert.deepEqual(JSON.parse(show.stdout).marks, { review: true, proof: false }, "only the marks the plugin records");
+
+  // The comment lists the plugin's two checks, not the four a scaffolded project records.
+  const event = join(mkdtempSync(join(tmpdir(), "plugin-event-")), "event.json");
+  writeFileSync(event, JSON.stringify({ pull_request: { number: 3, head: { sha: on.head } } }));
+  const env = { ...process.env, GITHUB_EVENT_PATH: event, GITHUB_REPOSITORY: "acme/app", GITHUB_STEP_SUMMARY: "" };
+  const printed = spawnSync(process.execPath, [join(root, "bin/cli.mjs"), "evidence", "comment", "--print"], { cwd: on.dir, encoding: "utf8", env });
+  assert.equal(printed.status, 0, printed.stderr);
+  assert.match(printed.stdout, /\| Fresh review: .* \| ✅ recorded \|/);
+  assert.match(printed.stdout, /\| The changed tests fail without the change \| not recorded \|/);
+  assert.doesNotMatch(printed.stdout, /Security audit|\/verify/);
+
+  const off2 = setup({ evidence: true, off: ["evidence"] });
+  assert.equal(off2.decide("git push origin feat/work"), "allow");
+  assert.doesNotMatch(refs(), new RegExp(off2.head), '"off": ["evidence"] wins');
+
+  // The action is one step that runs the template's script from the action's own checkout.
+  const action = readFileSync(join(root, "actions/evidence/action.yml"), "utf8");
+  const script = /node "\$GITHUB_ACTION_PATH\/(\S+)" "\$@"/.exec(action)?.[1];
+  assert.ok(script && existsSync(join(root, "actions/evidence", script)), "the action points at a script that exists");
+  assert.match(readFileSync(join(root, ".github/workflows/evidence.yml"), "utf8"), /uses: \.\/actions\/evidence/, "this repository runs its own action");
+  if (process.platform !== "win32") {
+    const run = /run: \|\n((?: {8}.*\n?)+)/.exec(action)[1].replace(/^ {8}/gm, "");
+    const ran = spawnSync("bash", ["-c", run], {
+      cwd: on.dir, encoding: "utf8",
+      env: { ...env, GITHUB_ACTION_PATH: join(root, "actions/evidence"), EVIDENCE_REQUIRE: "review,proof", EVIDENCE_REMOTE: "origin", GITHUB_API_URL: "http://127.0.0.1:9", GITHUB_TOKEN: "x" },
+    });
+    assert.equal(ran.status, 1, ran.stdout + ran.stderr);
+    assert.match(ran.stderr, /Missing for the head commit .*: proof\./, "the `require` input reaches the script");
   }
 });

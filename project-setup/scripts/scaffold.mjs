@@ -269,8 +269,10 @@ function sha256(text) {
   return createHash("sha256").update(text).digest("hex");
 }
 
-// Lock = { "$meta": { generator, templatesHash }, "<path>": sha256(rendered), … }. $meta records which
-// template set wrote the files (no timestamps, so renders stay reproducible).
+// Lock = { "$meta": { generator, templatesHash, version? }, "<path>": sha256(rendered), … }. $meta
+// records which template set wrote the files (no timestamps, so renders stay reproducible).
+// `version` is the package's, when the skill runs from the package: the update pull request
+// reads it to show the changelog since then. A copied skill folder has none.
 function readLock(target) {
   const path = join(target, LOCK_PATH);
   const { $meta, ...files } = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
@@ -278,6 +280,20 @@ function readLock(target) {
   return files;
 }
 let lockMeta;
+
+function packageVersion(hash) {
+  // Same templates as last time: keep what the lock says, so a package bump that changed no
+  // template changes no file in the project either.
+  if (lockMeta?.templatesHash === hash) {
+    return typeof lockMeta.version === "string" ? { version: lockMeta.version } : {};
+  }
+  try {
+    const pkg = JSON.parse(readFileSync(join(skillDir, "..", "package.json"), "utf8"));
+    return pkg.name === "@geo318/agentic-boilerplate" && typeof pkg.version === "string" ? { version: pkg.version } : {};
+  } catch {
+    return {};
+  }
+}
 
 function templatesHash() {
   const parts = walk(templatesDir)
@@ -414,8 +430,9 @@ function main() {
         lock[item.lockKey] = sha256(item.content);
       }
     }
+    const hash = templatesHash();
     const sorted = {
-      $meta: { generator: "project-setup", templatesHash: templatesHash() },
+      $meta: { generator: "project-setup", templatesHash: hash, ...packageVersion(hash) },
       ...Object.fromEntries(Object.entries(lock).sort(([a], [b]) => a.localeCompare(b))),
     };
     mkdirSync(dirname(join(target, LOCK_PATH)), { recursive: true });

@@ -110,13 +110,19 @@ leads, and stop adding features.
 
 - [x] GitHub Action that checks the evidence for the PR's head commit and posts one comment for
       the reviewer, with the `/verify` screenshots. Scaffolded projects only so far.
-- [ ] Evidence comment for plugin users: opt-in publish from the plugin and a reusable action.
+- [x] Evidence comment for plugin users: opt-in publish from the plugin (`"evidence": true`)
+      and a reusable action (`actions/evidence`), which this repository runs on its own PRs.
 - [ ] Try the evidence comment on a real pull request with screenshots (public and private).
-- [ ] Monthly update PR: bumps the package, runs `sync`, carries the changelog. Never
+- [x] Monthly update PR: bumps the package, runs `sync`, carries the changelog. Never
       auto-merged.
+- [ ] Run the monthly update workflow in a real project (it is covered by tests on its parts,
+      and has not opened a pull request on GitHub yet).
 - [x] Codex adapter: the `Stop` hook and the guard, through `.codex/hooks.json`.
 - [ ] Run the Codex adapter inside Codex and fix what its real payloads break.
-- [ ] A "use with" page and preset for Superpowers, Spec Kit and `/goal`.
+- [x] A "use with" page and preset for Superpowers, Spec Kit and `/goal`
+      ([docs/use-with.md](use-with.md), `agentic-boilerplate with <tool>`). Found on the way:
+      under `/goal` the Stop hook skipped its checks after the first turn; fixed.
+- [ ] Run each pairing for real (Superpowers, Spec Kit, a `/goal` session) and fix what differs.
 - [x] Recommend an optional code-graph MCP server in the adopt flow for large repos.
 - [ ] Launch post built on audit data from us and the testers, with their consent: Show HN,
       r/ClaudeAI, newsletters.

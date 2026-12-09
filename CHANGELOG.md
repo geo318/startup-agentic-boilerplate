@@ -105,6 +105,27 @@ Also in this release:
   older commit, rewrites its comment when a rebase drops the commits it was for, and stays
   silent on a PR without evidence. `--require review,proof` makes marks
   mandatory. `"off": ["evidence"]` in `.claude/agent-guard.json` turns publishing off.
+- **Evidence comment for plugin users.** With `"evidence": true` in `.claude/agent-guard.json`
+  the agent-guard plugin publishes the review and proof marks the same way (off by default;
+  its only network use, and only to your own remote). The reusable action
+  `geo318/startup-agentic-boilerplate/actions/evidence` posts the comment in any repository,
+  and `npx @geo318/agentic-boilerplate evidence publish|comment` runs the script without the
+  plugin. `publish --only review,proof` keeps checks a setup never records out of the comment.
+- **Stop hook under `/goal`.** `/goal` keeps a session going through its own Stop hook, and
+  Claude Code then reports `stop_hook_active` to every Stop hook. The Stop hook (project and
+  plugin) read that as its own send-back and skipped every check after a goal's first turn. It
+  now records its own send-backs per session: every turn is checked, never twice in a row.
+- **Monthly update pull request** (GitHub). `.github/workflows/agentic-update.yml` runs `sync`
+  on a branch once a month and opens one pull request with the changelog since the project's
+  last update (`update-notes`). Files that need a merge by hand travel in the pull request under
+  `.project-setup/sync/` and put `do-not-merge` on it. It never merges. The lock file records
+  the package version the templates came from, and only moves when a template changed.
+- **Use with Superpowers, Spec Kit and `/goal`.** [docs/use-with.md](docs/use-with.md) says
+  where each one touches the gate. `agentic-boilerplate with <superpowers|spec-kit|goal>
+  [--write]` writes the matching rules in the project's own commands: into
+  `context/standards/working-with.md` with one routing row in `AGENTS.md`, or into
+  `AGENTS.md`/`CLAUDE.md` in a project without the setup. `docs-check` skips Spec Kit's
+  `.specify/` folder and still checks `specs/`.
 - **Codex.** `flags.CODEX` (detected from `.codex/`) renders `.codex/hooks.json`, which runs the
   guard and the Stop hook in Codex. A Codex hook cannot ask, so what would ask is denied and
   handed to the person; edits are read from the `apply_patch` patch; the pre-PR gate asks for
@@ -121,6 +142,10 @@ Upgrading:
   a mark or a `/verify` screenshot. The screenshots become readable by everyone who can read the
   repository: check what your verify scripts capture, or turn it off with
   `"off": ["evidence"]`. The Evidence workflow needs `pull-requests: write`.
+- After a sync, a GitHub project has `.github/workflows/agentic-update.yml`. It opens a pull
+  request once a month and needs "Allow GitHub Actions to create and approve pull requests";
+  delete the file to keep updating by hand. The first sync also adds `"version"` to
+  `docs/archive/project-setup.lock.json`.
 - `sync` does not overwrite an edited `.claude/settings.json`. Merge the new `hooks` and
   `permissions` blocks by hand; the weekly summary is the new `SessionStart` hook.
 - The CI audit and `noSkippedTests` can turn an existing project red. Fix the advisories or the
