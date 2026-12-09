@@ -12,7 +12,7 @@
 [![GitHub Sponsors](https://img.shields.io/badge/sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/geo318)
 [![Buy Me a Coffee](https://img.shields.io/badge/buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/geo318)
 
-[The gate](#-the-gate) · [Audit your sessions](#-audit-your-past-sessions) · [New project](#-start-a-new-project) · [Existing codebase](#%EF%B8%8F-bring-it-to-an-existing-codebase) · [Roadmap](docs/roadmap.md) · [Release notes](CHANGELOG.md)
+[The gate](#-the-gate) · [Audit your sessions](#-audit-your-past-sessions) · [New project](#-start-a-new-project) · [Existing codebase](#%EF%B8%8F-bring-it-to-an-existing-codebase) · [Use with](docs/use-with.md) · [Roadmap](docs/roadmap.md) · [Release notes](CHANGELOG.md)
 
 </div>
 
@@ -127,6 +127,8 @@ Install the guard, the setup skill and the standalone skills in Claude Code with
 
 That installs everything. Each part is also its own plugin: `agent-guard`, `project-setup`, `navigation`, `page-load`, `skeleton`, `data-access-audit` and `security-audit`. The guard starts in observe mode: it shows what it would block and blocks nothing until you switch it to strict. For Codex and other agents, use the npm install above.
 
+Plugin users can get the evidence comment too. Add `"evidence": true` to `.claude/agent-guard.json` and the guard pushes the review and proof marks of `HEAD` to `refs/agent-evidence/<sha>` on your remote when the agent pushes or opens a PR; a workflow with `uses: geo318/startup-agentic-boilerplate/actions/evidence@main` posts the comment. The [plugin README](plugins/agent-guard/README.md#evidence-comment-on-the-pr) has the workflow.
+
 Once a week the guard shows one sentence on what it caught: "sent the agent back 3 times (untested-edit 2, lint 1); denied 2 commands or edits (no-verify 2)". A week with nothing logged shows nothing, and `"off": ["weekly-summary"]` in `.claude/agent-guard.json` turns it off.
 
 The skills also install on their own with the [skills CLI](https://github.com/vercel-labs/skills), for any agent it supports:
@@ -173,6 +175,8 @@ npx agentic-boilerplate sync --dry-run   # preview
 npx agentic-boilerplate sync             # apply
 ```
 
+A GitHub project also gets `.github/workflows/agentic-update.yml`: once a month it runs the sync on a branch and opens one pull request with the package's changelog since your last update. Files that need a merge by hand come staged in the pull request, which then carries `do-not-merge`. Nothing merges it for you. It needs "Allow GitHub Actions to create and approve pull requests" in the repository's Actions settings; delete the file if you would rather update by hand.
+
 | File state | What sync does |
 | --- | --- |
 | You never edited it | Updated |
@@ -204,6 +208,12 @@ Each count is one request for a small file on this repo's [`counters` release](h
 ## 🤝 Works with
 
 **Claude Code**, **Codex**, or any agent that can read Markdown and run shell commands. `.agents/skills/` is the canonical location, and Claude gets symlinks in `.claude/skills/`. Requires **Node 22+** (or Bun) and Git.
+
+It also sits next to the tools that decide how the agent works. [Use it with Superpowers, Spec Kit and `/goal`](docs/use-with.md) says where each one touches the gate, and one command writes the matching rules for your agent:
+
+```bash
+npx @geo318/agentic-boilerplate with superpowers --write   # or: spec-kit, goal
+```
 
 ## ⭐ Help it grow
 

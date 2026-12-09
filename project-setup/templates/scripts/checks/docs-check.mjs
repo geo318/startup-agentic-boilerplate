@@ -25,6 +25,8 @@ const SKIP_DIRS = new Set([
   "build",
   "coverage",
   "temp",
+  // Spec Kit's own templates and scripts, vendored as-is. The specs it writes in specs/ are checked.
+  ".specify",
   "worktrees",
   ".worktrees",
 ]);
