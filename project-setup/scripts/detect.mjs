@@ -335,6 +335,7 @@ function main() {
     REQUEST_PATH_SET: false,
     GITHUB: has(".github") || git(root, ["remote", "get-url", "origin"]).includes("github.com"),
     CLAUDE_CODE: has(".claude"),
+    CODEX: has(".codex"),
     CLAUDE_SKILL_LINKS: has(".claude"),
     ADOPT: mode === "adopt" || mode === "upgrade",
     OWN_LINTER: ownLinter,

@@ -1,9 +1,15 @@
 #!/usr/bin/env node
-// Claude Code PreToolUse guard: blocks what AGENTS.md forbids before it runs, instead of trusting
-// the agent to remember. Deny wins over ask; anything it cannot parse is allowed.
+// PreToolUse guard for Claude Code and Codex: blocks what AGENTS.md forbids before it runs,
+// instead of trusting the agent to remember. Deny wins over ask; anything it cannot parse is
+// allowed.
 //
 //   Wired in .claude/settings.json → hooks.PreToolUse (Bash|Edit|Write and MCP tools). Reads the
 //   payload on stdin.
+//   agent-guard.mjs --codex      the same guard from .codex/hooks.json. A Codex hook cannot ask,
+//                                so what would ask is denied with a note to hand it to the person;
+//                                edits arrive as one patch; the pre-PR gate asks for the test
+//                                proof and /verify only (no subagent identity to prove a fresh
+//                                review with).
 //   agent-guard.mjs --report     counts of every decision in the log, per rule
 //   agent-guard.mjs --summary    the last 7 days of the log in one sentence
 //   agent-guard.mjs --weekly     SessionStart hook: shows that sentence once a week. Silent in a
@@ -34,6 +40,9 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+
+// Run from .codex/hooks.json: see --codex above.
+const CODEX = process.argv.includes("--codex");
 
 // strict: deny blocks. observe: deny is only logged (ask still asks). Switch to strict once the log
 // shows a clean week.
@@ -433,10 +442,10 @@ function missingReviews(cwd) {
   const head = git(["rev-parse", "HEAD"], cwd);
   const marked = (name) => readText(gitPath(`agent-${name}`, cwd)).trim() === head;
   const missing = [];
-  if (!marked("review")) {
+  if (!CODEX && !marked("review")) {
     missing.push("/review");
   }
-  if (changed.some((path) => RISKY_PATHS.test(path)) && !marked("security-audit")) {
+  if (!CODEX && changed.some((path) => RISKY_PATHS.test(path)) && !marked("security-audit")) {
     missing.push("/security-audit");
   }
   if (changed.some((path) => CODE_FILE.test(path)) && !marked("proof")) {
@@ -752,7 +761,12 @@ function main() {
   // Windows sends `C:\repo\src\app.ts`; every path rule is written with forward slashes.
   const path = typeof input.file_path === "string" ? input.file_path.replaceAll("\\", "/") : "";
   let found = projectRules(config, "tool", tool);
-  if (tool === "Bash" && typeof input.command === "string") {
+  // Codex sends an edit as one patch, under `apply_patch` or as the text of a shell call.
+  const patch =
+    typeof input.command === "string" &&
+    (tool === "apply_patch" || input.command.trimStart().startsWith("*** Begin Patch"));
+  const shell = tool === "Bash" || (CODEX && !tool.startsWith("mcp__"));
+  if (shell && !patch && typeof input.command === "string") {
     found.push(...checkBash(input.command, cwd));
 {{#if GITHUB}}
 {{#unless LEAN}}
@@ -764,6 +778,20 @@ function main() {
     const text = tool === "Write" ? input.content : input.new_string;
     found.push(...checkEdit(path, typeof text === "string" ? text : ""));
     found.push(...projectRules(config, "path", path));
+  } else if (patch) {
+    // One patch for all files: judge each file it names, and the lines it adds.
+    const added = input.command
+      .split("\n")
+      .filter((line) => line.startsWith("+"))
+      .map((line) => line.slice(1))
+      .join("\n");
+    for (const [, file] of input.command.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm)) {
+      const target = file.trim().replaceAll("\\", "/");
+      found.push(...checkEdit(target, added));
+      found.push(...projectRules(config, "path", target));
+    }
+    // A secret in the patch is one finding, not one per file.
+    found = found.filter((entry, index) => found.findIndex(([, rule]) => rule === entry[1]) === index);
   } else if (tool.startsWith("mcp__")) {
     found.push(...mcpDoor(tool));
   }
@@ -772,12 +800,16 @@ function main() {
   const deny = mode === "strict" ? found.filter(([decision]) => decision === "deny") : [];
   const decided = deny.length > 0 ? deny : found.filter(([decision]) => decision === "ask");
   if (decided.length > 0) {
+    const asks = decided[0][0] === "ask";
+    const reason = decided.map(([, , text]) => text).join(" ");
     process.stdout.write(
       JSON.stringify({
         hookSpecificOutput: {
           hookEventName: "PreToolUse",
-          permissionDecision: decided[0][0],
-          permissionDecisionReason: decided.map(([, , reason]) => reason).join(" "),
+          // Codex ignores "ask" and runs the tool: the nearest it has is a deny the person lifts.
+          permissionDecision: CODEX ? "deny" : decided[0][0],
+          permissionDecisionReason:
+            CODEX && asks ? `${reason} This needs the person: stop, show them the exact command, and let them run it.` : reason,
         },
       }),
     );

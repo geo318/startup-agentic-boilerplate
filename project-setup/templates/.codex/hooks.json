@@ -1,0 +1,30 @@
+{
+  "description": "Guard before risky commands and edits; lint, types and a real test run before the agent says done. Review and trust these once with /hooks.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{RUNTIME}} \"$(git rev-parse --show-toplevel)/scripts/checks/agent-guard.mjs\" --codex",
+            "statusMessage": "Guard",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{RUNTIME}} \"$(git rev-parse --show-toplevel)/scripts/checks/agent-stop.mjs\" --codex",
+            "statusMessage": "Checking the changes",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}
