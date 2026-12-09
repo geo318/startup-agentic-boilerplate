@@ -79,7 +79,8 @@ removed it.
 
 ### M2: Plugin and front door (Dec 28, 2026 to Jan 31, 2027)
 
-- [ ] Hooks read one config file at run time, so nothing has to be rendered into the project.
+- [x] Hooks read one config file at run time, so nothing has to be rendered into the project
+      (the plugin's `gate.mjs` reads `.claude/agent-guard.json` and `package.json`).
 - [x] Package the guard and the Stop evidence check as a Claude Code plugin, watch-only by
       default, and publish this repo as a plugin marketplace (PR #28).
 - [x] Add the pre-PR review gate to the plugin, with a fresh-review skill and the test proof.
@@ -89,12 +90,15 @@ removed it.
 - [ ] Release `audit`: after the miscount fixes from M1, with our own numbers in the README.
 - [x] Make `navigation`, `skeleton`, `page-load`, `data-access-audit` and `security-audit`
       installable on their own as plugins (PR #28).
-- [ ] Confirm the same skills install with `npx skills add`, and fix the layout if they do not.
+- [x] Confirm the same skills install with `npx skills add`, and fix the layout if they do not
+      (9 skills found; the guard's three say what to do without the plugin).
 - [x] Rewrite the README around the gate, with two start paths: new project and existing
       codebase (PR #27).
 - [ ] Add our own catch numbers, a 30-second GIF and an example repo to the README.
-- [ ] Print a weekly catch summary from the guard log, with one ask for a star or feedback.
-- [ ] Add a Windows CI job.
+- [x] Print a weekly catch summary from the guard log, with one ask for a star or feedback.
+- [ ] Add a Windows CI job. A first run on 2026-12-09 failed 29 of 131 tests: line endings on
+      checkout, test paths built from URLs, symlinks, and real path bugs in the guard's mark rule,
+      `token-audit` and `deps-audit`. Fix those first, then add the job.
 
 **Gate:** 100 stars, 10 outside users still have it on after two weeks, wrong blocks under 5%.
 If this gate is missed twice, treat the project as a portfolio piece and a source of consulting

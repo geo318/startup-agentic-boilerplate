@@ -2,7 +2,8 @@
 // Claude Code Stop hook: before the agent hands back, run the fast checks on what it changed and
 // return failures to it (exit 2), so code and docs are fixed in the same turn, not at push time.
 // It also reads the session transcript instead of trusting the agent's word that tests ran, and
-// skips everything when the working tree is unchanged since the last green run.
+// skips everything when the working tree is unchanged since the last green run. Each failed check
+// is added to the guard's log, so `agent-guard.mjs --report` and the weekly summary count it.
 //
 //   Wired in .claude/settings.json → hooks.Stop. Reads the hook payload on stdin.
 //
@@ -11,13 +12,13 @@
 import { spawnSync } from "node:child_process";
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 {{else}}
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 {{/unless}}
 {{else}}
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 {{/if}}
 
 const MAX_LINES = 30;
@@ -180,6 +181,20 @@ function untestedEdit(transcriptPath) {
   return !testRuns.some((testRun) => testRun.order > lastEdit && failed.get(testRun.id) !== true);
 }
 
+// One line per failed check in the guard's log, shared by all worktrees. Best effort.
+function logBlocks(rules) {
+  try {
+    const common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    const time = new Date().toISOString();
+    for (const rule of rules) {
+      const entry = { time, rule, decision: "block", mode: "strict" };
+      appendFileSync(`${common}/agent-guard.log`, `${JSON.stringify(entry)}\n`);
+    }
+  } catch {
+    // The agent is still sent back; only the count is lost.
+  }
+}
+
 function main() {
   const payload = JSON.parse(readFileSync(0, "utf8") || "{}");
   // Already sent back once this turn: let the agent stop instead of looping.
@@ -208,12 +223,12 @@ function main() {
     return;
   }
 
-  const failures = [run("docs-check", process.execPath, DOCS_CHECK)];
+  const failures = [["docs-check", run("docs-check", process.execPath, DOCS_CHECK)]];
   if (changed.some((path) => !DOC_FILE.test(path))) {
-    failures.push(runLine("{{CMD_LINT}}"));
+    failures.push(["lint", runLine("{{CMD_LINT}}")]);
 {{#if TYPESCRIPT}}
 {{#unless ADOPT}}
-    failures.push(runLine("{{CMD_TYPECHECK}}"));
+    failures.push(["typecheck", runLine("{{CMD_TYPECHECK}}")]);
 {{/unless}}
 {{/if}}
   }
@@ -224,21 +239,22 @@ function main() {
     // audit judges only what this branch introduced, but needs a base; a repo with no remote
     // yet is new, so the whole tree must be clean anyway.
     const args = hasBase() ? ["audit", "--quiet"] : ["--quiet"];
-    failures.push(run(`fallow ${args.join(" ")}`, fallow, args));
+    failures.push(["fallow", run(`fallow ${args.join(" ")}`, fallow, args)]);
   }
 {{/unless}}
 {{/if}}
   if (typeof payload.transcript_path === "string" && untestedEdit(payload.transcript_path)) {
-    failures.push(
+    failures.push([
+      "untested-edit",
       `No passing \`{{CMD_TEST_CHANGED}}\` run after your last code edit. Run it unpiped (a pipe reports the last command's status) and read the output.`,
-    );
+    ]);
   }
 
-  const found = failures.filter((failure) => failure !== null);
+  const found = failures.filter(([, failure]) => failure !== null);
   if (found.length > 0) {
-    console.error(
-      `Checks failed on your changes. Fix them before finishing:\n\n${found.join("\n\n")}`,
-    );
+    logBlocks(found.map(([rule]) => rule));
+    const output = found.map(([, failure]) => failure).join("\n\n");
+    console.error(`Checks failed on your changes. Fix them before finishing:\n\n${output}`);
     process.exit(2);
   }
   if (tree !== "" && green !== "") {

@@ -126,6 +126,14 @@ Install the guard, the setup skill and the standalone skills in Claude Code with
 
 That installs everything. Each part is also its own plugin: `agent-guard`, `project-setup`, `navigation`, `page-load`, `skeleton`, `data-access-audit` and `security-audit`. The guard starts in observe mode: it shows what it would block and blocks nothing until you switch it to strict. For Codex and other agents, use the npm install above.
 
+Once a week the guard shows one sentence on what it caught: "sent the agent back 3 times (untested-edit 2, lint 1); denied 2 commands or edits (no-verify 2)". A week with nothing logged shows nothing, and `"off": ["weekly-summary"]` in `.claude/agent-guard.json` turns it off.
+
+The skills also install on their own with the [skills CLI](https://github.com/vercel-labs/skills), for any agent it supports:
+
+```bash
+npx skills add geo318/startup-agentic-boilerplate --skill navigation
+```
+
 ## 📦 Everything the setup renders
 
 | Area | Files | What it's for |

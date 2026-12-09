@@ -6,7 +6,9 @@ description: Count what the agent-guard hooks would have caught in the Claude Co
 # Audit past sessions
 
 1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/audit.mjs"` and show the report as it prints. It
-   reads the session logs in `~/.claude/projects`, changes nothing and uses no network.
+   reads the session logs in `~/.claude/projects`, changes nothing and uses no network. If
+   `${CLAUDE_PLUGIN_ROOT}` is empty, this skill was installed without the plugin: run
+   `npx @geo318/agentic-boilerplate audit` instead, which is the same script.
    - `--days 90` widens the window (default 30).
    - `--project .` narrows it to the current project.
    - `--json` prints the same counts with no paths or commands, safe to paste elsewhere.

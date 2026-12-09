@@ -16,3 +16,9 @@ description: Show what the agent-guard hooks blocked, asked about, or would have
    - A rule that has not fired in 60 days is noise; say so.
    - `No guard decisions logged yet.` means nothing tripped. That is a fine result, not an error.
 3. Do not change any setting yourself. The user decides the mode.
+
+If `${CLAUDE_PLUGIN_ROOT}` is empty, this skill was installed without the agent-guard plugin, so
+there are no hooks and no log to report. Say so, and give the two commands that install it:
+`/plugin marketplace add geo318/startup-agentic-boilerplate`, then
+`/plugin install agent-guard@agentic-boilerplate`. For past sessions,
+`npx @geo318/agentic-boilerplate audit` needs no plugin.

@@ -16,6 +16,11 @@
 //   gate.mjs mark review
 //                      Records a review of HEAD. Only a subagent (the fresh-review skill) may run it.
 //   gate.mjs report    Counts every logged decision, per rule.
+//   gate.mjs summary [--days 7]
+//                      The last week of the log in one sentence.
+//   gate.mjs weekly    SessionStart hook: shows that sentence once a week, with one ask for a
+//                      star or feedback. Silent when nothing was logged. Turn it off with
+//                      "off": ["weekly-summary"].
 //   audit.mjs          Separate file: replays these rules over past Claude Code sessions.
 //
 // Mode: "observe" (default) only logs what it would block and tells the user; "strict" blocks
@@ -40,6 +45,8 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 
 const MAX_LINES = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HOME_URL = "https://github.com/geo318/startup-agentic-boilerplate";
 const DOC_FILE = /\.(?:md|mdx|txt)$/i;
 const EDIT_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
 const PIPE = /(^|[^|])\|(?!\|)/;
@@ -847,17 +854,94 @@ function report() {
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// weekly summary
+
+// The log's last `days` days as one sentence, or "" when nothing was logged in them.
+function summarize(cwd, days) {
+  const since = Date.now() - days * DAY_MS;
+  const groups = new Map();
+  for (const line of readText(logPath(cwd)).split("\n").filter(Boolean)) {
+    try {
+      const entry = JSON.parse(line);
+      if (!(Date.parse(entry.time) >= since) || typeof entry.rule !== "string") continue;
+      // An ask asks in either mode; a deny or a block only acts in strict mode.
+      const key = entry.decision === "ask" ? "ask" : `${entry.decision} ${entry.mode}`;
+      const group = groups.get(key) ?? { rules: new Map(), decisions: new Set() };
+      groups.set(key, group);
+      group.rules.set(entry.rule, (group.rules.get(entry.rule) ?? 0) + 1);
+      // One hook call writes all its rules with one timestamp: that is one decision, not several.
+      group.decisions.add(entry.time);
+    } catch {
+      // A torn line from a crashed write; skip it.
+    }
+  }
+  const times = (count) => (count === 1 ? "once" : `${count} times`);
+  const things = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  const part = (key, say) => {
+    const { rules, decisions } = groups.get(key) ?? {};
+    if (!rules) return [];
+    const total = decisions.size;
+    const top = [...rules].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3);
+    return [`${say(total)} (${top.map(([rule, count]) => `${rule} ${count}`).join(", ")}${rules.size > 3 ? ", …" : ""})`];
+  };
+  const parts = [
+    ...part("block strict", (count) => `sent the agent back ${times(count)}`),
+    ...part("deny strict", (count) => `denied ${things(count, "command or edit", "commands or edits")}`),
+    ...part("ask", (count) => `asked before ${things(count, "risky action", "risky actions")}`),
+    ...part("block observe", (count) => `would have sent the agent back ${times(count)}`),
+    ...part("deny observe", (count) => `would have denied ${things(count, "command or edit", "commands or edits")}`),
+  ];
+  if (parts.length === 0) return "";
+  const watching = groups.has("block observe") || groups.has("deny observe");
+  return `agent-guard, last ${things(days, "day", "days")}: ${parts.join("; ")}.${watching ? " Observe mode blocks nothing: set mode to strict to enforce." : ""}`;
+}
+
+function summary() {
+  const days = Number(argument("--days") ?? 7);
+  if (!Number.isFinite(days) || days <= 0) {
+    console.error("usage: gate.mjs summary [--days 7]");
+    process.exit(1);
+  }
+  console.log(summarize(process.cwd(), days) || `No guard decisions in the last ${days === 1 ? "day" : `${days} days`}.`);
+}
+
+// SessionStart: at most one summary a week per repository, and none in a week with nothing to say.
+function weekly() {
+  const payload = readPayload();
+  if (payload === null) return;
+  const cwd = payload.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const root = toplevel(cwd);
+  const path = logPath(cwd);
+  if (!path || hasOwnCopy(root, "agent-guard.mjs") || config(root).off.has("weekly-summary")) return;
+  const shown = path.replace(/\.log$/, ".summary");
+  const last = Date.parse(readText(shown).trim());
+  if (Date.now() - last < 7 * DAY_MS) return;
+  // The first week starts now: no summary on the day the plugin is installed.
+  const text = Number.isNaN(last) ? "" : summarize(cwd, 7);
+  if (Number.isNaN(last) || text !== "") {
+    try {
+      writeFileSync(shown, `${new Date().toISOString()}\n`);
+    } catch {
+      return; // Cannot remember that it was shown: stay quiet instead of repeating every session.
+    }
+  }
+  if (text !== "") {
+    process.stdout.write(JSON.stringify({ systemMessage: `${text}\nDid it catch something, or get in your way? A star or an issue helps: ${HOME_URL}` }));
+  }
+}
+
 // audit.mjs replays past sessions through these rules. It sets the flag before it imports this
 // file, so the import runs no command; every other way of loading this file does.
 export { bareCommand, checkBash, checkEdit, mcpDoor, segments, DOC_FILE, EDIT_TOOLS, PACKAGE_MANAGERS, PIPE };
 
 if (!globalThis.agentGuardAsLibrary) {
-  const commands = { guard, stop, report, proof, mark: markCommand };
+  const commands = { guard, stop, report, summary, weekly, proof, mark: markCommand };
   const command = commands[process.argv[2]];
   if (command) {
     command();
   } else {
-    console.error("usage: gate.mjs <guard|stop|proof|mark|report>   (past sessions: audit.mjs)");
+    console.error("usage: gate.mjs <guard|stop|proof|mark|report|summary|weekly>   (past sessions: audit.mjs)");
     process.exit(1);
   }
 }
