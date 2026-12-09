@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.12 — 2026-12-09
 
 - README rewritten around the gate, with two start paths (new project, existing JS/TS codebase)
   and an optional code-graph MCP for large repos. Sponsor links in `.github/FUNDING.yml` and
@@ -40,6 +40,10 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   to a file on this repo's `counters` release; GitHub's public download count is the record.
   A notice is shown once per machine. Off in CI, in tests and with `DO_NOT_TRACK=1`.
   `agentic-boilerplate stats` prints the totals. See the README, "Anonymous install counts".
+- The `project-setup` plugin declares the two hosts the usage count contacts (`github.com` and
+  `objects.githubusercontent.com`) and its README says what is sent: nothing.
+- `docs/roadmap.md` is now four milestones, each ending at a gate that counts outside users.
+- `npm version` regenerates the plugin manifests, so a version bump keeps them in step.
 
 Upgrading:
 

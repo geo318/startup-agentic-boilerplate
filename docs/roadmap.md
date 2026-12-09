@@ -56,7 +56,7 @@ Each milestone ends at a gate. Dates are targets for one person.
 
 - [x] Merge `feat/agent-guard-hooks`: PreToolUse guard, pre-PR review gate, test evidence in the
       Stop hook, watch-only mode, `--report` (PR #25).
-- [ ] Release it to npm.
+- [x] Release it to npm (0.1.12).
 - [x] Count real installs anonymously, with an opt-out and a public total (PR #26). Counting
       starts with the next npm release.
 - [ ] Pick the name, so the repo and the package are renamed once.
