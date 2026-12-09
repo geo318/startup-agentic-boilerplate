@@ -34,7 +34,8 @@ each applied sync, `scripts/usage-count.mjs` downloads one small file from this 
 `counters` GitHub release (github.com, redirected to githubusercontent.com). The request carries
 no query, body or identifier; GitHub's public download count is the whole record. It shows a
 one-time notice first and records that it did in `~/.config/agentic-boilerplate/`. It is off in
-CI, in test runs, with `DO_NOT_TRACK=1` or with `AGENTIC_BOILERPLATE_COUNT=0`. Full documentation:
+CI, in test runs, with `DO_NOT_TRACK=1`, `AGENTIC_BOILERPLATE_TELEMETRY_DISABLED=1` or
+`AGENTIC_BOILERPLATE_COUNT=0`, and for one run with `--no-count`. Full documentation:
 [github.com/geo318/startup-agentic-boilerplate](https://github.com/geo318/startup-agentic-boilerplate).
 
 MIT licensed.

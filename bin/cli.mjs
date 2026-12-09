@@ -7,7 +7,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, symlinkSync } from "n
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { count, totals } from "../project-setup/scripts/usage-count.mjs";
+import { count, FINGERPRINT_SEARCH, totals } from "../project-setup/scripts/usage-count.mjs";
 
 const skill = resolve(dirname(fileURLToPath(import.meta.url)), "../project-setup");
 const [cmd, ...rest] = process.argv.slice(2);
@@ -35,20 +35,22 @@ if (cmd === "install") {
   else cpSync(skill, dest, { recursive: true });
   symlinkSync("../../.agents/skills/project-setup", claude);
   console.log(`installed → ${dest}${linked ? " (linked to node_modules)" : ""}\nClaude Code link → ${claude}`);
-  count("install");
+  if (!flags.includes("--no-count")) count("install");
 } else if (cmd === "sync") {
   const target = resolve(dir ?? ".");
   const answers = join(target, "docs/archive/project-setup.answers.json");
   if (!existsSync(answers)) fail(`not a project-setup project (missing ${answers})`);
   const args = [join(skill, "scripts/scaffold.mjs"), "--answers", answers, "--target", target, "--sync"];
   if (flags.includes("--dry-run")) args.push("--dry-run");
+  if (flags.includes("--no-count")) args.push("--no-count");
   process.exit(spawnSync(process.execPath, args, { stdio: "inherit" }).status ?? 1);
 } else if (cmd === "stats") {
   try {
     for (const { event, count: total } of await totals()) console.log(`${event.padEnd(8)}${total ?? "no counter yet"}`);
+    console.log(`\nPublic projects set up with it (sign in to GitHub to search code):\n${FINGERPRINT_SEARCH}`);
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
   }
 } else {
-  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force]\n       agentic-boilerplate sync [dir] [--dry-run]\n       agentic-boilerplate stats");
+  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force] [--no-count]\n       agentic-boilerplate sync [dir] [--dry-run] [--no-count]\n       agentic-boilerplate stats");
 }
