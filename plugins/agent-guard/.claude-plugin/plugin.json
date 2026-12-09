@@ -16,9 +16,6 @@
     "testing",
     "safety"
   ],
-  "network": {
-    "hosts": []
-  },
   "userConfig": {
     "mode": {
       "type": "string",

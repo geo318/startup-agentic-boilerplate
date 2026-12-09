@@ -14,8 +14,5 @@
     "skeleton",
     "react",
     "ux"
-  ],
-  "network": {
-    "hosts": []
-  }
+  ]
 }

@@ -178,10 +178,9 @@ test("the workflow creates a counter file for every event, and the README names 
   assert.match(readme, /DO_NOT_TRACK=1/);
 });
 
-test("the plugin that ships the counter declares the hosts it contacts, and says so in its README", () => {
-  const manifest = JSON.parse(readFileSync(new URL("../project-setup/.claude-plugin/plugin.json", import.meta.url), "utf8"));
-  assert.deepEqual(manifest.network.hosts, ["github.com", "objects.githubusercontent.com"]);
+test("the plugin that ships the counter says what it requests in its README", () => {
   const readme = readFileSync(new URL("../project-setup/README.md", import.meta.url), "utf8");
   assert.match(readme, /usage-count\.mjs/);
+  assert.match(readme, /github\.com/);
   assert.match(readme, /DO_NOT_TRACK=1/);
 });

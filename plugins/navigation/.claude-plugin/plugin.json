@@ -15,8 +15,5 @@
     "react",
     "nextjs",
     "ux"
-  ],
-  "network": {
-    "hosts": []
-  }
+  ]
 }
