@@ -8,7 +8,8 @@
 //   run.mjs [feature...] [--url <base url>]
 //
 // Each script gets VERIFY_URL (default http://localhost:3000) and VERIFY_EVIDENCE, a folder in
-// the git dir for its screenshots. Start the dev server first; this does not start one.
+// the git dir for its screenshots, and attaches to the open browser at VERIFY_CDP_URL (CI runs
+// headless). Start the dev server first; this does not start one.
 // Runs under both Node and Bun; no dependencies of its own.
 
 import { spawnSync } from "node:child_process";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -200,6 +200,23 @@ test("test-proof rejects a test that passes with or without the change", () => {
   assert.match(result.stderr, /pass with or without the branch's source changes/);
   assert.match(result.stderr, /src\/price\.test\.mjs/);
   assert.equal(existsSync(git("rev-parse", "--path-format=absolute", "--git-path", "agent-proof")), false);
+  assert.equal(git("worktree", "list").split("\n").length, 1, "a rejected proof removes its scratch worktree too");
+});
+
+test("test-proof takes a change out of a linked workspace package too", () => {
+  const { dir, write, commit, script } = testedProject();
+  write("packages/lib/package.json", JSON.stringify({ name: "lib", type: "module", main: "index.mjs" }));
+  write("packages/lib/index.mjs", "export const half = (n) => n;\n");
+  commit("feat: lib");
+  // A workspace install links the package back into the repository.
+  mkdirSync(join(dir, "node_modules"));
+  symlinkSync("../packages/lib", join(dir, "node_modules/lib"));
+  write("packages/lib/index.mjs", "export const half = (n) => n / 2;\n");
+  write("src/half.test.mjs", 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { half } from "lib";\ntest("halves", () => assert.equal(half(8), 4));\n');
+  commit("fix: half halves");
+  const result = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Proven/);
 });
 
 test("test-proof refuses tests that fail on HEAD, and passes branches with no test change", () => {

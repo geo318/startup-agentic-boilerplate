@@ -13,9 +13,18 @@
 // Uncommitted changes are not part of the proof. Runs under both Node and Bun; no dependencies.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 const TEST = "{{CMD_TEST}}";
 const DEFAULT_BRANCH = "{{DEFAULT_BRANCH}}";
@@ -66,6 +75,27 @@ function runTests(files, cwd) {
   return { command, passed: result.status === 0, tail: output.slice(-MAX_LINES).join("\n") };
 }
 
+// Links each installed package into the scratch worktree. A workspace package (a link back into
+// the repository) is pointed at its copy in the worktree, so taking a change out reaches it too.
+function linkModules(from, to, root, worktree) {
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const source = join(from, entry.name);
+    if (entry.name.startsWith("@") && entry.isDirectory()) {
+      linkModules(source, join(to, entry.name), root, worktree);
+      continue;
+    }
+    let target = source;
+    if (entry.isSymbolicLink()) {
+      const real = realpathSync(source);
+      if (real.startsWith(`${root}${sep}`) && !real.includes(`${sep}node_modules${sep}`)) {
+        target = join(worktree, relative(root, real));
+      }
+    }
+    symlinkSync(target, join(to, entry.name));
+  }
+}
+
 // The scratch worktree has no dependencies of its own: link every node_modules folder in.
 function linkDependencies(root, worktree, rel = "", depth = 0) {
   for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
@@ -75,12 +105,48 @@ function linkDependencies(root, worktree, rel = "", depth = 0) {
     const path = join(rel, entry.name);
     if (entry.name === "node_modules") {
       if (existsSync(join(worktree, rel)) && !existsSync(join(worktree, path))) {
-        symlinkSync(join(root, path), join(worktree, path), "dir");
+        linkModules(join(root, path), join(worktree, path), root, worktree);
       }
     } else if (depth < 3 && !entry.name.startsWith(".")) {
       linkDependencies(root, worktree, path, depth + 1);
     }
   }
+}
+
+// Runs the changed tests on HEAD, then without the source changes. Returns why the proof failed,
+// or null; the caller removes the worktree either way.
+function prove({ base, tests, sources, root, worktree }) {
+  linkDependencies(realpathSync(root), worktree);
+  const files = tests.map(({ path }) => path);
+  const green = runTests(files, worktree);
+  if (!green.passed) {
+    return `The changed tests fail on HEAD itself, so there is nothing to prove yet:\n$ ${green.command}\n${green.tail}`;
+  }
+  if (sources.length === 0) {
+    console.log("Only tests changed and they pass; no source change to take out.");
+    return null;
+  }
+  const mergeBase = git(["merge-base", base, "HEAD"], root);
+  for (const { status, path } of sources) {
+    if (status === "A") {
+      rmSync(join(worktree, path), { force: true });
+    } else {
+      git(["checkout", mergeBase, "--", path], worktree);
+    }
+  }
+  const red = runTests(files, worktree);
+  if (red.passed) {
+    return [
+      "These tests pass with or without the branch's source changes, so they prove nothing about them:",
+      ...files.map((file) => `  ${file}`),
+      "Make at least one assert what the change does, as a caller or user sees it.",
+      `$ ${red.command}  (sources reverted to ${mergeBase.slice(0, 12)})`,
+    ].join("\n");
+  }
+  console.log(
+    `Proven: the changed tests pass on HEAD and fail without the source changes.\n${red.tail.split("\n").slice(-5).join("\n")}`,
+  );
+  return null;
 }
 
 function changes(base, cwd) {
@@ -141,44 +207,15 @@ function main() {
   ) {
     fail("Could not create a scratch worktree.");
   }
+  let problem = null;
   try {
-    linkDependencies(root, worktree);
-    const files = tests.map(({ path }) => path);
-    const green = runTests(files, worktree);
-    if (!green.passed) {
-      fail(
-        `The changed tests fail on HEAD itself, so there is nothing to prove yet:\n$ ${green.command}\n${green.tail}`,
-      );
-    }
-    if (sources.length === 0) {
-      console.log("Only tests changed and they pass; no source change to take out.");
-    } else {
-      const mergeBase = git(["merge-base", base, "HEAD"], root);
-      for (const { status, path } of sources) {
-        if (status === "A") {
-          rmSync(join(worktree, path), { force: true });
-        } else {
-          git(["checkout", mergeBase, "--", path], worktree);
-        }
-      }
-      const red = runTests(files, worktree);
-      if (red.passed) {
-        fail(
-          [
-            "These tests pass with or without the branch's source changes, so they prove nothing about them:",
-            ...files.map((file) => `  ${file}`),
-            "Make at least one assert what the change does, as a caller or user sees it.",
-            `$ ${red.command}  (sources reverted to ${mergeBase.slice(0, 12)})`,
-          ].join("\n"),
-        );
-      }
-      console.log(
-        `Proven: the changed tests pass on HEAD and fail without the source changes.\n${red.tail.split("\n").slice(-5).join("\n")}`,
-      );
-    }
+    problem = prove({ base, tests, sources, root, worktree });
   } finally {
     spawnSync("git", ["worktree", "remove", "--force", worktree], { cwd: root });
     rmSync(worktree, { recursive: true, force: true });
+  }
+  if (problem) {
+    fail(problem);
   }
   if (mark) {
     record(root);

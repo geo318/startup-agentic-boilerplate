@@ -35,8 +35,15 @@ import { chromium } from "playwright";
 
 const url = process.env.VERIFY_URL ?? "http://localhost:3000";
 const shots = process.env.VERIFY_EVIDENCE ?? ".";
-const browser = await chromium.launch();
-const page = await browser.newPage();
+// Attach to the browser already open (browser rules); launch a headless one only in CI.
+const cdp = process.env.VERIFY_CDP_URL;
+if (!cdp && !process.env.CI) {
+  console.error("Set VERIFY_CDP_URL to the open browser's debugging URL, or CI=1 to run headless.");
+  process.exit(1);
+}
+const browser = cdp ? await chromium.connectOverCDP(cdp) : await chromium.launch();
+const context = browser.contexts()[0] ?? (await browser.newContext());
+const page = await context.newPage();
 try {
   await page.goto(`${url}/cart`);
   await page.getByRole("button", { name: "Apply code" }).click();
@@ -44,7 +51,8 @@ try {
   if (total !== "$18.00") throw new Error(`total ${total}, expected $18.00 after the code`);
   await page.screenshot({ path: `${shots}/cart-discount.png` });
 } finally {
-  await browser.close();
+  await page.close();
+  if (!cdp) await browser.close();
 }
 ```
 
@@ -53,6 +61,8 @@ try {
 - Locate by role and visible name, as a person would. One screenshot per checked state.
 - No sleeps: wait for the visible result.
 - Exit non-zero on any wrong result; print the expected and the actual value.
+- Reuse the open browser and close only the tab you opened. If it cannot be attached to, say so
+  and stop; never launch a second visible browser.
 
 Add or update its row in the feature map.
 
