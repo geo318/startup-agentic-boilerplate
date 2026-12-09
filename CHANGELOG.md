@@ -3,6 +3,35 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- Add a Claude Code PreToolUse guard (`scripts/checks/agent-guard.mjs`). It denies `--no-verify`,
+  credentials in edits, and reads of real `.env` files. It asks before a push to the default
+  branch or a force push. It judges git state in the worktree the command runs in.
+- Pre-PR gate (full preset with GitHub): `gh pr create` and `gh stack submit` are denied until
+  `/review` has been recorded on the committed `HEAD` with `agent-guard.mjs --mark review`.
+  Branches that touch routes, auth, middleware, migrations, uploads or webhooks also need
+  `--mark security-audit`. Docs-only branches, such as the weekly docs-audit, are exempt.
+- Adopted repos start the guard in observe mode (log only). `--report` counts decisions from a
+  log shared by all worktrees, so unused rules can be pruned.
+- The Stop hook runs lint and typecheck on code changes; adopted repos skip typecheck. It reads
+  the session transcript for a passing, unpiped test run after the last code edit; an unreadable
+  transcript skips that check. It skips everything while the working tree is unchanged since its
+  last green run.
+- Settings deny reads and edits of real `.env` files at any depth. They ask before publish,
+  release, `git reset --hard`, `git clean` and `rm -rf`.
+- CI audits production dependencies with `scripts/checks/deps-audit.mjs` (npm, pnpm or bun by
+  lockfile). Biome fails on skipped and focused tests; `REVIEW.md` flags a changed assertion
+  without a reason. `/security-audit` runs in a forked subagent. AI projects get eval-in-CI and
+  judge calibration rules.
+
+Upgrading:
+
+- `sync` does not overwrite an edited `.claude/settings.json`. Merge the new `hooks` and
+  `permissions` blocks by hand.
+- The CI audit and `noSkippedTests` can turn an existing project red. Fix the advisories or the
+  skipped tests, or remove the step or rule deliberately.
+
 ## 0.1.11 — 2026-12-06
 
 - Add a `navigation` skill (UI projects) with hard rules N1–N9 and a navigation hard default in

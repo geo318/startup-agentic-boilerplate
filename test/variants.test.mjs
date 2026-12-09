@@ -167,7 +167,7 @@ test("detector rejects missing targets and malformed manifests", () => {
 });
 
 test("lean hooks enforce docs budgets without invoking fallow or requiring its command", () => {
-  const { t, r } = render({ flags: { LEAN: true }, vars: { CMD_FALLOW: undefined } });
+  const { t, r } = render({ flags: { LEAN: true }, vars: { CMD_FALLOW: undefined, CMD_LINT: "true", CMD_TYPECHECK: "true" } });
   assert.equal(r.status, 0, r.stderr);
   assert.doesNotMatch(readFileSync(join(t, ".claude/settings.json"), "utf8"), /fallow/);
   mkdirSync(join(t, "node_modules/.bin"), { recursive: true });

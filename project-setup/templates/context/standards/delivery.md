@@ -11,6 +11,16 @@ Read before committing, pushing, opening a PR, or marking work complete.
   transport wiring, UI behavior, and background work when they can be reviewed separately.
   Documentation travels with the behavior it documents.
 - Never bypass hooks with `--no-verify`. Fix the name or the history instead.
+{{#if CLAUDE_CODE}}
+- In Claude Code, `scripts/checks/agent-guard.mjs` enforces these rules: it blocks `--no-verify`,
+  credentials in edits, and reads of real `.env` files, and asks before a push to
+  `{{DEFAULT_BRANCH}}` or a force push. `{{RUNTIME}} scripts/checks/agent-guard.mjs --report` counts
+  what it caught; delete a rule that has not fired in 60 days.
+{{/if}}
+{{#if GITHUB}}
+- Turn on GitHub secret scanning with push protection (Settings → Code security) so a credential
+  is rejected at push, not found later.
+{{/if}}
 
 ## Git conventions
 
@@ -56,6 +66,10 @@ installing it; without it, open the dependent PR against its parent branch.
 
 1. **Before opening:** run the [verification checks](../../AGENTS.md#verification-before-handoff) and list each result in the PR body,
    including anything skipped and why ([PR template](../../.github/pull_request_template.md)).
+   Run `/review`, and `/security-audit` when the branch touches routes, auth, middleware,
+   migrations, uploads or webhooks{{#if CLAUDE_CODE}}. Record each on the committed `HEAD` with
+   `{{RUNTIME}} scripts/checks/agent-guard.mjs --mark <review|security-audit>`; the guard blocks
+   `gh pr create` and `gh stack submit` until they match. A docs-only branch needs neither{{/if}}.
 2. **Opening:** once the PR is open, add `do-not-merge` once if a check was not run, failed, or its
    output was not read. Do not re-add it on later pushes while it is still set; re-add it only if it
    was already removed and a later push adds code you have not verified. The **Merge gate**

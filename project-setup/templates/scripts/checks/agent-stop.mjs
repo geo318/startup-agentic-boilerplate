@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Claude Code Stop hook: before the agent hands back, run the fast checks on what it changed and
 // return failures to it (exit 2), so code and docs are fixed in the same turn, not at push time.
+// It also reads the session transcript instead of trusting the agent's word that tests ran, and
+// skips everything when the working tree is unchanged since the last green run.
 //
 //   Wired in .claude/settings.json → hooks.Stop. Reads the hook payload on stdin.
 //
@@ -9,13 +11,13 @@
 import { spawnSync } from "node:child_process";
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 {{else}}
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 {{/unless}}
 {{else}}
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 {{/if}}
 
 const MAX_LINES = 30;
@@ -24,10 +26,15 @@ const MAX_LINES = 30;
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
 {{/unless}}
 {{/if}}
+const DOC_FILE = /\.(?:md|mdx|txt)$/i;
+const EDIT_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
+const TEST_COMMANDS = ["{{CMD_TEST_CHANGED}}", "{{CMD_TEST}}"];
+const PIPE = /(^|[^|])\|(?!\|)/;
 
-function run(label, command, args) {
+function run(label, command, args, shell = false) {
   const result = spawnSync(command, args, {
     encoding: "utf8",
+    shell,
     env: { ...process.env, NO_COLOR: "1" },
   });
   if (result.status === 0) {
@@ -43,10 +50,15 @@ function run(label, command, args) {
   return `$ ${label}\n${shown.join("\n")}`;
 }
 
-const BASE_REFS = ["origin/{{DEFAULT_BRANCH}}", "{{DEFAULT_BRANCH}}", "origin/HEAD"];
+function runLine(commandLine) {
+  return run(commandLine, commandLine, [], true);
+}
 
+const BASE_REFS = ["origin/{{DEFAULT_BRANCH}}", "{{DEFAULT_BRANCH}}", "origin/HEAD"];
+const DOCS_CHECK = ["scripts/checks/docs-check.mjs"{{#if LEAN}}, "--strict"{{/if}}];
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
+
 function hasBase() {
   return BASE_REFS.some(
     (ref) => spawnSync("git", ["rev-parse", "--verify", "--quiet", ref]).status === 0,
@@ -65,13 +77,118 @@ function branchChanges() {
   return [];
 }
 
+function git(args, options = {}) {
+  const result = spawnSync("git", args, { encoding: "utf8", ...options });
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+function gitPath(name) {
+  return git(["rev-parse", "--path-format=absolute", "--git-path", name]);
+}
+
+// A tree id for every tracked and untracked file. Its own index keeps git's stat cache, so a stop
+// rehashes only what changed. ponytail: the blobs land in the object store; git gc prunes them.
+function snapshot() {
+  const index = gitPath("agent-stop.index");
+  if (!index) {
+    return "";
+  }
+  const env = { ...process.env, GIT_INDEX_FILE: index };
+  if (spawnSync("git", ["add", "--all"], { env }).status !== 0) {
+    return "";
+  }
+  return git(["write-tree"], { env });
+}
+
+function readLines(path) {
+  try {
+    return readFileSync(path, "utf8").split("\n");
+  } catch {
+    return [];
+  }
+}
+
+function parse(line) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}
+
+// True when a command segment runs a test command itself (after env assignments), not merely
+// mentions it: quoted text is dropped first, so `echo "npm test"` does not count.
+function unquote(command) {
+  return command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''");
+}
+
+function runsTest(command) {
+  const tests = TEST_COMMANDS.map(unquote);
+  return unquote(command)
+    .split(/&&|\|\||[;\n]/)
+    .map((segment) =>
+      segment
+        .trim()
+        .replace(/^[({]\s*/, "")
+        .replace(/\s*[)}]$/, "")
+        .replace(/^(?:\w+=\S*\s+)*/, ""),
+    )
+    .some((segment) => tests.some((test) => segment === test || segment.startsWith(`${test} `)));
+}
+
+// True when the transcript shows a code edit with no passing test run after it.
+// ponytail: the transcript format is undocumented, so anything unexpected skips this check (fail
+// open; pre-push and CI still run the tests). Edits made through Bash (sed, heredocs) are not seen.
+function untestedEdit(transcriptPath) {
+  let order = 0;
+  let lastEdit = -1;
+  const testRuns = [];
+  const failed = new Map();
+  for (const line of readLines(transcriptPath)) {
+    const content = parse(line)?.message?.content;
+    if (!Array.isArray(content)) {
+      continue;
+    }
+    for (const item of content) {
+      if (item?.type === "tool_result") {
+        failed.set(item.tool_use_id, item.is_error === true);
+        continue;
+      }
+      if (item?.type !== "tool_use") {
+        continue;
+      }
+      order += 1;
+      const file = item.input?.file_path;
+      if (EDIT_TOOLS.has(item.name) && typeof file === "string" && !DOC_FILE.test(file)) {
+        lastEdit = order;
+      }
+      const command = item.input?.command;
+      // A piped run reports the last command's status, so it proves nothing about the tests.
+      if (
+        item.name === "Bash" &&
+        typeof command === "string" &&
+        !PIPE.test(command) &&
+        runsTest(command)
+      ) {
+        testRuns.push({ id: item.id, order });
+      }
+    }
+  }
+  if (lastEdit === -1) {
+    return false;
+  }
+  return !testRuns.some((testRun) => testRun.order > lastEdit && failed.get(testRun.id) !== true);
+}
+
 function main() {
   const payload = JSON.parse(readFileSync(0, "utf8") || "{}");
   // Already sent back once this turn: let the agent stop instead of looping.
   if (payload.stop_hook_active === true) {
     return;
   }
-  process.chdir(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+  // The session may be working in a worktree: check the checkout it is in.
+  const cwd = payload.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  process.chdir(git(["rev-parse", "--show-toplevel"], { cwd }) || cwd);
 
   const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], {
     encoding: "utf8",
@@ -85,8 +202,21 @@ function main() {
   if (changed.length === 0) {
     return;
   }
+  const tree = snapshot();
+  const green = gitPath("agent-stop.green");
+  if (tree !== "" && readLines(green)[0] === tree) {
+    return;
+  }
 
-  const failures = [run("docs-check", process.execPath, ["scripts/checks/docs-check.mjs"{{#if LEAN}}, "--strict"{{/if}}])];
+  const failures = [run("docs-check", process.execPath, DOCS_CHECK)];
+  if (changed.some((path) => !DOC_FILE.test(path))) {
+    failures.push(runLine("{{CMD_LINT}}"));
+{{#if TYPESCRIPT}}
+{{#unless ADOPT}}
+    failures.push(runLine("{{CMD_TYPECHECK}}"));
+{{/unless}}
+{{/if}}
+  }
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
   const fallow = join("node_modules", ".bin", "fallow");
@@ -98,6 +228,11 @@ function main() {
   }
 {{/unless}}
 {{/if}}
+  if (typeof payload.transcript_path === "string" && untestedEdit(payload.transcript_path)) {
+    failures.push(
+      `No passing \`{{CMD_TEST_CHANGED}}\` run after your last code edit. Run it unpiped (a pipe reports the last command's status) and read the output.`,
+    );
+  }
 
   const found = failures.filter((failure) => failure !== null);
   if (found.length > 0) {
@@ -105,6 +240,9 @@ function main() {
       `Checks failed on your changes. Fix them before finishing:\n\n${found.join("\n\n")}`,
     );
     process.exit(2);
+  }
+  if (tree !== "" && green !== "") {
+    writeFileSync(green, `${tree}\n`);
   }
 }
 

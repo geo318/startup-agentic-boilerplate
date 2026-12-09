@@ -78,3 +78,13 @@ Verdict: ready | ready after fixes | not ready
 
 Only report findings you verified in the code. If nothing is wrong in a category, omit it. Do not
 fix anything unless the developer asks.
+{{#if CLAUDE_CODE}}
+{{#if GITHUB}}
+
+## 4. Record
+
+Once the reviewed changes are committed and the verdict is ready, or the developer has decided on
+every finding, run `{{RUNTIME}} scripts/checks/agent-guard.mjs --mark review`. The guard blocks
+`gh pr create` until this mark matches `HEAD`, so a later commit needs a new review.
+{{/if}}
+{{/if}}

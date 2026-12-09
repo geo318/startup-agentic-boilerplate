@@ -1,6 +1,7 @@
 ---
 name: security-audit
 description: Audit how the app handles untrusted input and what it exposes - SQL and HTML injection, request validation, uploads, AI output, outbound fetches, sessions and CSRF, response headers and script policy, exposed development surface, production config guards, regex cost and dependency advisories. Produces a checklist with evidence, then findings by severity; fixes nothing unless asked. Use before a release, after adding an input, upload, AI output or outbound fetch, or when asked whether the app is safe.
+context: fork
 ---
 
 # Security audit
@@ -87,3 +88,11 @@ Verdict: <one sentence>
 - Keep exploit detail for a vulnerability in someone else's code out of public issues.
 - Fix nothing unless asked. When asked, one commit and one surgical test per concern, and the
   pull request lists what was not verified.
+{{#if CLAUDE_CODE}}
+{{#if GITHUB}}
+- End the report with: "Record with `{{RUNTIME}} scripts/checks/agent-guard.mjs --mark
+  security-audit` once the audited changes are committed and each finding is decided." The
+  requesting session runs it; the guard blocks `gh pr create` on risky paths until it matches
+  `HEAD`.
+{{/if}}
+{{/if}}

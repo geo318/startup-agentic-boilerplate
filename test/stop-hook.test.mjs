@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -61,4 +61,119 @@ for (const [lean, ts] of [[true, true], [false, false], [false, true]]) test(`St
   }
   assert.equal(hook.includes('"node:path"'), !lean && ts, "join is imported only for the fallow block");
   assert.equal(spawnSync(process.execPath, ["--check", join(dir, "scripts/checks/agent-stop.mjs")]).status, 0);
+});
+
+function project(flags = {}, vars = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "stop-hook-"));
+  const answers = JSON.parse(readFileSync(join(root, "test/fixtures/answers.json"), "utf8"));
+  answers.flags = { ...answers.flags, ...flags };
+  Object.assign(answers.vars, {
+    CMD_LINT: "node lint.mjs",
+    CMD_TYPECHECK: "node typecheck.mjs",
+    CMD_TEST: "npm test",
+    CMD_TEST_CHANGED: "npm run test:changed",
+  }, vars);
+  const answersPath = join(dir, "answers.json");
+  writeFileSync(answersPath, JSON.stringify(answers));
+  const render = spawnSync(process.execPath, [join(root, "project-setup/scripts/scaffold.mjs"), "--answers", answersPath, "--target", dir], { encoding: "utf8" });
+  assert.equal(render.status, 0, render.stderr);
+  writeFileSync(join(dir, "scripts/checks/docs-check.mjs"), "");
+  writeFileSync(join(dir, "lint.mjs"), "");
+  writeFileSync(join(dir, "typecheck.mjs"), "");
+  const git = (...args) => spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: dir });
+  git("init", "-q", "-b", "main");
+  git("add", ".");
+  git("commit", "-qm", "fixture");
+  writeFileSync(join(dir, "app.ts"), "export const changed = 1;\n");
+  const stop = (payload = {}) => spawnSync(process.execPath, [join(dir, "scripts/checks/agent-stop.mjs")], {
+    cwd: dir, input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+  });
+  return { dir, stop };
+}
+
+test("Stop hook runs lint and typecheck on code changes, and skips typecheck when adopting", () => {
+  const fresh = project();
+  assert.equal(fresh.stop().status, 0, fresh.stop().stderr);
+  writeFileSync(join(fresh.dir, "lint.mjs"), 'console.error("lint broke"); process.exit(3);\n');
+  writeFileSync(join(fresh.dir, "typecheck.mjs"), 'console.error("types broke"); process.exit(3);\n');
+  const failed = fresh.stop();
+  assert.equal(failed.status, 2);
+  assert.match(failed.stderr, /lint broke/);
+  assert.match(failed.stderr, /types broke/);
+
+  const adopted = project({ ADOPT: true });
+  writeFileSync(join(adopted.dir, "typecheck.mjs"), "process.exit(3);\n");
+  assert.equal(adopted.stop().status, 0, "legacy type errors do not bounce every turn");
+});
+
+test("Stop hook reads the transcript for a passing test run after the last code edit", () => {
+  const { dir, stop } = project();
+  const use = (id, name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+  const result = (id, isError) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: isError }] } });
+  const edit = [use("e1", "Edit", { file_path: join(dir, "app.ts") }), result("e1", false)];
+  const test = (id, isError, command = "npm run test:changed") => [use(id, "Bash", { command }), result(id, isError)];
+  const transcripts = mkdtempSync(join(tmpdir(), "transcripts-"));
+  const green = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-path", "agent-stop.green"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+  const check = (entries) => {
+    rmSync(green, { force: true });
+    const transcript = join(transcripts, `${Math.random()}.jsonl`);
+    writeFileSync(transcript, `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\nnot json\n`);
+    return stop({ transcript_path: transcript });
+  };
+  const untested = check(edit);
+  assert.equal(untested.status, 2);
+  assert.match(untested.stderr, /No passing `npm run test:changed` run/);
+  assert.equal(check([...edit, ...test("t1", false)]).status, 0);
+  assert.equal(check([...edit, ...test("t1", false, "npm test -- app")]).status, 0, "full suite counts");
+  assert.equal(check([...edit, ...test("t1", true)]).status, 2, "a failing run does not count");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed 2>&1 | tail -5")]).status, 2, "a piped run proves nothing");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed || true")]).status, 0, "|| is not a pipe");
+  assert.equal(check([...test("t1", false), ...edit]).status, 2, "a run before the edit does not count");
+  assert.equal(check([...edit, ...test("t1", false, 'echo "npm test"')]).status, 2, "a mention is not a run");
+  assert.equal(check([...edit, ...test("t1", false, "echo npm test")]).status, 2, "an argument is not a run");
+  assert.equal(check([...edit, ...test("t1", false, "npm testing")]).status, 2, "a longer command is not the test command");
+  assert.equal(check([...edit, ...test("t1", false, "cd apps/web && CI=1 npm test")]).status, 0, "a later segment with env vars counts");
+  assert.equal(check([...edit, ...test("t1", false, "(cd apps/web && npm test)")]).status, 0, "a subshell run counts");
+  assert.equal(check([use("d1", "Edit", { file_path: join(dir, "README.md") })]).status, 0, "doc edits need no tests");
+  assert.equal(stop({ transcript_path: join(dir, "missing.jsonl") }).status, 0, "unreadable transcript fails open");
+  assert.equal(check([{ unexpected: "shape" }]).status, 0, "unknown format fails open");
+});
+
+test("Stop hook matches a test command that contains quotes", () => {
+  const { dir, stop } = project({}, { CMD_TEST_CHANGED: "node --test 'test/*.test.mjs'" });
+  const transcript = join(mkdtempSync(join(tmpdir(), "transcripts-")), "t.jsonl");
+  const entries = [
+    { message: { content: [{ type: "tool_use", id: "e1", name: "Edit", input: { file_path: join(dir, "app.ts") } }] } },
+    { message: { content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "node --test 'test/*.test.mjs'" } }] } },
+    { message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: false }] } },
+  ];
+  writeFileSync(transcript, entries.map((entry) => JSON.stringify(entry)).join("\n"));
+  const result = stop({ transcript_path: transcript });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("Stop hook skips its checks while the tree is unchanged since the last green run", () => {
+  const { dir, stop } = project();
+  const runs = join(mkdtempSync(join(tmpdir(), "lint-runs-")), "count");
+  writeFileSync(join(dir, "lint.mjs"), `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(runs)}, "x");\n`);
+  assert.equal(stop().status, 0);
+  assert.equal(stop().status, 0);
+  assert.equal(readFileSync(runs, "utf8"), "x", "second stop on the same tree runs nothing");
+  writeFileSync(join(dir, "app.ts"), "export const changed = 2;\n");
+  assert.equal(stop().status, 0);
+  assert.equal(readFileSync(runs, "utf8"), "xx", "an edit runs the checks again");
+});
+
+test("Stop hook checks the worktree the session is in", () => {
+  const { dir, stop } = project();
+  const git = (...args) => spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: dir, encoding: "utf8" });
+  git("add", ".");
+  git("commit", "-qm", "clean main");
+  const tree = join(dir, ".worktrees/task");
+  assert.equal(git("worktree", "add", "-q", tree, "-b", "feat/task").status, 0);
+  writeFileSync(join(tree, "lint.mjs"), 'console.error("worktree lint ran"); process.exit(3);\n');
+  assert.equal(stop().status, 0, "the main checkout is clean");
+  const result = stop({ cwd: tree });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /worktree lint ran/);
 });

@@ -19,6 +19,9 @@
 - Mock at architectural boundaries (the feature hook, the repository port, the HTTP client), not
   deep inside modules. Prefer dependency injection over module mocking.
 - A bug fix lands with a test that fails without the fix.
+- A red test is fixed in the code, not by editing, skipping or deleting its assertion. When the
+  expected behaviour really changed, the PR says so.{{#if TYPESCRIPT}}{{#unless OWN_LINTER}} Lint fails on `.skip` and `.only`
+  (`noSkippedTests`, `noFocusedTests`).{{/unless}}{{/if}}
 {{#if TYPESCRIPT}}
 - Architecture rules live in config, not tests: boundary zones in `.fallowrc.json`, banned imports
   and globals in {{#if OWN_LINTER}}`oxlint.config.ts`{{else}}`biome.json`{{/if}} overrides. An exception is an inline

@@ -38,7 +38,11 @@ test("the full preset ships the security audit, routed and checked", () => {
   assert.match(guide, /skills\/security-audit\/SKILL\.md/);
   assert.match(guide, /context\/architecture\/security\.md/);
   assert.match(read(target, ".agents/skills/review/SKILL.md"), /\/security-audit/);
-  assert.match(read(target, ".agents/skills-index.md"), /security-audit/);
+  // It runs in a forked subagent; the index generator ignores that key and keeps the description.
+  assert.match(read(target, `${skill}/SKILL.md`), /^context: fork$/m);
+  assert.match(read(target, ".agents/skills-index.md"), /security-audit.*Audit how the app handles untrusted input/);
+  const index = spawnSync(process.execPath, [join(target, "scripts/skills/index.mjs"), "--check"], { cwd: target, encoding: "utf8" });
+  assert.equal(index.status, 0, index.stdout + index.stderr);
   assert.ok(lstatSync(join(target, ".claude/skills/security-audit")).isSymbolicLink());
 
   // docs-check treats it as a project skill: its links resolve; only FILL markers remain.

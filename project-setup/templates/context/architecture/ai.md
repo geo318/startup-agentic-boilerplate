@@ -16,7 +16,10 @@
   approved, then re-validated against current domain state before it runs.
 - **Budgets are enforced centrally.** Rate limits and per-tenant/per-plan usage caps live in the
   gateway, not in each feature.
-- **Every prompt/model change has an eval.** Keep a small scenario set per task and run it before
-  changing prompts, models, or tools.
+- **Every prompt/model change has an eval.** Keep a small scenario set per task (20–50 cases) and
+  run it in CI on any prompt, model or tool change. A production failure becomes a new case.
+- **A model judge is calibrated before it is trusted.** Label a sample by hand and report the
+  judge's agreement with people next to its score; an uncalibrated judge can score high while
+  disagreeing with people.
 - Log each call with task name, model, latency, token usage, and outcome; never log secrets or
   raw personal data.
