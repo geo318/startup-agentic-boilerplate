@@ -269,20 +269,22 @@ const install = join(root, "install.sh");
 const sh = (args, env = {}) =>
   spawnSync("sh", [install, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 
+// Git Bash on Windows has no symlinks unless the user turns them on: `ln -s` leaves a copy, so
+// there the skill must simply be present. (`npx ... install` makes real links on Windows.)
+const windows = process.platform === "win32";
+const linked = (path, to) =>
+  windows ? existsSync(join(path, "SKILL.md")) : lstatSync(path).isSymbolicLink() && realpathSync(path) === realpathSync(to);
+
 test("install.sh: project install copies; --link symlinks; reinstall refused; bad dir and no args fail", () => {
   const p = tmp();
   assert.equal(sh([p]).status, 0);
   assert.ok(lstatSync(join(p, ".agents/skills/project-setup")).isDirectory());
-  assert.ok(lstatSync(join(p, ".claude/skills/project-setup")).isSymbolicLink());
-  assert.equal(
-    realpathSync(join(p, ".claude/skills/project-setup")),
-    realpathSync(join(p, ".agents/skills/project-setup")),
-  );
+  assert.ok(linked(join(p, ".claude/skills/project-setup"), join(p, ".agents/skills/project-setup")));
   assert.notEqual(sh([p]).status, 0);
   const l = tmp();
   assert.equal(sh([l, "--link"]).status, 0);
-  assert.ok(lstatSync(join(l, ".agents/skills/project-setup")).isSymbolicLink());
-  assert.equal(realpathSync(join(l, ".claude/skills/project-setup")), realpathSync(join(root, "project-setup")));
+  assert.ok(linked(join(l, ".agents/skills/project-setup"), join(root, "project-setup")));
+  assert.ok(linked(join(l, ".claude/skills/project-setup"), join(root, "project-setup")));
   assert.notEqual(sh(["/nonexistent/dir"]).status, 0);
   assert.notEqual(sh([]).status, 0);
 });
@@ -291,7 +293,7 @@ test("install.sh --global writes only under HOME", () => {
   const home = tmp();
   assert.equal(sh(["--global"], { HOME: home }).status, 0);
   assert.ok(existsSync(join(home, ".agents/skills/project-setup/SKILL.md")));
-  assert.ok(lstatSync(join(home, ".claude/skills/project-setup")).isSymbolicLink());
+  assert.ok(linked(join(home, ".claude/skills/project-setup"), join(home, ".agents/skills/project-setup")));
 });
 
 test("installer refuses existing Claude installs and dangling links before writing", () => {
@@ -339,7 +341,7 @@ test("token audit counts canonical skills once across Claude symlinks", () => {
   symlinkSync("../../.agents/skills/example", join(p, ".claude/skills/example"));
   const r = spawnSync(process.execPath, [join(root, "project-setup/scripts/token-audit.mjs"), "--target", p], {
     encoding: "utf8",
-    env: { ...process.env, HOME: home },
+    env: { ...process.env, HOME: home, USERPROFILE: home },
   });
   assert.equal(r.status, 0, r.stderr);
   const audit = JSON.parse(r.stdout);
@@ -419,7 +421,7 @@ test("token inventory counts Codex skills, folded descriptions, and imported ins
   const result = spawnSync(
     process.execPath,
     [join(root, "project-setup/scripts/token-audit.mjs"), "--target", target, "--harness", "codex"],
-    { encoding: "utf8", env: { ...process.env, HOME: home } },
+    { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } },
   );
   assert.equal(result.status, 0, result.stderr);
   const data = JSON.parse(result.stdout);
@@ -430,20 +432,22 @@ test("token inventory counts Codex skills, folded descriptions, and imported ins
 });
 
 test("mixed-harness inventories never infer skill non-use from Claude-only transcripts", () => {
+  // Claude Code turns every character but letters and digits into a dash: `my_app` is `my-app`.
   const home = tmp(),
-    target = tmp();
+    target = join(tmp(), "my_app");
+  mkdirSync(target);
   for (const skill of [".codex/skills/codex-only", ".claude/skills/claude-only"]) {
     mkdirSync(join(home, skill), { recursive: true });
     writeFileSync(join(home, skill, "SKILL.md"), "---\nname: example\ndescription: Example skill.\n---\n");
   }
-  const transcripts = join(home, ".claude/projects", target.replace(/[/.]/g, "-"));
+  const transcripts = join(home, ".claude/projects", target.replace(/[^a-zA-Z0-9]/g, "-"));
   mkdirSync(transcripts, { recursive: true });
   writeFileSync(join(transcripts, "session.jsonl"), '{"type":"assistant","message":{"content":[]}}\n');
   for (const harness of ["all", "codex", "claude"]) {
     const result = spawnSync(
       process.execPath,
       [join(root, "project-setup/scripts/token-audit.mjs"), "--target", target, "--harness", harness],
-      { encoding: "utf8", env: { ...process.env, HOME: home } },
+      { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } },
     );
     assert.equal(result.status, 0, result.stderr);
     const data = JSON.parse(result.stdout);
@@ -482,7 +486,7 @@ test("token configuration inventory respects the selected harness", () => {
   for (const harness of ["codex", "claude", "all"]) {
     const result = spawnSync(process.execPath,
       [join(root, "project-setup/scripts/token-audit.mjs"), "--target", target, "--harness", harness],
-      { encoding: "utf8", env: { ...process.env, HOME: home } });
+      { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } });
     assert.equal(result.status, 0, result.stderr);
     const data = JSON.parse(result.stdout);
     const expected = [

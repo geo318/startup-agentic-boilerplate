@@ -111,6 +111,7 @@ test("projects add their own rules, turn rules off and pick the mode in .claude/
   assert.equal(bash("rm -rf src/legacy"), "allow", "one-way-delete is off");
   assert.equal(bash("npm publish"), "ask", "other doors stay on");
   assert.equal(decide({ tool_name: "Edit", tool_input: { file_path: "src/generated/api.ts", new_string: "x" } }), "deny");
+  assert.equal(decide({ tool_name: "Edit", tool_input: { file_path: "C:\\repo\\src\\generated\\api.ts", new_string: "x" } }), "deny", "Windows paths match the same rule");
   assert.equal(decide({ tool_name: "Write", tool_input: { file_path: "src/app.ts", content: "x" } }), "allow");
   assert.equal(decide({ tool_name: "mcp__linear__list_issues", tool_input: {} }), "ask");
   write(".claude/agent-guard.json", JSON.stringify({ mode: "observe" }));
@@ -129,6 +130,7 @@ test("only a fresh subagent records a review, and no one writes a mark by hand",
   assert.equal(bash(`git rev-parse HEAD > ${markFile}`), "deny");
   assert.equal(bash("echo abc > .git/agent-proof"), "deny");
   assert.equal(decide({ tool_name: "Write", tool_input: { file_path: join(dirname(markFile), "agent-verify"), content: "abc" } }), "deny");
+  assert.equal(decide({ tool_name: "Write", tool_input: { file_path: "C:\\repo\\.git\\agent-verify", content: "abc" } }), "deny", "a Windows path to a mark is still a mark");
   assert.equal(bash("node scripts/checks/test-proof.mjs --mark"), "allow");
 });
 

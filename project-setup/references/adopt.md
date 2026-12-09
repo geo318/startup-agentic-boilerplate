@@ -74,7 +74,10 @@ import { spawnSync } from "node:child_process";
 const base = "origin/main"; // Replace with the confirmed default branch.
 const linters = ["biome", "oxlint"]; // Or ["eslint", "oxlint"]; lean: existing linter only.
 function run(command, args) {
-  const result = spawnSync(command, args, { encoding: "utf8" });
+  // On Windows a package binary is a .cmd file, which only a shell can start.
+  const result = process.platform === "win32"
+    ? spawnSync([command, ...args.map((arg) => `"${arg}"`)].join(" "), { encoding: "utf8", shell: true })
+    : spawnSync(command, args, { encoding: "utf8" });
   if (result.status !== 0) {
     console.error(result.stderr || result.stdout || result.error?.message);
     process.exit(result.status ?? 1);

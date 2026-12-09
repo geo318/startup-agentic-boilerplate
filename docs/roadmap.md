@@ -96,9 +96,9 @@ removed it.
       codebase (PR #27).
 - [ ] Add our own catch numbers, a 30-second GIF and an example repo to the README.
 - [x] Print a weekly catch summary from the guard log, with one ask for a star or feedback.
-- [ ] Add a Windows CI job. A first run on 2026-12-09 failed 29 of 131 tests: line endings on
-      checkout, test paths built from URLs, symlinks, and real path bugs in the guard's mark rule,
-      `token-audit` and `deps-audit`. Fix those first, then add the job.
+- [x] Add a Windows CI job. It found real bugs, now fixed: the guard did not read Windows
+      paths, `install` needed Developer Mode for its links, and `deps-audit`, `token-audit` and
+      the plugin build broke on `.cmd` files and backslashes.
 
 **Gate:** 100 stars, 10 outside users still have it on after two weeks, wrong blocks under 5%.
 If this gate is missed twice, treat the project as a portfolio piece and a source of consulting

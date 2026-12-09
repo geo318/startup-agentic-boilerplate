@@ -13,7 +13,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -82,6 +82,12 @@ const RENDER_FLAGS = {
 const REWRITES = [
   [/node \.agents\/skills\/navigation\/scripts\/measure\.mjs/g, 'node "${CLAUDE_SKILL_DIR}/scripts/measure.mjs"'],
 ];
+
+// Generated files are keyed by their path with forward slashes, on Windows too: with `\\` a
+// check would call every skill file stale, and a write would delete what it had just written.
+function relativePath(from, to) {
+  return relative(from, to).split(sep).join("/");
+}
 
 function json(value) {
   return `${JSON.stringify(value, null, 2)}\n`;
@@ -189,7 +195,7 @@ function expected() {
           // publishers, so `context: fork` is dropped: the plugin skill runs in the main context.
           text = text.replace(/^(---\n[\s\S]*?)^context:.*\n/m, "$1");
         }
-        files.set(`${base}/skills/${skill.name}/${relative(from, file)}`, text);
+        files.set(`${base}/skills/${skill.name}/${relativePath(from, file)}`, text);
       }
       const description = frontmatterDescription(readFileSync(join(from, "SKILL.md"), "utf8"));
       files.set(`${base}/.claude-plugin/plugin.json`, json(manifest(skill)));
@@ -295,7 +301,7 @@ function owned(files) {
   const present = new Set();
   for (const skill of SKILLS) {
     const dir = join(root, "plugins", skill.name, "skills");
-    if (existsSync(dir)) for (const file of walk(dir)) present.add(relative(root, file));
+    if (existsSync(dir)) for (const file of walk(dir)) present.add(relativePath(root, file));
   }
   for (const path of files.keys()) present.add(path);
   return present;

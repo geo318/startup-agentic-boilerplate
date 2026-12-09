@@ -108,6 +108,8 @@ test("guard observes by default, enforces in strict mode, and always asks before
   const key = `-----BEGIN ${"RSA PRIVATE"} KEY-----\n`;
   const edit = strict.call("guard", { tool_name: "Write", tool_input: { file_path: "a.ts", content: key } });
   assert.equal(JSON.parse(edit.stdout).hookSpecificOutput.permissionDecision, "deny");
+  const windowsPath = strict.call("guard", { tool_name: "Write", tool_input: { file_path: "C:\\repo\\.git\\agent-review", content: "abc" } });
+  assert.equal(JSON.parse(windowsPath.stdout).hookSpecificOutput.permissionDecision, "deny", "a Windows path to a mark is still a mark");
 
   const log = readFileSync(join(strict.dir, ".git/agent-guard.log"), "utf8");
   assert.match(log, /"rule":"no-verify","decision":"deny","mode":"strict"/);

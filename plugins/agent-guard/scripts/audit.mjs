@@ -206,7 +206,7 @@ async function readSession(file, since, totals) {
           command !== null
             ? checkBash(command, entry.cwd ?? "/", "main", side, true)
             : EDIT_TOOLS.has(item.name) || item.name === "MultiEdit"
-              ? checkEdit(String(input.file_path ?? ""), edits.filter((text) => typeof text === "string").join("\n"))
+              ? checkEdit(String(input.file_path ?? "").replaceAll("\\", "/"), edits.filter((text) => typeof text === "string").join("\n"))
               : String(item.name).startsWith("mcp__")
                 ? mcpDoor(item.name)
                 : [];

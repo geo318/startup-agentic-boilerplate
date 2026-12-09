@@ -6,11 +6,12 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { countingDisabled, EVENTS, FINGERPRINT_PATH, FINGERPRINT_SEARCH } from "../project-setup/scripts/usage-count.mjs";
 
-const cli = new URL("../bin/cli.mjs", import.meta.url).pathname;
-const scaffold = new URL("../project-setup/scripts/scaffold.mjs", import.meta.url).pathname;
-const answers = new URL("./fixtures/answers.json", import.meta.url).pathname;
+const cli = fileURLToPath(new URL("../bin/cli.mjs", import.meta.url));
+const scaffold = fileURLToPath(new URL("../project-setup/scripts/scaffold.mjs", import.meta.url));
+const answers = fileURLToPath(new URL("./fixtures/answers.json", import.meta.url));
 const temp = (prefix) => mkdtempSync(join(tmpdir(), prefix));
 
 let server;

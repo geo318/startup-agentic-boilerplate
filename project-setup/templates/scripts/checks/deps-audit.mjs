@@ -30,7 +30,11 @@ function main() {
     return;
   }
   const [, command, args] = audit;
-  const result = spawnSync(command, args, { stdio: "inherit" });
+  // On Windows npm and pnpm are .cmd files, which only a shell can start.
+  const result =
+    process.platform === "win32"
+      ? spawnSync([command, ...args].join(" "), { stdio: "inherit", shell: true })
+      : spawnSync(command, args, { stdio: "inherit" });
   process.exit(result.status ?? 1);
 }
 

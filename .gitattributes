@@ -1,0 +1,2 @@
+# One line ending everywhere: tests and the generated plugin copies compare files byte for byte.
+* text=auto eol=lf
