@@ -12,8 +12,13 @@
 //   sync     `sync` applied (not --dry-run)
 //
 // Never counted: CI, test runs, a git checkout of this repo, DO_NOT_TRACK=1,
-// AGENTIC_BOILERPLATE_COUNT=0, or a machine where the one-time notice could not be recorded as shown. The request runs in a detached process, so
-// it never slows or fails the command. Runs under both Node and Bun; no dependencies.
+// AGENTIC_BOILERPLATE_TELEMETRY_DISABLED=1, AGENTIC_BOILERPLATE_COUNT=0, a command run with
+// --no-count, or a machine where the one-time notice could not be recorded as shown. The request
+// runs in a detached process, so it never slows or fails the command. Runs under both Node and
+// Bun; no dependencies.
+//
+// Public projects can also be counted with no request at all: every rendered project commits
+// docs/archive/project-setup.lock.json, and GitHub code search finds that path (FINGERPRINT_SEARCH).
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
@@ -26,6 +31,11 @@ const REPO = "geo318/startup-agentic-boilerplate";
 const DOWNLOADS = `https://github.com/${REPO}/releases/download/counters`;
 const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/tags/counters`;
 const TIMEOUT_MS = 5000;
+
+// The lock file scaffold.mjs writes into every project. Searching GitHub for its path lists the
+// public repositories that were set up with this package.
+export const FINGERPRINT_PATH = "docs/archive/project-setup.lock.json";
+export const FINGERPRINT_SEARCH = `https://github.com/search?q=${encodeURIComponent(`path:${FINGERPRINT_PATH}`)}&type=code`;
 
 export const EVENTS = ["user", "install", "setup", "sync"];
 
@@ -45,7 +55,7 @@ const CI_VARS = [
 const isSet = (value) => value !== undefined && value !== "" && value !== "0" && value !== "false";
 
 export function countingDisabled(env = process.env) {
-  if (isSet(env.DO_NOT_TRACK)) return true;
+  if (isSet(env.DO_NOT_TRACK) || isSet(env.AGENTIC_BOILERPLATE_TELEMETRY_DISABLED)) return true;
   if (env.AGENTIC_BOILERPLATE_COUNT === "0" || env.AGENTIC_BOILERPLATE_COUNT === "false") return true;
   return CI_VARS.some((name) => isSet(env[name]));
 }

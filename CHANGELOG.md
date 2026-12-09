@@ -40,6 +40,9 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   to a file on this repo's `counters` release; GitHub's public download count is the record.
   A notice is shown once per machine. Off in CI, in tests and with `DO_NOT_TRACK=1`.
   `agentic-boilerplate stats` prints the totals. See the README, "Anonymous install counts".
+  `AGENTIC_BOILERPLATE_TELEMETRY_DISABLED=1` and a `--no-count` flag on `install` and `sync` turn
+  it off as well. `stats` also links a GitHub code search for `docs/archive/project-setup.lock.json`,
+  which lists public projects without any request.
 - The `project-setup` plugin's README says which hosts the usage count contacts (`github.com`,
   redirected to `githubusercontent.com`) and what is sent: nothing.
 - Plugins carry a listing icon, and their manifests and skill frontmatter match what the Claude

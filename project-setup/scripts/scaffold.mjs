@@ -47,6 +47,7 @@ function parseArgs(argv) {
     force: false,
     dryRun: false,
     sync: false,
+    noCount: false,
     answers: undefined,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -61,12 +62,14 @@ function parseArgs(argv) {
       args.dryRun = true;
     } else if (arg === "--sync") {
       args.sync = true;
+    } else if (arg === "--no-count") {
+      args.noCount = true;
     } else {
       throw new Error(`unknown argument: ${arg}`);
     }
   }
   if (!args.answers) {
-    throw new Error("usage: scaffold.mjs --answers <file> [--target <dir>] [--force] [--dry-run] [--sync]");
+    throw new Error("usage: scaffold.mjs --answers <file> [--target <dir>] [--force] [--dry-run] [--sync] [--no-count]");
   }
   if (args.sync && args.force) {
     throw new Error("--sync and --force are exclusive: --sync never overwrites local edits");
@@ -468,7 +471,7 @@ function main() {
       : "\nNext: replace every <!-- FILL: … --> marker, then run scripts/checks/docs-check.mjs.",
   );
   // Anonymous usage count (see usage-count.mjs): a project's first render, and each applied sync.
-  if (!args.dryRun && (args.sync || firstRender)) {
+  if (!args.dryRun && !args.noCount && (args.sync || firstRender)) {
     count(args.sync ? "sync" : "setup");
   }
 }

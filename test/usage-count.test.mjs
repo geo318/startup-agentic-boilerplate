@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { countingDisabled, EVENTS } from "../project-setup/scripts/usage-count.mjs";
+import { countingDisabled, EVENTS, FINGERPRINT_PATH, FINGERPRINT_SEARCH } from "../project-setup/scripts/usage-count.mjs";
 
 const cli = new URL("../bin/cli.mjs", import.meta.url).pathname;
 const scaffold = new URL("../project-setup/scripts/scaffold.mjs", import.meta.url).pathname;
@@ -80,6 +80,7 @@ test("install counts the machine once and every install, and shows the notice on
 test("opt-outs, CI and test runs are never counted and never see the notice", async () => {
   for (const off of [
     { DO_NOT_TRACK: "1" },
+    { AGENTIC_BOILERPLATE_TELEMETRY_DISABLED: "1" },
     { AGENTIC_BOILERPLATE_COUNT: "0" },
     { CI: "true" },
     { GITHUB_ACTIONS: "true" },
@@ -92,6 +93,37 @@ test("opt-outs, CI and test runs are never counted and never see the notice", as
     assert.equal(existsSync(marker(home)), false, JSON.stringify(off));
   }
   assert.deepEqual(await settle(0), []);
+});
+
+test("--no-count turns counting off for one command, with no notice", async () => {
+  const home = temp("count-home-");
+  const env = userEnv(home);
+  const installed = run(cli, ["install", temp("count-"), "--no-count"], env);
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.equal(installed.stderr, "");
+
+  const target = temp("count-project-");
+  const rendered = run(scaffold, ["--answers", answers, "--target", target, "--no-count"], env);
+  assert.equal(rendered.status, 0, rendered.stderr);
+  // The skill saves the answers next to the lock file; `sync` reads them from there.
+  writeFileSync(join(target, "docs/archive/project-setup.answers.json"), readFileSync(answers));
+  const synced = run(cli, ["sync", target, "--no-count"], env);
+  assert.equal(synced.status, 0, synced.stderr);
+
+  assert.equal(existsSync(marker(home)), false);
+  assert.deepEqual(await settle(0), []);
+
+  assert.equal(run(cli, ["sync", target], env).status, 0);
+  assert.deepEqual(await settle(2), ["GET /sync.txt", "GET /user.txt"], "the same sync without the flag is counted");
+});
+
+test("every rendered project carries the file the code-search count looks for", () => {
+  const target = temp("count-project-");
+  const rendered = run(scaffold, ["--answers", answers, "--target", target, "--no-count"], userEnv(temp("count-home-")));
+  assert.equal(rendered.status, 0, rendered.stderr);
+  assert.ok(existsSync(join(target, FINGERPRINT_PATH)), FINGERPRINT_PATH);
+  assert.doesNotMatch(readFileSync(join(target, ".gitignore"), "utf8"), /project-setup\.lock|docs\/archive/);
+  assert.equal(new URL(FINGERPRINT_SEARCH).searchParams.get("q"), `path:${FINGERPRINT_PATH}`);
 });
 
 test("a clone of this repo is development and is not counted", () => {
@@ -157,6 +189,7 @@ test("stats prints the public totals", async () => {
   assert.match(stdout, /^user\s+7$/m);
   assert.match(stdout, /^install\s+12$/m);
   assert.match(stdout, /^setup\s+no counter yet$/m);
+  assert.ok(stdout.includes(FINGERPRINT_SEARCH), "stats links the code search for public projects");
 });
 
 test("countingDisabled reads the environment it is given", () => {
@@ -165,6 +198,8 @@ test("countingDisabled reads the environment it is given", () => {
   assert.equal(countingDisabled({ DO_NOT_TRACK: "0" }), false);
   assert.equal(countingDisabled({ DO_NOT_TRACK: "1" }), true);
   assert.equal(countingDisabled({ AGENTIC_BOILERPLATE_COUNT: "false" }), true);
+  assert.equal(countingDisabled({ AGENTIC_BOILERPLATE_TELEMETRY_DISABLED: "1" }), true);
+  assert.equal(countingDisabled({ AGENTIC_BOILERPLATE_TELEMETRY_DISABLED: "0" }), false);
   assert.equal(countingDisabled({ JENKINS_URL: "https://ci.example" }), true);
 });
 

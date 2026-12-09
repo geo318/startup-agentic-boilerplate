@@ -149,10 +149,11 @@ npm download numbers include mirrors, bots and CI, so they can't show how many p
 
 Each count is one request for a small file on this repo's [`counters` release](https://github.com/geo318/startup-agentic-boilerplate/releases/tag/counters), and GitHub's public download count for that file is the whole record. The request has no query, body or identifier. Nothing about you, your machine or your project is sent beyond what any HTTPS request to github.com carries. The source is [`usage-count.mjs`](project-setup/scripts/usage-count.mjs).
 
-- **Turn it off:** set `DO_NOT_TRACK=1` (or `AGENTIC_BOILERPLATE_COUNT=0`).
+- **Turn it off:** set `DO_NOT_TRACK=1` or `AGENTIC_BOILERPLATE_TELEMETRY_DISABLED=1` (`AGENTIC_BOILERPLATE_COUNT=0` works too), or add `--no-count` to one `install` or `sync` command.
 - **Never counted:** CI, test runs, dry runs, and a git clone of this repo.
 - **First run:** a two-line notice is printed once per machine. If that can't be recorded, nothing is counted.
 - **See the totals:** `npx agentic-boilerplate stats`. They are public.
+- **Public projects:** every project this sets up commits `docs/archive/project-setup.lock.json`. If your repository is public, a [GitHub code search for that path](https://github.com/search?q=path%3Adocs%2Farchive%2Fproject-setup.lock.json&type=code) finds it, the same as any other file. That involves no request from your machine.
 
 ## 🤝 Works with
 
@@ -187,7 +188,7 @@ install.sh              install from a clone (--link for live edits)
 - **Try a template change:** render with `node project-setup/scripts/scaffold.mjs --answers a.json --target /tmp/x`, stand in for the agent's prose with `grep -rl --null '<!-- FILL:' /tmp/x | xargs -0 perl -0pi -e 's/<!-- FILL:.*?-->/Fixture./gs'`, then run `node /tmp/x/scripts/checks/docs-check.mjs --root /tmp/x`
 - **Token audit:** `node project-setup/scripts/token-audit.mjs --target <repo> --harness claude|codex|all`
 - **Release:** merge to `main`, then on an up-to-date `main` commit a `CHANGELOG.md` entry, then run `npm version patch && git push --follow-tags` (the `version` script regenerates the plugin manifests so they carry the new version). CI publishes the tag only if its commit is on `main`. Then publish a GitHub Release for the tag with the changelog entry as its notes.
-- **Usage counts:** `npx agentic-boilerplate stats` prints the totals. The `counters` release is created by the "Usage counters" workflow the first time it reaches `main`; never delete or re-upload its files, because that resets the counts. Set `DO_NOT_TRACK=1` in your own shell so your installs in other projects aren't counted. Work in a clone of this repo is never counted.
+- **Usage counts:** `npx agentic-boilerplate stats` prints the totals and a GitHub code-search link that lists public projects by their lock file (a second count that needs no request). The `counters` release is created by the "Usage counters" workflow the first time it reaches `main`; never delete or re-upload its files, because that resets the counts. Set `DO_NOT_TRACK=1` in your own shell so your installs in other projects aren't counted. Work in a clone of this repo is never counted.
 - **Install from a clone:** `./install.sh --global --link`, so edits here apply immediately.
 
 The skill can report setup bugs it hits back upstream (`auto`, `ask` or `off`, default `ask`), using synthetic examples with project data redacted. See [upstream reporting](project-setup/references/upstream-reporting.md).
