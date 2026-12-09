@@ -22,5 +22,15 @@
     "url": "git+https://github.com/geo318/startup-agentic-boilerplate.git"
   },
   "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "funding": [
+    {
+      "type": "github",
+      "url": "https://github.com/sponsors/geo318"
+    },
+    {
+      "type": "buymeacoffee",
+      "url": "https://buymeacoffee.com/geo318"
+    }
+  ],
   "license": "MIT"
 }

@@ -5,6 +5,9 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
+- README rewritten around the gate, with two start paths (new project, existing JS/TS codebase)
+  and an optional code-graph MCP for large repos. Sponsor links in `.github/FUNDING.yml` and
+  `package.json` `funding`.
 - Claude Code plugins. `/plugin marketplace add geo318/startup-agentic-boilerplate`, then
   `/plugin install agentic-boilerplate@agentic-boilerplate` for everything, or one of
   `agent-guard`, `project-setup`, `navigation`, `page-load`, `skeleton`, `data-access-audit`,

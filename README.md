@@ -2,47 +2,47 @@
 
 # 🤖 Agentic Boilerplate
 
-**Turn a product plan into a repo that coding agents can actually build in.**
+**Your coding agent works from true context, and unproven work gets sent back before it reaches you.**
 
 [![npm](https://img.shields.io/npm/v/@geo318/agentic-boilerplate?color=cb3837&logo=npm)](https://www.npmjs.com/package/@geo318/agentic-boilerplate)
 [![CI](https://github.com/geo318/startup-agentic-boilerplate/actions/workflows/ci.yml/badge.svg)](https://github.com/geo318/startup-agentic-boilerplate/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![node](https://img.shields.io/badge/node-%E2%89%A522-339933?logo=node.js&logoColor=white)
 ![works with](https://img.shields.io/badge/works%20with-Claude%20Code%20·%20Codex%20·%20any%20agent-6b4fbb)
+[![GitHub Sponsors](https://img.shields.io/badge/sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/geo318)
+[![Buy Me a Coffee](https://img.shields.io/badge/buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/geo318)
 
-[Quick start](#-quick-start) · [What you get](#-what-you-get) · [Staying up to date](#-staying-up-to-date) · [Release notes](CHANGELOG.md)
+[The gate](#-the-gate) · [New project](#-start-a-new-project) · [Existing codebase](#%EF%B8%8F-bring-it-to-an-existing-codebase) · [Roadmap](docs/roadmap.md) · [Release notes](CHANGELOG.md)
 
 </div>
 
 ---
 
-## Why
+Coding agents are fast, but they work blind and they say "done" too early. They start every session from zero, guess where code goes, trust docs that went stale, and hand back work that never had a passing test run.
 
-Coding agents are fast, but in a bare repo they work blind:
+This project fixes both halves with one setup:
 
-- 🧠 **They forget everything.** Every session starts from zero, and you re-explain the product, the stack and the rules.
-- 🧭 **They guess.** Where does this code go? Which library do we use? They don't know, so each session invents its own answer.
-- ✅ **They say "done" without proof.** Nothing checks that tests ran, the docs still match the code, or the architecture held.
-- 📉 **Docs rot.** Whatever context you wrote goes stale the moment the code moves, and the agent trusts it anyway.
-- 🔁 **Every project starts from scratch.** You rebuild the same rules, hooks and CI by hand, a little differently each time.
+1. **True context.** A short `AGENTS.md` and a routed `context/` doc set tell the agent what the product is, where things go and what's next. `docs-check` fails the build when those docs drift from the code, so the agent never trusts a stale map.
+2. **A gate it can't talk its way past.** Hooks and CI check the work with exit codes, not with the agent's word. Failures go straight back to the agent in the same turn.
 
-## What it does
+## 🚧 The gate
 
-One skill, `project-setup`, reads your plan and sets up the repo so any agent knows **what the product is, where things go, what's next, and how to prove its work.**
+| Check | When it runs | What it catches |
+| --- | --- | --- |
+| **Stop hook** (Claude Code) | Every time the agent tries to hand back | Lint and typecheck failures on changed code, broken docs, and no passing test run after the last code edit. It reads the session transcript instead of trusting the agent's claim, and sends failures back with exit code 2 |
+| **Guard** (Claude Code, PreToolUse) | Before each tool call | `--no-verify`, credentials pasted into edits, reads of real `.env` files. Asks before a push to the default branch, a force push or a publish |
+| **Pre-PR gate** | Before `gh pr create` | Opening a PR without `/review` recorded on the exact commit, or without `/security-audit` when the diff touches routes, auth, migrations, uploads or webhooks |
+| **`docs-check`** | Stop hook, git hooks, CI | Dead links, leftover placeholders, oversized docs, undocumented dependencies |
+| **Git hooks and CI** | Commit, push, PR | Branch and commit rules, tests, dependency audit |
+| **Merge gate** | Every PR | Blocks the merge while the PR carries `do-not-merge`, which agents add when local checks weren't run or weren't green |
 
-| Problem | What the setup gives you |
-| --- | --- |
-| Agents forget | `AGENTS.md` plus a routed `context/` doc set: the product, glossary, code map and architecture, loaded only when needed |
-| Agents guess | Invariants, code standards and a "where do I change X?" map, with scoped rules per app |
-| No proof of done | Git hooks, CI with a merge gate, and a required check run before handoff (in Claude Code, a stop hook sends failures back to the agent automatically) |
-| Docs rot | `docs-check` fails on dead links, leftover placeholders, oversized docs and undocumented dependencies |
-| No plan | A build plan with milestones and a progress tracker that records dated evidence |
-| Lost sessions | A `remember` skill that saves and restores a handoff between sessions |
-| Same setup every time | One command, one template source, and **sync** to roll improvements into every project |
+The honest version: the Stop hook *catches* unproven handoffs, it doesn't make them impossible. It sends work back once per turn, and if it can't read the transcript it skips the test check (pre-push and CI still run). Other agents (Codex and the rest) get the git hooks, CI and merge gate, but not the in-session hooks yet.
 
-Structure is rendered **deterministically** by a script with no dependencies. Only the prose that needs judgement is written by the agent, from your plan, and the checks fail until it's all filled in.
+> The guard, the pre-PR gate and the transcript test check are on `main` and ship in the next npm release. See [Unreleased](CHANGELOG.md#unreleased).
 
-## 🚀 Quick start
+## 🚀 Start a new project
+
+For a startup or side project that begins from a plan.
 
 ```bash
 npm i -D @geo318/agentic-boilerplate   # pin it in your project
@@ -58,11 +58,31 @@ $project-setup ./plan.md        # Codex
 
 The agent reads the plan and asks only what it can't infer (preset, tenancy, code skeleton, forge). It shows one summary to confirm, then renders and fills everything, runs the checks, and hands off with your first `/architect` task.
 
+Structure is rendered **deterministically** by a script with no dependencies. Only the prose that needs judgement is written by the agent, from your plan, and the checks fail until it's all filled in.
+
 The skill is a symlink into `node_modules`, so `npm update` updates it too, and it works for teammates after `npm install` as long as you commit both links (`.agents/skills/project-setup` and `.claude/skills/project-setup`).
 
 > Want it in every project? `npx @geo318/agentic-boilerplate install --global`
 
-## 📦 What you get
+## 🏗️ Bring it to an existing codebase
+
+For a team letting agents into code that already works. Today this covers **existing JavaScript and TypeScript codebases**; other languages are on the [roadmap](docs/roadmap.md).
+
+Install it the same way and run `/project-setup`; with no plan, the repo's README and your answers stand in for one. It inventories the repo first (package manager, apps, frameworks, linter, hooks, CI, agent docs) and **fits around it** instead of reshaping it:
+
+- Your linter, hooks and CI stay; the new checks are added alongside them.
+- Lint and `fallow audit` judge **only changed code**, the Stop hook skips typecheck, so existing lint and structure debt doesn't block you. Full test, typecheck and docs checks still run, so fix those first.
+- The guard starts in **watch-only mode**: it logs what it would have blocked, and `node scripts/checks/agent-guard.mjs --report` shows the counts, so you can switch to strict after a clean week.
+- Existing `AGENTS.md`, `CLAUDE.md` and `.claude/settings.json` are merged, never overwritten.
+- `context/plans/adoption.md` records the debt you started with and optional moves toward the defaults.
+
+**Large repos: add a code graph (optional).** The context docs say where things go; a code-graph MCP server lets the agent look up callers, imports and symbols without reading half the repo. This project doesn't build one. We suggest [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) (MIT), with [repo-graph](https://github.com/James-Chahwan/repo-graph) as an alternative. Add it to your agent's MCP config next to the setup.
+
+## 🧩 Claude Code plugin
+
+A Claude Code plugin that installs the guard, the gate and the skills with one `/plugin install` is in progress. Until it lands, use the npm install above. Progress is tracked in the [roadmap](docs/roadmap.md).
+
+## 📦 Everything the setup renders
 
 | Area | Files | What it's for |
 | --- | --- | --- |
@@ -90,15 +110,6 @@ Files are gated by flags (UI, Next.js, DB, auth, multi-tenant, AI, jobs, GitHub,
 | Workflow skills | all | `remember`, `sweep` |
 | fallow config | ✅ | — |
 
-## 🏗️ Existing projects
-
-The same command works in a repo that already has code. It inventories the repo first (package manager, apps, frameworks, linter, hooks, CI, agent docs) and **fits around it** instead of reshaping it:
-
-- Your linter, hooks and CI stay; the new checks are added alongside them.
-- Lint and `fallow audit` judge **only changed code**, so existing lint and structure debt doesn't block you. Full test, typecheck and docs checks still run, so fix those first.
-- Existing `AGENTS.md`, `CLAUDE.md` and `.claude/settings.json` are merged, never overwritten.
-- `context/plans/adoption.md` records the debt you started with and optional moves toward the defaults.
-
 ## 🔄 Staying up to date
 
 Templates improve over time. Pull the improvements into any project:
@@ -121,6 +132,14 @@ Changes are listed in the [release notes](CHANGELOG.md).
 ## 🤝 Works with
 
 **Claude Code**, **Codex**, or any agent that can read Markdown and run shell commands. `.agents/skills/` is the canonical location, and Claude gets symlinks in `.claude/skills/`. Requires **Node 22+** (or Bun) and Git.
+
+## ⭐ Help it grow
+
+This is a one-person project, and feedback from outside is what it needs most.
+
+- **Star the repo** if it caught something for you. It's how other people find it.
+- **Tell me what broke or what it missed** in an [issue](https://github.com/geo318/startup-agentic-boilerplate/issues). A wrong block is a bug.
+- **Sponsor it** on [GitHub Sponsors](https://github.com/sponsors/geo318) or [Buy Me a Coffee](https://buymeacoffee.com/geo318) if it saves you time.
 
 ---
 
