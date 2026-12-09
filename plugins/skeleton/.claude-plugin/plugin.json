@@ -1,0 +1,21 @@
+{
+  "name": "skeleton",
+  "version": "0.1.11",
+  "description": "Loading states that are the page itself, so nothing jumps when data arrives.",
+  "author": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "repository": "https://github.com/geo318/startup-agentic-boilerplate",
+  "license": "MIT",
+  "keywords": [
+    "loading-states",
+    "skeleton",
+    "react",
+    "ux"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

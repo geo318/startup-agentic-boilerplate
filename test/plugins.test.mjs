@@ -1,0 +1,166 @@
+// The Claude Code plugins: generated files stay in sync with the templates, the marketplace points
+// at real plugins, and the agent-guard hooks decide by mode and read commands from package.json.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const gate = join(root, "plugins/agent-guard/scripts/gate.mjs");
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+
+function walk(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    return entry.isDirectory() ? walk(full) : [full];
+  });
+}
+
+test("generated plugins match the templates and the package version", () => {
+  const check = spawnSync(process.execPath, [join(root, "scripts/build-plugins.mjs"), "--check"], { encoding: "utf8" });
+  assert.equal(check.status, 0, check.stderr);
+});
+
+test("every marketplace entry is a plugin folder with a matching manifest and no symlinks", () => {
+  const marketplace = JSON.parse(readFileSync(join(root, ".claude-plugin/marketplace.json"), "utf8"));
+  const names = marketplace.plugins.map((entry) => entry.name);
+  assert.equal(new Set(names).size, names.length);
+  for (const entry of marketplace.plugins) {
+    const dir = join(root, entry.source);
+    const manifest = JSON.parse(readFileSync(join(dir, ".claude-plugin/plugin.json"), "utf8"));
+    assert.equal(manifest.name, entry.name);
+    assert.equal(manifest.version, pkg.version);
+    assert.ok(existsSync(join(dir, "README.md")), `${entry.name} needs a README for the directory`);
+    for (const file of walk(dir)) {
+      assert.ok(!lstatSync(file).isSymbolicLink(), `${file} is a symlink`);
+      assert.doesNotMatch(file, /\.DS_Store$/);
+    }
+    for (const dependency of manifest.dependencies ?? []) {
+      assert.ok(names.includes(dependency), `${entry.name} depends on unknown ${dependency}`);
+    }
+  }
+  const skills = walk(join(root, "plugins")).filter((file) => file.endsWith(".md") || file.endsWith(".mjs"));
+  for (const file of skills) {
+    assert.doesNotMatch(readFileSync(file, "utf8"), /\{\{[#/A-Z]/, `${file} has an unrendered placeholder`);
+  }
+  const hooks = JSON.parse(readFileSync(join(root, "plugins/agent-guard/hooks/hooks.json"), "utf8"));
+  for (const matchers of Object.values(hooks.hooks)) {
+    for (const hook of matchers.flatMap((matcher) => matcher.hooks)) {
+      assert.equal(hook.command, "node");
+      const script = hook.args[0].replace("${CLAUDE_PLUGIN_ROOT}", join(root, "plugins/agent-guard"));
+      assert.ok(existsSync(script), script);
+    }
+  }
+});
+
+function project({ scripts = {}, own, pnpm = true } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "plugin-gate-"));
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "fixture", scripts }));
+  if (pnpm) {
+    writeFileSync(join(dir, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
+  }
+  writeFileSync(join(dir, "lint.mjs"), "");
+  if (own) {
+    mkdirSync(join(dir, ".claude"));
+    writeFileSync(join(dir, ".claude/agent-guard.json"), JSON.stringify(own));
+  }
+  git("init", "-q", "-b", "main");
+  git("add", ".");
+  git("commit", "-qm", "fixture");
+  git("checkout", "-qb", "feat/work");
+  const call = (mode, payload, env = {}) =>
+    spawnSync(process.execPath, [gate, mode], {
+      cwd: dir,
+      input: JSON.stringify({ cwd: dir, ...payload }),
+      encoding: "utf8",
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_PLUGIN_OPTION_MODE: "", ...env },
+    });
+  const decide = (command, env) => {
+    const result = call("guard", { tool_name: "Bash", tool_input: { command } }, env);
+    assert.equal(result.status, 0, result.stderr);
+    const output = result.stdout === "" ? {} : JSON.parse(result.stdout);
+    return output.hookSpecificOutput?.permissionDecision ?? (output.systemMessage ? "observed" : "allow");
+  };
+  return { dir, git, call, decide };
+}
+
+test("guard observes by default, enforces in strict mode, and always asks before pushing to the default branch", () => {
+  const observe = project();
+  assert.equal(observe.decide("git commit --no-verify -m wip"), "observed");
+  assert.equal(observe.decide("cat .env"), "observed");
+  assert.equal(observe.decide("git push origin main"), "ask");
+  assert.equal(observe.decide("git push --force origin feat/work"), "ask");
+  assert.equal(observe.decide("git push origin feat/work"), "allow");
+  assert.equal(observe.decide("git commit --no-verify -m wip", { CLAUDE_PLUGIN_OPTION_MODE: "strict" }), "deny");
+
+  const strict = project({ own: { mode: "strict", defaultBranch: "trunk" } });
+  assert.equal(strict.decide("git commit -nm wip"), "deny");
+  assert.equal(strict.decide("git push origin main"), "allow", "the configured default branch wins");
+  assert.equal(strict.decide("git push origin trunk"), "ask");
+  assert.equal(strict.decide("git commit --no-verify", { CLAUDE_PLUGIN_OPTION_MODE: "observe" }), "deny", "the project file wins");
+  const key = `-----BEGIN ${"RSA PRIVATE"} KEY-----\n`;
+  const edit = strict.call("guard", { tool_name: "Write", tool_input: { file_path: "a.ts", content: key } });
+  assert.equal(JSON.parse(edit.stdout).hookSpecificOutput.permissionDecision, "deny");
+
+  const log = readFileSync(join(strict.dir, ".git/agent-guard.log"), "utf8");
+  assert.match(log, /"rule":"no-verify","decision":"deny","mode":"strict"/);
+  const report = spawnSync(process.execPath, [gate, "report"], { cwd: strict.dir, encoding: "utf8" });
+  assert.match(report.stdout, /no-verify deny \(strict\)/);
+});
+
+test("guard and stop step aside when the project carries its own copy", () => {
+  const { dir, decide, call } = project({ own: { mode: "strict" }, scripts: { lint: "node -e process.exit(1)" } });
+  mkdirSync(join(dir, "scripts/checks"), { recursive: true });
+  writeFileSync(join(dir, "scripts/checks/agent-guard.mjs"), "");
+  writeFileSync(join(dir, "scripts/checks/agent-stop.mjs"), "");
+  assert.equal(decide("git commit --no-verify"), "allow");
+  writeFileSync(join(dir, "app.ts"), "export const a = 1;\n");
+  assert.equal(call("stop", {}).status, 0);
+});
+
+test("stop runs package.json lint, sends failures back only in strict mode, and caches a green tree", () => {
+  const scripts = { lint: "node lint.mjs", test: "vitest run" };
+  // npm, so CI needs no other package manager.
+  const strict = project({ scripts, own: { mode: "strict" }, pnpm: false });
+  writeFileSync(join(strict.dir, "app.ts"), "export const a = 1;\n");
+  assert.equal(strict.call("stop", {}).status, 0, "no lint failure, no transcript");
+  writeFileSync(join(strict.dir, "lint.mjs"), 'console.error("lint broke"); process.exit(3);\n');
+  const failed = strict.call("stop", {});
+  assert.equal(failed.status, 2);
+  assert.match(failed.stderr, /\$ npm run lint\n[\s\S]*lint broke/);
+  assert.equal(strict.call("stop", { stop_hook_active: true }).status, 0, "never loops");
+
+  const observe = project({ scripts, pnpm: false });
+  writeFileSync(join(observe.dir, "lint.mjs"), "process.exit(3);\n");
+  writeFileSync(join(observe.dir, "app.ts"), "export const a = 1;\n");
+  const watched = observe.call("stop", {});
+  assert.equal(watched.status, 0);
+  assert.match(JSON.parse(watched.stdout).systemMessage, /would have sent the agent back: lint/);
+});
+
+test("stop reads the transcript for a passing pnpm test run after the last code edit", () => {
+  const { dir, call } = project({ scripts: { test: "vitest run" }, own: { mode: "strict" } });
+  writeFileSync(join(dir, "app.ts"), "export const a = 1;\n");
+  const use = (id, name, input) => ({ message: { content: [{ type: "tool_use", id, name, input }] } });
+  const result = (id, isError) => ({ message: { content: [{ type: "tool_result", tool_use_id: id, is_error: isError }] } });
+  const transcript = (entries) => {
+    const path = join(mkdtempSync(join(tmpdir(), "transcript-")), "t.jsonl");
+    writeFileSync(path, entries.map((entry) => JSON.stringify(entry)).join("\n"));
+    return path;
+  };
+  const edit = [use("e1", "Edit", { file_path: join(dir, "app.ts") }), result("e1", false)];
+  const untested = call("stop", { transcript_path: transcript(edit) });
+  assert.equal(untested.status, 2);
+  assert.match(untested.stderr, /No passing `pnpm test` run/);
+  const piped = [...edit, use("t1", "Bash", { command: "pnpm test | tail" }), result("t1", false)];
+  assert.equal(call("stop", { transcript_path: transcript(piped) }).status, 2);
+  const tested = [...edit, use("t2", "Bash", { command: "pnpm run test -- app" }), result("t2", false)];
+  assert.equal(call("stop", { transcript_path: transcript(tested) }).status, 0);
+});

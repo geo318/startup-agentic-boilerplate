@@ -1,0 +1,21 @@
+{
+  "name": "data-access-audit",
+  "version": "0.1.11",
+  "description": "Measures what each request costs: queries, round trips, N+1, waterfalls and cold starts.",
+  "author": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "repository": "https://github.com/geo318/startup-agentic-boilerplate",
+  "license": "MIT",
+  "keywords": [
+    "database",
+    "performance",
+    "audit",
+    "n+1"
+  ],
+  "network": {
+    "hosts": []
+  }
+}

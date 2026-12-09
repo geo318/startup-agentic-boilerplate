@@ -5,6 +5,14 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
+- Claude Code plugins. `/plugin marketplace add geo318/startup-agentic-boilerplate`, then
+  `/plugin install agentic-boilerplate@agentic-boilerplate` for everything, or one of
+  `agent-guard`, `project-setup`, `navigation`, `page-load`, `skeleton`, `data-access-audit`,
+  `security-audit` on its own. `agent-guard` carries the guard and Stop checks for any repo: it
+  reads lint, typecheck and test commands from `package.json`, starts in observe mode, and steps
+  aside in projects that have their own copy in `scripts/checks/`. The skill plugins are built
+  from the templates by `node scripts/build-plugins.mjs`; CI fails when they drift.
+
 - Add a Claude Code PreToolUse guard (`scripts/checks/agent-guard.mjs`). It denies `--no-verify`,
   credentials in edits, and reads of real `.env` files. It asks before a push to the default
   branch or a force push. It judges git state in the worktree the command runs in.

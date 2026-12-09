@@ -1,0 +1,319 @@
+#!/usr/bin/env node
+// Builds the Claude Code plugins and the marketplace from the templates, so each skill has one
+// source: project-setup/templates/.agents/skills/. Run after changing a skill or the version.
+//
+//   node scripts/build-plugins.mjs           write plugins/, project-setup/.claude-plugin/ and
+//                                            .claude-plugin/marketplace.json
+//   node scripts/build-plugins.mjs --check   exit 1 if any of them is out of date (CI runs this)
+//
+// Hand-written, not generated: plugins/agent-guard/{scripts,hooks,skills,README.md}.
+// The plugin directory rejects symlinks, so skills are copied, not linked.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const version = pkg.version;
+const repo = "https://github.com/geo318/startup-agentic-boilerplate";
+const author = { name: "Giorgi Lomidze", url: "https://github.com/geo318" };
+const MARKETPLACE = "agentic-boilerplate";
+const BUNDLE = "agentic-boilerplate";
+
+// Skills that stand on their own outside a project-setup project. Each becomes a plugin.
+const SKILLS = [
+  {
+    name: "navigation",
+    summary: "Instant, calm in-app navigation: one loading step, no layout shift, measured frame by frame.",
+    keywords: ["navigation", "performance", "react", "nextjs", "ux"],
+  },
+  {
+    name: "page-load",
+    summary: "Fast Next.js pages: static shells, deferred third parties, LCP rules and CI bundle budgets.",
+    keywords: ["nextjs", "performance", "web-vitals", "lcp"],
+  },
+  {
+    name: "skeleton",
+    summary: "Loading states that are the page itself, so nothing jumps when data arrives.",
+    keywords: ["loading-states", "skeleton", "react", "ux"],
+  },
+  {
+    name: "data-access-audit",
+    summary: "Measures what each request costs: queries, round trips, N+1, waterfalls and cold starts.",
+    keywords: ["database", "performance", "audit", "n+1"],
+  },
+  {
+    name: "security-audit",
+    summary: "Audits untrusted input and exposure: injection, uploads, sessions, headers, config and advisories.",
+    keywords: ["security", "audit", "owasp"],
+  },
+];
+
+const GUARD = {
+  name: "agent-guard",
+  summary:
+    "Hooks that stop a coding agent from bypassing git hooks, leaking secrets or reading .env, and check lint, types and a real test run before it says done. Watch-only until you turn on strict mode.",
+  keywords: ["hooks", "guardrails", "stop-hook", "testing", "safety"],
+};
+
+const SETUP = {
+  name: "project-setup",
+  summary:
+    "Turns a product plan, or an existing JS/TS codebase, into a repo coding agents can build in: rules, context docs, checks, hooks and CI.",
+  keywords: ["scaffold", "agents-md", "context", "boilerplate", "ci"],
+};
+
+// Render flags: every skill on, Claude-specific lines that point at a project's own scripts off.
+const RENDER_FLAGS = {
+  TYPESCRIPT: true,
+  HAS_UI: true,
+  NEXTJS: true,
+  HAS_DB: true,
+  GITHUB: false,
+  CLAUDE_CODE: false,
+  LEAN: false,
+};
+
+// Paths inside a rendered project that point into the skill itself.
+const REWRITES = [
+  [/node \.agents\/skills\/navigation\/scripts\/measure\.mjs/g, 'node "${CLAUDE_SKILL_DIR}/scripts/measure.mjs"'],
+];
+
+function json(value) {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+function walk(dir) {
+  const files = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...walk(full));
+    else if (entry.isFile()) files.push(full);
+  }
+  return files;
+}
+
+function renderSkills() {
+  const target = mkdtempSync(join(tmpdir(), "build-plugins-"));
+  const answers = JSON.parse(readFileSync(join(root, "test/fixtures/answers.json"), "utf8"));
+  answers.flags = { ...answers.flags, ...RENDER_FLAGS };
+  const answersFile = join(target, "answers.json");
+  writeFileSync(answersFile, JSON.stringify(answers));
+  const result = spawnSync(
+    process.execPath,
+    [join(root, "project-setup/scripts/scaffold.mjs"), "--answers", answersFile, "--target", target],
+    { encoding: "utf8" },
+  );
+  if (result.status !== 0) {
+    throw new Error(`scaffold failed:\n${result.stdout}${result.stderr}`);
+  }
+  return target;
+}
+
+function manifest(plugin, extra = {}) {
+  return {
+    name: plugin.name,
+    displayName: plugin.displayName,
+    version,
+    description: plugin.summary,
+    author,
+    homepage: `${repo}#readme`,
+    repository: repo,
+    license: "MIT",
+    keywords: plugin.keywords,
+    // None of these plugins makes a network request. Keep this list true: the directory scans for it.
+    network: { hosts: [] },
+    ...extra,
+  };
+}
+
+function skillReadme(skill, description) {
+  return `# ${skill.name}
+
+${skill.summary}
+
+This plugin ships one skill from [Agentic Boilerplate](${repo}). Claude loads it when a request
+matches its description, or you can call it by name.
+
+> ${description.replace(/\n/g, " ")}
+
+## Install
+
+\`\`\`text
+/plugin marketplace add geo318/startup-agentic-boilerplate
+/plugin install ${skill.name}@${MARKETPLACE}
+\`\`\`
+
+Or install everything at once with \`/plugin install ${BUNDLE}@${MARKETPLACE}\`.
+
+## What it runs
+
+The skill is instructions only. It reads your code and runs your project's own commands when you
+ask it to. It sends nothing anywhere and collects no data.${
+    skill.name === "navigation"
+      ? " Its bundled `scripts/measure.mjs` drives a local Chromium through Playwright, which you install in your project; it opens only the URLs in the flows file you give it."
+      : ""
+  }
+
+## License
+
+MIT. Source: [project-setup/templates/.agents/skills/${skill.name}](${repo}/tree/main/project-setup/templates/.agents/skills/${skill.name}).
+`;
+}
+
+function frontmatterDescription(text) {
+  const match = /^---\n[\s\S]*?^description:\s*(.+)$/m.exec(text);
+  return match ? match[1].replace(/^"|"$/g, "") : "";
+}
+
+// Every generated file, by path relative to the repo root.
+function expected() {
+  const files = new Map();
+  const rendered = renderSkills();
+  try {
+    for (const skill of SKILLS) {
+      const from = join(rendered, ".agents/skills", skill.name);
+      if (!existsSync(from)) {
+        throw new Error(`skill ${skill.name} did not render; check RENDER_FLAGS`);
+      }
+      const base = `plugins/${skill.name}`;
+      for (const file of walk(from)) {
+        let text = readFileSync(file, "utf8");
+        if (file.endsWith(".md")) {
+          for (const [pattern, replacement] of REWRITES) text = text.replace(pattern, replacement);
+        }
+        files.set(`${base}/skills/${skill.name}/${relative(from, file)}`, text);
+      }
+      const description = frontmatterDescription(readFileSync(join(from, "SKILL.md"), "utf8"));
+      files.set(`${base}/.claude-plugin/plugin.json`, json(manifest(skill)));
+      files.set(`${base}/README.md`, skillReadme(skill, description));
+    }
+  } finally {
+    rmSync(rendered, { recursive: true, force: true });
+  }
+
+  files.set(
+    `plugins/${GUARD.name}/.claude-plugin/plugin.json`,
+    json(
+      manifest(GUARD, {
+        userConfig: {
+          mode: {
+            type: "string",
+            title: "Mode",
+            description:
+              "observe: log and show what would be blocked, block nothing. strict: deny risky commands and send failing checks back to the agent. A project's .claude/agent-guard.json overrides this.",
+            options: ["observe", "strict"],
+            default: "observe",
+          },
+        },
+      }),
+    ),
+  );
+  files.set("project-setup/.claude-plugin/plugin.json", json(manifest(SETUP)));
+
+  const members = [SETUP.name, GUARD.name, ...SKILLS.map((skill) => skill.name)];
+  files.set(
+    `plugins/${BUNDLE}/.claude-plugin/plugin.json`,
+    json(
+      manifest(
+        {
+          name: BUNDLE,
+          summary: "Everything in Agentic Boilerplate: project-setup, the agent-guard hooks and every standalone skill.",
+          keywords: ["bundle", "boilerplate", "agents", "hooks", "skills"],
+        },
+        { dependencies: members },
+      ),
+    ),
+  );
+  files.set(
+    `plugins/${BUNDLE}/README.md`,
+    `# ${BUNDLE}
+
+Installs every plugin from [Agentic Boilerplate](${repo}) with one command. It has no code of its
+own: it depends on the plugins below, and Claude Code installs them with it.
+
+${members.map((name) => `- \`${name}\``).join("\n")}
+
+\`\`\`text
+/plugin marketplace add geo318/startup-agentic-boilerplate
+/plugin install ${BUNDLE}@${MARKETPLACE}
+\`\`\`
+
+The agent-guard hooks start in observe mode: they show what they would block and block nothing
+until you switch them to strict. Each plugin's README says what it runs. None of them sends data
+anywhere.
+
+MIT licensed.
+`,
+  );
+
+  const entry = (plugin, source, category) => ({
+    name: plugin.name,
+    source,
+    description: plugin.summary,
+    category,
+    keywords: plugin.keywords,
+  });
+  files.set(
+    ".claude-plugin/marketplace.json",
+    json({
+      name: MARKETPLACE,
+      owner: author,
+      description: "Agentic Boilerplate: set up repos for coding agents, guard what they run, and the skills that keep apps fast and safe.",
+      plugins: [
+        entry(
+          { name: BUNDLE, summary: "Everything below in one install.", keywords: ["bundle"] },
+          `./plugins/${BUNDLE}`,
+          "bundle",
+        ),
+        entry(GUARD, `./plugins/${GUARD.name}`, "safety"),
+        entry(SETUP, "./project-setup", "setup"),
+        ...SKILLS.map((skill) =>
+          entry(skill, `./plugins/${skill.name}`, skill.name.endsWith("audit") ? "audit" : "performance"),
+        ),
+      ],
+    }),
+  );
+  return files;
+}
+
+// Generated skill folders are owned entirely by this script: stale files in them are removed.
+function owned(files) {
+  const present = new Set();
+  for (const skill of SKILLS) {
+    const dir = join(root, "plugins", skill.name, "skills");
+    if (existsSync(dir)) for (const file of walk(dir)) present.add(relative(root, file));
+  }
+  for (const path of files.keys()) present.add(path);
+  return present;
+}
+
+function main() {
+  const check = process.argv.includes("--check");
+  const files = expected();
+  const stale = [];
+  for (const path of owned(files)) {
+    const want = files.get(path);
+    const full = join(root, path);
+    const have = existsSync(full) ? readFileSync(full, "utf8") : undefined;
+    if (want === have) continue;
+    stale.push(path);
+    if (check) continue;
+    if (want === undefined) {
+      rmSync(full);
+    } else {
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, want);
+    }
+  }
+  if (check && stale.length > 0) {
+    console.error(`Plugins are out of date. Run node scripts/build-plugins.mjs:\n${stale.map((path) => `  ${path}`).join("\n")}`);
+    process.exit(1);
+  }
+  console.log(check ? "plugins are up to date" : `updated ${stale.length} file(s)`);
+}
+
+main();

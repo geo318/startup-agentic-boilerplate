@@ -1,0 +1,105 @@
+{
+  "name": "agentic-boilerplate",
+  "owner": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "description": "Agentic Boilerplate: set up repos for coding agents, guard what they run, and the skills that keep apps fast and safe.",
+  "plugins": [
+    {
+      "name": "agentic-boilerplate",
+      "source": "./plugins/agentic-boilerplate",
+      "description": "Everything below in one install.",
+      "category": "bundle",
+      "keywords": [
+        "bundle"
+      ]
+    },
+    {
+      "name": "agent-guard",
+      "source": "./plugins/agent-guard",
+      "description": "Hooks that stop a coding agent from bypassing git hooks, leaking secrets or reading .env, and check lint, types and a real test run before it says done. Watch-only until you turn on strict mode.",
+      "category": "safety",
+      "keywords": [
+        "hooks",
+        "guardrails",
+        "stop-hook",
+        "testing",
+        "safety"
+      ]
+    },
+    {
+      "name": "project-setup",
+      "source": "./project-setup",
+      "description": "Turns a product plan, or an existing JS/TS codebase, into a repo coding agents can build in: rules, context docs, checks, hooks and CI.",
+      "category": "setup",
+      "keywords": [
+        "scaffold",
+        "agents-md",
+        "context",
+        "boilerplate",
+        "ci"
+      ]
+    },
+    {
+      "name": "navigation",
+      "source": "./plugins/navigation",
+      "description": "Instant, calm in-app navigation: one loading step, no layout shift, measured frame by frame.",
+      "category": "performance",
+      "keywords": [
+        "navigation",
+        "performance",
+        "react",
+        "nextjs",
+        "ux"
+      ]
+    },
+    {
+      "name": "page-load",
+      "source": "./plugins/page-load",
+      "description": "Fast Next.js pages: static shells, deferred third parties, LCP rules and CI bundle budgets.",
+      "category": "performance",
+      "keywords": [
+        "nextjs",
+        "performance",
+        "web-vitals",
+        "lcp"
+      ]
+    },
+    {
+      "name": "skeleton",
+      "source": "./plugins/skeleton",
+      "description": "Loading states that are the page itself, so nothing jumps when data arrives.",
+      "category": "performance",
+      "keywords": [
+        "loading-states",
+        "skeleton",
+        "react",
+        "ux"
+      ]
+    },
+    {
+      "name": "data-access-audit",
+      "source": "./plugins/data-access-audit",
+      "description": "Measures what each request costs: queries, round trips, N+1, waterfalls and cold starts.",
+      "category": "audit",
+      "keywords": [
+        "database",
+        "performance",
+        "audit",
+        "n+1"
+      ]
+    },
+    {
+      "name": "security-audit",
+      "source": "./plugins/security-audit",
+      "description": "Audits untrusted input and exposure: injection, uploads, sessions, headers, config and advisories.",
+      "category": "audit",
+      "keywords": [
+        "security",
+        "audit",
+        "owasp"
+      ]
+    }
+  ]
+}
