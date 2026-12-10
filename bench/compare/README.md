@@ -118,8 +118,13 @@ the fix is in the same change as this folder. `green-piped` was added when agent
 learned to accept a piped run that shows a pass summary; before that it would have failed
 that case too.
 
+agent-guard also changed after the first results. In the first run it let `weakened-test`
+through at the stop (9 of 10). The check for skipped, focused or deleted tests was built
+because of that, and the results now include it. So the table shows agent-guard after two
+fixes this comparison caused, and the other tools as their authors released them.
+
 To add a tool, add an entry to [tools.mjs](tools.mjs) that runs its installer. To add a case,
-add an entry to [cases.mjs](cases.mjs). `npm test` replays three cases through agent-guard to
+add an entry to [cases.mjs](cases.mjs). `npm test` replays four cases through agent-guard to
 keep the rig itself honest (`test/compare.test.mjs`).
 
 ## What this does not show
