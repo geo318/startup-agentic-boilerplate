@@ -5,14 +5,17 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
-- **Fewer prescribed steps**, after Anthropic's "Unhobbling agent harnesses" playbook (Dec 2026).
-  `/architect` is for features with open design decisions, not every non-trivial one; `/review`
-  runs once before a PR instead of also after every feature; `/recover` is for going in circles,
-  not after any failed fix. The browser rule says why it exists. The navigation, data-access-audit
-  and security-audit skill descriptions are shorter (all under 400 characters).
 - **One review per head, not two.** After review fixes, the full preset runs `/review` again
   instead of posting `@codex review` or `@claude review` on the PR, which repeated the fresh
   review on the same diff. The lean preset, which has no `/review`, keeps the PR-side request.
+- **A masked test run no longer counts as a pass.** The Stop hook (project and plugin) took
+  `npm test || true` for a passing run, because the command exits 0. A test run now counts only
+  when its exit status is the command's own: not before `|| …`, not after `… ||`, not followed
+  by another command after `;`, and not sent to the background. A piped run is still judged by
+  the summary in its output. Found by the comparison below.
+- **Gate comparison.** [bench/compare](bench/compare) replays the same fifteen agent sessions
+  through agent-guard and five other "is it done?" gates, each installed by its own installer,
+  and records what each did at the stop ([results](bench/compare/RESULTS.md)).
 
 ## 0.1.12 — 2026-12-10
 
@@ -129,14 +132,6 @@ Also in this release:
   Claude Code then reports `stop_hook_active` to every Stop hook. The Stop hook (project and
   plugin) read that as its own send-back and skipped every check after a goal's first turn. It
   now records its own send-backs per session: every turn is checked, never twice in a row.
-- **A masked test run no longer counts as a pass.** The Stop hook (project and plugin) took
-  `npm test || true` for a passing run, because the command exits 0. A test run now counts only
-  when its exit status is the command's own: not before `|| …`, not after `… ||`, not followed
-  by another command after `;`, and not sent to the background. A piped run is still judged by
-  the summary in its output. Found by the comparison below.
-- **Gate comparison.** [bench/compare](bench/compare) replays the same fifteen agent sessions
-  through agent-guard and five other "is it done?" gates, each installed by its own installer,
-  and records what each did at the stop ([results](bench/compare/RESULTS.md)).
 - **Monthly update pull request** (GitHub). `.github/workflows/agentic-update.yml` runs `sync`
   on a branch once a month and opens one pull request with the changelog since the project's
   last update (`update-notes`). Files that need a merge by hand travel in the pull request under
