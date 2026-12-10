@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -163,6 +163,59 @@ test("Stop hook reads the transcript for a passing test run after the last code 
   assert.equal(check([use("d1", "Edit", { file_path: join(dir, "README.md") })]).status, 0, "doc edits need no tests");
   assert.equal(stop({ transcript_path: join(dir, "missing.jsonl") }).status, 0, "unreadable transcript fails open");
   assert.equal(check([{ unexpected: "shape" }]).status, 0, "unknown format fails open");
+});
+
+test("Stop hook knows skipped and deleted tests in every language", () => {
+  const { dir, stop } = project();
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const files = {
+    "tests/test_price.py": "def test_total():\n    assert True\n",
+    "tests/test_old.py": "def test_old():\n    assert True\n",
+    "price/price_test.go": "package price\n",
+    "tests/total.rs": "#[test]\nfn total() {}\n",
+    "src/test/java/CartTest.java": "class CartTest {}\n",
+    "tests/CartTest.php": "<?php\n",
+    "Shop.Tests/CartTests.cs": "class CartTests {}\n",
+    "spec/cart_spec.rb": "describe Cart do\nend\n",
+    "test/cart_test.exs": "defmodule CartTest do\nend\n",
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, dirname(path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  git("add", ".");
+  git("commit", "-qm", "tests");
+  assert.equal(stop().status, 0, "untouched tests are fine");
+
+  const add = (path, text) => writeFileSync(join(dir, path), `${readFileSync(join(dir, path), "utf8")}${text}`);
+  add("tests/test_price.py", '\n@pytest.mark.skip(reason="flaky")\ndef test_a(): pass\n\n@pytest.mark.skipif(sys.platform == "win32", reason="posix")\ndef test_b(): pass\n# @pytest.mark.xfail\n');
+  add("price/price_test.go", '\nfunc TestTotal(t *testing.T) {\n\tt.Skip("later")\n}\n');
+  add("tests/total.rs", "#[ignore]\n#[test]\nfn slow() {}\n");
+  add("src/test/java/CartTest.java", "@Disabled\nvoid adds() {}\n");
+  add("tests/CartTest.php", "$this->markTestSkipped('later');\n");
+  add("Shop.Tests/CartTests.cs", '[Fact(Skip = "later")]\npublic void Adds() {}\n');
+  add("spec/cart_spec.rb", "it 'adds' do\n  skip 'later'\nend\n");
+  add("test/cart_test.exs", "@tag :skip\ntest \"adds\" do\nend\n");
+  rmSync(join(dir, "tests/test_old.py"));
+  const sentBack = stop();
+  assert.equal(sentBack.status, 2, sentBack.stderr);
+  for (const found of [
+    /tests\/test_price\.py:\d+ {2}@pytest\.mark\.skip\(/,
+    /price\/price_test\.go:\d+ {2}t\.Skip\(/,
+    /tests\/total\.rs:\d+ {2}#\[ignore\]/,
+    /CartTest\.java:\d+ {2}@Disabled/,
+    /CartTest\.php:\d+ {2}\$this->markTestSkipped/,
+    /CartTests\.cs:\d+ {2}\[Fact\(Skip = "later"\)\]/,
+    /cart_spec\.rb:\d+ {2}skip 'later'/,
+    /cart_test\.exs:\d+ {2}@tag :skip/,
+    /tests\/test_old\.py {2}deleted/,
+  ]) {
+    assert.match(sentBack.stderr, found);
+  }
+  assert.doesNotMatch(sentBack.stderr, /skipif|xfail/, "a conditional skip and a comment are left alone");
 });
 
 test("Stop hook reports a skipped, focused or deleted test once", () => {

@@ -125,6 +125,17 @@ test("only a fresh subagent records a review, and no one writes a mark by hand",
   const markCommand = "node scripts/checks/agent-guard.mjs --mark review";
   assert.equal(bash(markCommand), "deny", "the building session cannot mark its own review");
   assert.equal(bash(markCommand, { agent_id: "agent-1", agent_type: "general-purpose" }), "allow");
+  // A headless review session (`claude -p`, where the skill runs inline) edited nothing: it may mark.
+  const transcript = (items) => {
+    const path = join(mkdtempSync(join(tmpdir(), "transcript-")), "session.jsonl");
+    writeFileSync(path, items.map((item) => JSON.stringify({ message: { content: [{ type: "tool_use", ...item }] } })).join("\n"));
+    return path;
+  };
+  const reader = transcript([{ name: "Read", input: { file_path: "src/app.ts" } }, { name: "Bash", input: { command: "git diff main" } }]);
+  assert.equal(bash(markCommand, { transcript_path: reader }), "allow", "a session that only read may record its review");
+  const builder = transcript([{ name: "Edit", input: { file_path: "src/app.ts" } }]);
+  assert.equal(bash(markCommand, { transcript_path: builder }), "deny", "a session that edited may not");
+  assert.equal(bash(markCommand, { transcript_path: "/nonexistent/session.jsonl" }), "deny", "an unreadable transcript counts as a builder");
   assert.equal(bash("cd . && node ./scripts/checks/agent-guard.mjs --mark security-audit"), "deny");
   const markFile = git("rev-parse", "--path-format=absolute", "--git-path", "agent-review");
   assert.equal(bash(`git rev-parse HEAD > ${markFile}`), "deny");
@@ -257,12 +268,15 @@ test("test-proof proves Python tests with pytest, from the folder with the pypro
   write("backend/src/shop/price.py", "def total(items, discount=0):\n    return sum(items) * (1 - discount)\n");
   write("backend/tests/test_price.py", "from shop.price import total\n\n\ndef test_discount():\n    assert total([10, 10], 0.5) == 10\n");
   write("backend/tests/conftest.py", "");
+  write("backend/tests/test_sum.py", "def test_sum():\n    assert sum([1, 2]) == 3\n");
   commit("feat: discount");
   const dry = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1", "--dry-run"]);
-  assert.match(dry.stdout, /Python: \(in backend\) python3 -m pytest tests\/test_price\.py/, "conftest.py is support, not a test to run");
+  assert.match(dry.stdout, /Python: \(in backend\) python3 -m pytest tests\/test_price\.py tests\/test_sum\.py/, "conftest.py is support, not a test to run");
   const result = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1"]);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /Proven/);
+  assert.match(result.stdout, /on their own they prove nothing:\n {2}backend\/tests\/test_sum\.py\n/, "each file is checked on its own too");
+  assert.doesNotMatch(result.stdout, / {2}backend\/tests\/test_price\.py/);
 
   const restated = bareProject();
   restated.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n');
@@ -342,7 +356,8 @@ test("test-proof picks each language's runner, and names code it cannot run", ()
   commit("tests");
   const dry = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1", "--dry-run"]);
   assert.equal(dry.status, 0, dry.stderr);
-  assert.match(dry.stdout, /Java\/Kotlin: \(in api\) \.\/gradlew test --tests '\*PriceTest'/);
+  // Windows runs gradlew.bat, which this fixture lacks, so it falls back to gradle.
+  assert.match(dry.stdout, /Java\/Kotlin: \(in api\) (?:\.\/gradlew|gradle) test --tests '\*PriceTest'/);
   assert.match(dry.stdout, /Java\/Kotlin: \(in svc\) mvn -q test -Dtest=CartTest/);
   assert.match(dry.stdout, /PHP: \(in web\) vendor\/bin\/phpunit tests\/CartTest\.php/);
   assert.match(dry.stdout, /\.NET: \(in dotnet\/Shop\.Tests\) dotnet test --filter "FullyQualifiedName~CartTests"/);

@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.14 — 2026-12-10
 
 - **The test proof runs every language's tests, not only JS/TS.** `test-proof.mjs` said "No test
   changed" on a branch whose tests were all Python, found in a real project's run. Each changed
@@ -13,7 +13,20 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   rspec or minitest, Gradle or Maven, PHPUnit, `dotnet test`, `mix test` and `dart test`, and the
   project's test command for JS/TS. Helpers such as `conftest.py` and `test_helper.rb` are not
   run as tests. Code it has no runner for (Swift, C, ...) is listed as not covered instead of
-  passing quietly, and `--dry-run` prints what would run.
+  passing quietly, and `--dry-run` prints what would run. After a passing proof it runs each
+  changed test file on its own and names the ones that pass without the change too: in a real
+  run, one file's import error had made the whole set fail and hid three files that were never
+  run. The agent-guard plugin's `proof` now runs this same script (`--js-command` carries its
+  `proofCommand`), so a Python project needs no JS test command.
+- **Skips in every language.** `weakened-tests` also sends back `@pytest.mark.skip`/`xfail`,
+  `pytest.skip()`, `@unittest.skip`, `t.Skip()`, `#[ignore]`, `@Disabled`/`@Ignore`,
+  `markTestSkipped`, `Skip = "…"`, `@tag :skip`, `XCTSkip`, rspec's `skip`/`pending`/`focus: true`,
+  and deleted test files in those languages. Conditional skips (`skipif`, `skipIf`) still pass.
+- **A headless review can record its mark.** In `claude -p` the review skill's `context: fork`
+  runs inline, so its `--mark review` came from the main session and was denied as a self-review
+  even when that session built nothing. The guard now also accepts the mark from a session whose
+  transcript has no edits (Edit, Write, MultiEdit, NotebookEdit); an unreadable transcript still
+  counts as a builder.
 - **Skipped, focused or deleted tests are sent back.** The Stop hook (project and plugin) reads
   the branch's diff for `test.skip`, `.only`, `xit`, `{ skip: true }` and deleted test files:
   the usual ways to make a red suite green without fixing anything, and the one case the gate
