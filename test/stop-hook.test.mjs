@@ -165,6 +165,62 @@ test("Stop hook reads the transcript for a passing test run after the last code 
   assert.equal(check([{ unexpected: "shape" }]).status, 0, "unknown format fails open");
 });
 
+test("Stop hook reports a skipped, focused or deleted test once", () => {
+  const { dir, stop } = project();
+  const git = (...args) => {
+    const result = spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const body = (first) => `import { test } from "node:test";\n\n${first}("adds", () => {});\n\ntest("subtracts", () => {});\n`;
+  mkdirSync(join(dir, "test"));
+  writeFileSync(join(dir, "test/app.test.ts"), body("test"));
+  writeFileSync(join(dir, "test/old.test.ts"), body("test"));
+  writeFileSync(join(dir, "test/moved.test.ts"), `${body("test")}// moved\n`);
+  git("add", ".");
+  git("commit", "-qm", "tests");
+  assert.equal(stop().status, 0, "untouched tests are fine");
+
+  writeFileSync(join(dir, "test/app.test.ts"), body("test.skip"));
+  const skipped = stop();
+  assert.equal(skipped.status, 2);
+  assert.match(skipped.stderr, /hide tests instead of fixing what they check/);
+  assert.match(skipped.stderr, /test\/app\.test\.ts:3 {2}test\.skip\("adds"/);
+  const logged = readFileSync(join(dir, ".git/agent-guard.log"), "utf8").trim().split("\n").map((line) => JSON.parse(line).rule);
+  assert.deepEqual(logged, ["weakened-tests"]);
+  assert.equal(stop().status, 0, "each finding is reported once");
+
+  // What is not a way around a failing test stays quiet.
+  writeFileSync(join(dir, "test/app.test.ts"), `${body("test.skip")}test.skipIf(process.platform === "win32")("posix only", () => {});\ntest.todo("later");\n// test.only("in a comment")\n`);
+  assert.equal(stop().status, 0, "a conditional skip, a todo and a comment are left alone");
+  git("mv", "test/moved.test.ts", "test/renamed.test.ts");
+  assert.equal(stop().status, 0, "a renamed test file is not a deleted one");
+
+  rmSync(join(dir, "test/old.test.ts"));
+  writeFileSync(join(dir, "test/new.test.ts"), body("describe.only"));
+  writeFileSync(join(dir, "test/app.test.ts"), `${body("test.skip")}test("options", { skip: true }, () => {});\n`);
+  const more = stop();
+  assert.equal(more.status, 2);
+  assert.match(more.stderr, /test\/old\.test\.ts {2}deleted/);
+  assert.match(more.stderr, /test\/new\.test\.ts:3 {2}describe\.only\(/, "an untracked test file is read too");
+  assert.match(more.stderr, /test\/app\.test\.ts:6 {2}test\("options", \{ skip: true \}/);
+  assert.doesNotMatch(more.stderr, /test\.skip\("adds"/, "what was reported is not reported again");
+  assert.equal(stop().status, 0);
+
+  // Committed on a branch, it is still this branch's change.
+  const branch = project();
+  const inBranch = (...args) => assert.equal(spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: branch.dir }).status, 0);
+  mkdirSync(join(branch.dir, "test"));
+  writeFileSync(join(branch.dir, "test/app.test.ts"), body("test"));
+  inBranch("add", ".");
+  inBranch("commit", "-qm", "tests");
+  inBranch("checkout", "-qb", "feat/skip");
+  writeFileSync(join(branch.dir, "test/app.test.ts"), body("it.only"));
+  inBranch("commit", "-qam", "focus one test");
+  const committed = branch.stop();
+  assert.equal(committed.status, 2);
+  assert.match(committed.stderr, /test\/app\.test\.ts:3 {2}it\.only\(/);
+});
+
 test("Stop hook matches a test command that contains quotes", () => {
   const { dir, stop } = project({}, { CMD_TEST_CHANGED: "node --test 'test/*.test.mjs'" });
   const transcript = join(mkdtempSync(join(tmpdir(), "transcripts-")), "t.jsonl");

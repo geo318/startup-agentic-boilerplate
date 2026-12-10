@@ -3,6 +3,15 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- **Skipped, focused or deleted tests are sent back.** The Stop hook (project and plugin) reads
+  the branch's diff for `test.skip`, `.only`, `xit`, `{ skip: true }` and deleted test files:
+  the usual ways to make a red suite green without fixing anything, and the one case the gate
+  comparison showed agent-guard lost. Each finding is reported once (`weakened-tests`), so a
+  skip that is right costs one sentence of explanation. A conditional `skipIf`, a `todo` and a
+  renamed test file are left alone. Plugin: `"off": ["weakened-tests"]` turns it off.
+
 ## 0.1.13 — 2026-12-10
 
 - **One review per head, not two.** After review fixes, the full preset runs `/review` again

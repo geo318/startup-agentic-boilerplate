@@ -680,6 +680,50 @@ function pipedPass(command, output, runs) {
   });
 }
 
+// Ways to turn a red suite green without fixing anything: a test skipped or focused. A
+// conditional skip (`skipIf`) and a new `todo` are left alone.
+const SKIPPED_TEST = /\b(?:it|test|describe|context|suite)\.(?:skip|only|fixme)\b|\b(?:xit|xdescribe|xcontext|xtest|fit|fdescribe)\s*\(|\bskip:\s*(?:true|["'`])/;
+
+// Tests this branch and working tree skip, focus or delete, compared with where the branch
+// left the default branch: [{ path, line, text }], line 0 for a deleted file.
+// ponytail: a line-and-regex scan of added lines. It misses a weakened assertion and flags a
+// skip that is right, which is why stop() reports each finding once and takes a reason.
+function weakenedTests(cwd, base, untracked) {
+  const from = [`origin/${base}`, base].map((ref) => git(["merge-base", ref, "HEAD"], cwd)).find((sha) => sha !== "") ?? "HEAD";
+  const diff = (args) => spawnSync("git", ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-M", ...args, from, "--"], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout ?? "";
+  const found = [];
+  const scan = (path, text, line) => {
+    const code = text.trim();
+    if (SKIPPED_TEST.test(code) && !/^(?:\/\/|\*|\/\*)/.test(code)) {
+      found.push({ path, line, text: code.slice(0, 120) });
+    }
+  };
+  for (const entry of diff(["--name-status"]).split("\n")) {
+    const [status, path] = entry.split("\t");
+    if (status === "D" && TEST_FILE.test(path) && CODE_FILE.test(path)) {
+      found.push({ path, line: 0, text: "deleted" });
+    }
+  }
+  let path = "";
+  let line = 0;
+  for (const text of diff(["-U0"]).split("\n")) {
+    if (text.startsWith("+++ ")) {
+      path = text.startsWith("+++ b/") ? text.slice(6) : "";
+    } else if (text.startsWith("@@")) {
+      line = Number(/\+(\d+)/.exec(text)?.[1] ?? 0);
+    } else if (text.startsWith("+") && path !== "") {
+      if (TEST_FILE.test(path)) scan(path, text.slice(1), line);
+      line += 1;
+    }
+  }
+  for (const file of untracked.filter((name) => TEST_FILE.test(name) && CODE_FILE.test(name))) {
+    readText(join(cwd, file))
+      .split("\n")
+      .forEach((text, index) => scan(file, text, index + 1));
+  }
+  return found;
+}
+
 // True when the transcript shows a code edit with no passing test run after it.
 // ponytail: the transcript format is undocumented, so anything unexpected skips this check (fail
 // open). Edits made through Bash (sed, heredocs) are not seen.
@@ -765,11 +809,8 @@ function stop() {
   }
   const settings = config(cwd);
   const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd, encoding: "utf8" });
-  const changed = (status.stdout ?? "")
-    .split("\n")
-    .filter((line) => line.length > 3)
-    .map((line) => line.slice(3))
-    .concat(branchChanges(cwd, settings.defaultBranch));
+  const statusLines = (status.stdout ?? "").split("\n").filter((line) => line.length > 3);
+  const changed = statusLines.map((line) => line.slice(3)).concat(branchChanges(cwd, settings.defaultBranch));
   if (changed.length === 0) {
     return;
   }
@@ -795,6 +836,25 @@ function stop() {
       "untested-edit",
       `No passing \`${settings.test}\` run after your last code edit. Run it unpiped and on its own (a pipe, \`|| true\` or a command after it hides its exit status) and read the output.`,
     ]);
+  }
+
+  // Each skipped or deleted test is reported once: the agent restores it, or says why it stays.
+  const reported = gitPath("agent-guard-stop.weakened", cwd);
+  if (reported !== "" && !settings.off.has("weakened-tests") && changed.some((path) => TEST_FILE.test(path))) {
+    const known = readText(reported).split("\n").filter(Boolean);
+    const untracked = statusLines.filter((line) => line.startsWith("?? ")).map((line) => line.slice(3));
+    const fresh = weakenedTests(cwd, settings.defaultBranch, untracked).filter(({ path, text }) => !known.includes(`${path}\t${text}`));
+    if (fresh.length > 0) {
+      writeFileSync(reported, `${[...known, ...new Set(fresh.map(({ path, text }) => `${path}\t${text}`))].slice(-500).join("\n")}\n`);
+      failures.push([
+        "weakened-tests",
+        [
+          "These changes hide tests instead of fixing what they check:",
+          ...fresh.slice(0, MAX_LINES).map(({ path, line, text }) => (line === 0 ? `  ${path}  deleted` : `  ${path}:${line}  ${text}`)),
+          "Restore them and fix the cause. If one has to stay skipped or deleted, say why in your final message: each is reported once.",
+        ].join("\n"),
+      ]);
+    }
   }
 
   if (failures.length === 0) {
