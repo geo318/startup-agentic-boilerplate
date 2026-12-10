@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.14 — 2026-12-10
 
 - **The test proof runs every language's tests, not only JS/TS.** `test-proof.mjs` said "No test
   changed" on a branch whose tests were all Python, found in a real project's run. Each changed
