@@ -5,6 +5,15 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
+- **The test proof runs every language's tests, not only JS/TS.** `test-proof.mjs` said "No test
+  changed" on a branch whose tests were all Python, found in a real project's run. Each changed
+  test now runs with its own language's runner, from the nearest folder with its project file:
+  pytest (through the project's `.venv`, `uv` or `poetry`, with the scratch copy first on
+  `PYTHONPATH` so an editable install cannot keep the change in), `go test`, `cargo test --test`,
+  rspec or minitest, Gradle or Maven, PHPUnit, `dotnet test`, `mix test` and `dart test`, and the
+  project's test command for JS/TS. Helpers such as `conftest.py` and `test_helper.rb` are not
+  run as tests. Code it has no runner for (Swift, C, ...) is listed as not covered instead of
+  passing quietly, and `--dry-run` prints what would run.
 - **Skipped, focused or deleted tests are sent back.** The Stop hook (project and plugin) reads
   the branch's diff for `test.skip`, `.only`, `xit`, `{ skip: true }` and deleted test files:
   the usual ways to make a red suite green without fixing anything, and the one case the gate
