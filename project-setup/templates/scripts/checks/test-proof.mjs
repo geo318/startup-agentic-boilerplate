@@ -288,7 +288,10 @@ function testRuns(files, root) {
     groups.set(key, group);
   }
   return [...groups.values()].map(({ runner, project, files: group }) => {
-    const local = group.map((file) => (project === "." ? file : relative(project, file)));
+    // Forward slashes on Windows too: every runner takes them, and they need no quoting.
+    const local = group.map((file) =>
+      project === "." ? file : relative(project, file).replaceAll("\\", "/"),
+    );
     return {
       name: runner.name,
       cwd: project,

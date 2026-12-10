@@ -356,7 +356,8 @@ test("test-proof picks each language's runner, and names code it cannot run", ()
   commit("tests");
   const dry = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1", "--dry-run"]);
   assert.equal(dry.status, 0, dry.stderr);
-  assert.match(dry.stdout, /Java\/Kotlin: \(in api\) \.\/gradlew test --tests '\*PriceTest'/);
+  // Windows runs gradlew.bat, which this fixture lacks, so it falls back to gradle.
+  assert.match(dry.stdout, /Java\/Kotlin: \(in api\) (?:\.\/gradlew|gradle) test --tests '\*PriceTest'/);
   assert.match(dry.stdout, /Java\/Kotlin: \(in svc\) mvn -q test -Dtest=CartTest/);
   assert.match(dry.stdout, /PHP: \(in web\) vendor\/bin\/phpunit tests\/CartTest\.php/);
   assert.match(dry.stdout, /\.NET: \(in dotnet\/Shop\.Tests\) dotnet test --filter "FullyQualifiedName~CartTests"/);
