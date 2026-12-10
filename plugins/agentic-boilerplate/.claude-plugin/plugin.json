@@ -1,6 +1,6 @@
 {
   "name": "agentic-boilerplate",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "Everything in Agentic Boilerplate: project-setup, the agent-guard hooks and every standalone skill.",
   "author": {
     "name": "Giorgi Lomidze",
