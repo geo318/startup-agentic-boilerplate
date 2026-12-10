@@ -425,7 +425,13 @@ let openingPr = false;
 // Where a real `git push` in the command goes: [remote, directory]. A dry run sets nothing.
 let pushing = null;
 
-const PUSH_OPTIONS_WITH_VALUE = new Set(["-o", "--push-option", "--receive-pack", "--exec", "--repo"]);
+const PUSH_OPTIONS_WITH_VALUE = new Set([
+  "-o",
+  "--push-option",
+  "--receive-pack",
+  "--exec",
+  "--repo",
+]);
 
 function isDryRun(args) {
   return args.some((arg) => arg === "--dry-run" || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(arg));
@@ -824,13 +830,17 @@ function main() {
       .filter((line) => line.startsWith("+"))
       .map((line) => line.slice(1))
       .join("\n");
-    for (const [, file] of input.command.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm)) {
+    for (const [, file] of input.command.matchAll(
+      /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm,
+    )) {
       const target = file.trim().replaceAll("\\", "/");
       found.push(...checkEdit(target, added));
       found.push(...projectRules(config, "path", target));
     }
     // A secret in the patch is one finding, not one per file.
-    found = found.filter((entry, index) => found.findIndex(([, rule]) => rule === entry[1]) === index);
+    found = found.filter(
+      (entry, index) => found.findIndex(([, rule]) => rule === entry[1]) === index,
+    );
   } else if (tool.startsWith("mcp__")) {
     found.push(...mcpDoor(tool));
   }
@@ -848,7 +858,9 @@ function main() {
           // Codex ignores "ask" and runs the tool: the nearest it has is a deny the person lifts.
           permissionDecision: CODEX ? "deny" : decided[0][0],
           permissionDecisionReason:
-            CODEX && asks ? `${reason} This needs the person: stop, show them the exact command, and let them run it.` : reason,
+            CODEX && asks
+              ? `${reason} This needs the person: stop, show them the exact command, and let them run it.`
+              : reason,
         },
       }),
     );
@@ -857,7 +869,8 @@ function main() {
 {{#if GITHUB}}
 {{#unless LEAN}}
   // Not on a command the guard refuses: nothing leaves the machine for a push that will not run.
-  const refused = decided.some(([decision]) => decision === "deny") || (CODEX && decided.length > 0);
+  const refused =
+    decided.some(([decision]) => decision === "deny") || (CODEX && decided.length > 0);
   if (!refused && pushing) {
     publishEvidence(pushing[1], pushing[0]);
   } else if (!refused && openingPr) {
