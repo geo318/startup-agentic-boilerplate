@@ -236,3 +236,118 @@ test("test-proof refuses tests that fail on HEAD, and passes branches with no te
   assert.equal(refactor.status, 0, refactor.stderr);
   assert.match(refactor.stdout, /No test changed/);
 });
+
+// A project with no JS tests of its own, so only the language under test runs.
+function bareProject() {
+  const p = project();
+  p.git("branch", "-f", "main", "HEAD");
+  return p;
+}
+
+const has = (tool, arg = "--version") => spawnSync(tool, [arg], { encoding: "utf8" }).status === 0;
+const pytest = spawnSync("python3", ["-m", "pytest", "--version"], { encoding: "utf8" }).status === 0;
+
+test("test-proof proves Python tests with pytest, from the folder with the pyproject.toml", { skip: !pytest && "no pytest" }, () => {
+  const { write, commit, script } = bareProject();
+  write("backend/pyproject.toml", '[project]\nname = "backend"\nversion = "0"\n');
+  write("backend/src/shop/__init__.py", "");
+  write("backend/src/shop/price.py", "def total(items):\n    return sum(items)\n");
+  write("backend/tests/__init__.py", "");
+  commit("feat: price");
+  write("backend/src/shop/price.py", "def total(items, discount=0):\n    return sum(items) * (1 - discount)\n");
+  write("backend/tests/test_price.py", "from shop.price import total\n\n\ndef test_discount():\n    assert total([10, 10], 0.5) == 10\n");
+  write("backend/tests/conftest.py", "");
+  commit("feat: discount");
+  const dry = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1", "--dry-run"]);
+  assert.match(dry.stdout, /Python: \(in backend\) python3 -m pytest tests\/test_price\.py/, "conftest.py is support, not a test to run");
+  const result = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Proven/);
+
+  const restated = bareProject();
+  restated.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n');
+  restated.write("calc.py", "def double(n):\n    return n\n");
+  restated.commit("feat: calc");
+  restated.write("calc.py", "def double(n):\n    return n * 2\n");
+  restated.write("test_calc.py", "def test_double():\n    assert 2 * 2 == 4\n");
+  restated.commit("fix: double");
+  const rejected = restated.script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1"]);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /pass with or without/);
+});
+
+test("test-proof proves Go tests with go test", { skip: !has("go", "version") && "no go" }, () => {
+  const { write, commit, script } = bareProject();
+  write("svc/go.mod", "module example.test/svc\n\ngo 1.21\n");
+  write("svc/price/price.go", "package price\n\nfunc Total(a, b int) int { return a }\n");
+  commit("feat: price");
+  write("svc/price/price.go", "package price\n\nfunc Total(a, b int) int { return a + b }\n");
+  write("svc/price/price_test.go", 'package price\n\nimport "testing"\n\nfunc TestTotal(t *testing.T) {\n\tif Total(1, 2) != 3 {\n\t\tt.Fatal("wrong")\n\t}\n}\n');
+  commit("fix: total adds");
+  const result = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Proven/);
+});
+
+test("test-proof proves Rust integration tests with cargo test", { skip: !has("cargo") && "no cargo" }, () => {
+  const { write, commit, script } = bareProject();
+  write("Cargo.toml", '[package]\nname = "calc"\nversion = "0.1.0"\nedition = "2021"\n');
+  write("src/lib.rs", "pub fn double(n: i32) -> i32 { n }\n");
+  commit("feat: calc");
+  write("src/lib.rs", "pub fn double(n: i32) -> i32 { n * 2 }\n");
+  write("tests/double.rs", "#[test]\nfn doubles() { assert_eq!(calc::double(2), 4); }\n");
+  commit("fix: double");
+  const result = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Proven/);
+});
+
+test("test-proof proves Ruby minitest files", { skip: !has("ruby") && "no ruby" }, () => {
+  const { write, commit, script } = bareProject();
+  write("lib/calc.rb", "module Calc\n  def self.double(n) = n\nend\n");
+  commit("feat: calc");
+  write("lib/calc.rb", "module Calc\n  def self.double(n) = n * 2\nend\n");
+  write("test/test_helper.rb", 'require "minitest/autorun"\n');
+  write("test/calc_test.rb", 'require "test_helper"\nrequire "calc"\n\nclass CalcTest < Minitest::Test\n  def test_double = assert_equal(4, Calc.double(2))\nend\n');
+  commit("fix: double");
+  const dry = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1", "--dry-run"]);
+  assert.doesNotMatch(dry.stdout, /test_helper\.rb/, "the helper is support, not a test");
+  const result = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Proven/);
+});
+
+test("test-proof picks each language's runner, and names code it cannot run", () => {
+  const { write, commit, script } = bareProject();
+  write("api/build.gradle.kts", "");
+  write("api/gradlew", "");
+  write("api/src/main/kotlin/Price.kt", "");
+  write("svc/pom.xml", "");
+  write("svc/src/main/java/Cart.java", "");
+  write("web/composer.json", "{}");
+  write("web/src/Cart.php", "");
+  write("dotnet/Shop.Tests/Shop.Tests.csproj", "");
+  write("app/mix.exs", "");
+  write("mobile/pubspec.yaml", "");
+  write("native/price.swift", "");
+  commit("scaffold");
+  write("api/src/main/kotlin/Price.kt", "// changed\n");
+  write("api/src/test/kotlin/PriceTest.kt", "");
+  write("svc/src/test/java/CartTest.java", "");
+  write("web/tests/CartTest.php", "");
+  write("dotnet/Shop.Tests/CartTests.cs", "");
+  write("app/test/cart_test.exs", "");
+  write("mobile/test/cart_test.dart", "");
+  write("native/price.swift", "// changed\n");
+  commit("tests");
+  const dry = script("scripts/checks/test-proof.mjs", ["--base", "HEAD~1", "--dry-run"]);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stdout, /Java\/Kotlin: \(in api\) \.\/gradlew test --tests '\*PriceTest'/);
+  assert.match(dry.stdout, /Java\/Kotlin: \(in svc\) mvn -q test -Dtest=CartTest/);
+  assert.match(dry.stdout, /PHP: \(in web\) vendor\/bin\/phpunit tests\/CartTest\.php/);
+  assert.match(dry.stdout, /\.NET: \(in dotnet\/Shop\.Tests\) dotnet test --filter "FullyQualifiedName~CartTests"/);
+  assert.match(dry.stdout, /Elixir: \(in app\) mix test test\/cart_test\.exs/);
+  assert.match(dry.stdout, /Dart: \(in mobile\) dart test test\/cart_test\.dart/);
+  assert.match(dry.stdout, /Not covered by this proof[^]*native\/price\.swift/);
+  assert.match(dry.stdout, /Sources taken out: 1/);
+});
