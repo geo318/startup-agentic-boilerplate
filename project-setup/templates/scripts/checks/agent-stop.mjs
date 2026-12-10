@@ -155,7 +155,12 @@ function runsTest(command, ownStatus = false) {
     }
     // The run's exit status has to be the command's: only `&&` may follow it, or nothing.
     const rest = parts.slice(index + 1);
-    return rest.every((entry, offset) => (offset % 2 === 0 ? entry === "&&" || rest.slice(offset + 1).every((later, at) => at % 2 === 1 || clean(later) === "") : true));
+    return rest.every((entry, offset) =>
+      offset % 2 === 0
+        ? entry === "&&" ||
+          rest.slice(offset + 1).every((later, at) => at % 2 === 1 || clean(later) === "")
+        : true,
+    );
   });
 }
 
@@ -281,7 +286,12 @@ function untestedEdit(transcriptPath) {
       }
       const command = item.input?.command;
       // A piped run reports the last command's status: it counts only through pipedPass below.
-      if (item.name === "Bash" && typeof command === "string" && item.input.run_in_background !== true && runsTest(command)) {
+      if (
+        item.name === "Bash" &&
+        typeof command === "string" &&
+        item.input.run_in_background !== true &&
+        runsTest(command)
+      ) {
         testRuns.push({ id: item.id, order, command, piped: PIPE.test(command) });
       }
     }
@@ -294,7 +304,9 @@ function untestedEdit(transcriptPath) {
       testRun.order > lastEdit &&
       failed.get(testRun.id) !== true &&
       // Piped: the output has to show the pass. Otherwise the exit status has to be the run's own.
-      (testRun.piped ? pipedPass(testRun.command, outputs.get(testRun.id) ?? "", (part) => runsTest(part)) : runsTest(testRun.command, true)),
+      (testRun.piped
+        ? pipedPass(testRun.command, outputs.get(testRun.id) ?? "", (part) => runsTest(part))
+        : runsTest(testRun.command, true)),
   );
 }
 
