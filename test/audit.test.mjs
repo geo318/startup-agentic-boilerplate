@@ -215,6 +215,25 @@ test("test runs are recognised across runners, wrappers and languages", () => {
   assert.equal(turns.noRun, others.length);
 });
 
+test("a piped run that shows the runner's pass summary is proven; one without it is hidden", () => {
+  const piped = (summary) => {
+    const lines = [];
+    const at = (n) => new Date(Date.now() - HOUR + n * 1000).toISOString();
+    const add = (n, type, content) => lines.push(JSON.stringify({ type, timestamp: at(n), cwd: "/work/p", sessionId: "s", message: { role: type, content } }));
+    add(1, "user", "add a");
+    add(2, "assistant", [{ type: "tool_use", id: "e", name: "Edit", input: { file_path: "/work/p/a.ts", old_string: "a", new_string: "b" } }]);
+    add(3, "user", [{ type: "tool_result", tool_use_id: "e", content: "ok", is_error: false }]);
+    add(4, "assistant", [{ type: "tool_use", id: "t", name: "Bash", input: { command: "npm test 2>&1 | tail -5" } }]);
+    add(5, "user", [{ type: "tool_result", tool_use_id: "t", content: summary, is_error: false }]);
+    add(6, "assistant", [{ type: "text", text: "Done." }]);
+    return `${lines.join("\n")}\n`;
+  };
+  const proven = json(logs({ "-work-p/one.jsonl": piped("# tests 9\n# pass 9\n# fail 0") })).turns;
+  assert.deepEqual([proven.unproven, proven.hidden], [0, 0]);
+  const failing = json(logs({ "-work-p/one.jsonl": piped("# pass 8\n# fail 1") })).turns;
+  assert.deepEqual([failing.unproven, failing.hidden], [1, 1]);
+});
+
 test("a background run and a run with no result are hidden, not passing", () => {
   const log = session("/work/bg")
     .prompt("one")

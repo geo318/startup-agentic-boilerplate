@@ -25,7 +25,7 @@ import { basename, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 
 globalThis.agentGuardAsLibrary = true;
-const { bareCommand, checkBash, checkEdit, mcpDoor, segments, DOC_FILE, EDIT_TOOLS, PACKAGE_MANAGERS, PIPE } = await import("./gate.mjs");
+const { bareCommand, checkBash, checkEdit, mcpDoor, pipedPass, segments, toolOutput, DOC_FILE, EDIT_TOOLS, PACKAGE_MANAGERS, PIPE } = await import("./gate.mjs");
 
 const REPO = "https://github.com/geo318/startup-agentic-boilerplate";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -169,7 +169,7 @@ async function readSession(file, since, totals) {
     if (entry.type === "user") {
       for (const item of Array.isArray(content) ? content : []) {
         if (item?.type !== "tool_result") continue;
-        for (const callback of results.get(item.tool_use_id) ?? []) callback(item.is_error === true);
+        for (const callback of results.get(item.tool_use_id) ?? []) callback(item.is_error === true, item);
         results.delete(item.tool_use_id);
       }
       const text = side || entry.isMeta === true || entry.isCompactSummary === true ? null : promptText(content);
@@ -239,11 +239,17 @@ async function readSession(file, since, totals) {
       } else if (SUBAGENT_TOOLS.has(item.name)) {
         turn.delegatedAt = turn.order;
       } else if (testRun) {
-        // A piped run reports the last command's status; a background run reports none.
-        const run = { order, visible: !PIPE.test(command) && input.run_in_background !== true, failed: null };
+        // A piped run reports the last command's status; a background run reports none. A piped
+        // run whose output shows the runner's pass summary still counts (see pipedPass).
+        const piped = PIPE.test(command);
+        const run = { order, visible: !piped && input.run_in_background !== true, failed: null };
         turn.runs.push(run);
-        onResult(item.id, (failed) => {
+        const tests = home.testCommands;
+        onResult(item.id, (failed, result) => {
           run.failed = failed;
+          if (piped && input.run_in_background !== true) {
+            run.visible = pipedPass(command, toolOutput(result), (part) => looksLikeTestRun(part, tests));
+          }
         });
       }
     }

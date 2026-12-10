@@ -5,7 +5,7 @@ Instant, calm in-app navigation: one loading step, no layout shift, measured fra
 This plugin ships one skill from [Agentic Boilerplate](https://github.com/geo318/startup-agentic-boilerplate). Claude loads it when a request
 matches its description, or you can call it by name.
 
-> Make in-app navigation instant and calm — a click paints the destination's own loading state at once, one loading step at most, nothing moves after the first paint, reads start on intent and page code is loaded ahead, with a short settle-in transition; measured frame by frame. Use when a click shows two loading screens, a plain or wrong frame before the page, a skeleton on every revisit, content that jumps after load, a full reload inside the app, when adding routes, links, loading boundaries or lazy pages, or when asked for smoother or "instant" navigation.
+> Make in-app navigation instant and calm: a click paints the destination's own loading state at once, with one loading step and no layout shift, measured frame by frame. Use when a click shows two loading screens or a wrong frame, content jumps after load, the app fully reloads, when adding routes, links, loading boundaries or lazy pages, or when asked for instant navigation.
 
 ## Install
 

@@ -21,7 +21,8 @@ Both arms run the same Claude Code version, model, prompt, tools, limits and sta
 | What can intervene | nothing | the Stop check (lint, typecheck, a passing `npm test` after the last edit) and the PreToolUse guard |
 
 Both arms run with `--setting-sources project --strict-mcp-config`, so the user's own plugins,
-hooks, settings and MCP servers stay out of both. Each run records the plugins Claude Code
+hooks, settings and MCP servers stay out of both. Plugins built into Claude Code itself still
+load, the same set in both arms. Each run records the plugins Claude Code
 reports at start-up, and the report counts any run where the gate was loaded in the wrong arm.
 The pre-PR review gate is not measured: no run opens a pull request.
 

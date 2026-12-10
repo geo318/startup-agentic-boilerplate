@@ -1,6 +1,6 @@
 ---
 name: review
-description: After building a feature, verify it matches what was planned, respects the architecture and standards, handles failure and edge cases, and is ready to ship. Runs as a fresh reviewer that never saw the building conversation. Reports findings by severity and fixes nothing unless asked. Use after a feature, before a demo, before a PR, or when something feels off. Pass the plan's path or the request as the argument.
+description: After building a feature, verify it matches what was planned, respects the architecture and standards, handles failure and edge cases, and is ready to ship. Runs as a fresh reviewer that never saw the building conversation. Reports findings by severity and fixes nothing unless asked. Use once before a PR or a demo, or when asked. Pass the plan's path or the request as the argument.
 context: fork
 background: false
 ---

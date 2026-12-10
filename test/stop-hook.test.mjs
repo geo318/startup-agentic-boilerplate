@@ -139,7 +139,11 @@ test("Stop hook reads the transcript for a passing test run after the last code 
   assert.equal(check([...edit, ...test("t1", false)]).status, 0);
   assert.equal(check([...edit, ...test("t1", false, "npm test -- app")]).status, 0, "full suite counts");
   assert.equal(check([...edit, ...test("t1", true)]).status, 2, "a failing run does not count");
-  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed 2>&1 | tail -5")]).status, 2, "a piped run proves nothing");
+  assert.equal(check([...edit, ...test("t1", false, "npm run test:changed 2>&1 | tail -5")]).status, 2, "a piped run without a summary proves nothing");
+  const shown = (id, command, text) => [use(id, "Bash", { command }), { type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: false, content: text }] } }];
+  assert.equal(check([...edit, ...shown("t1", "npm run test:changed 2>&1 | tail -5", "# tests 20\n# pass 20\n# fail 0")]).status, 0, "a piped run showing node:test's pass summary counts");
+  assert.equal(check([...edit, ...shown("t1", "npm run test:changed 2>&1 | tail -5", "# pass 19\n# fail 1")]).status, 2, "a failing summary does not count");
+  assert.equal(check([...edit, ...shown("t1", "npm run test:changed 2>&1 | tail -5; npm run lint", "# pass 20\n# fail 0")]).status, 0, "a piped run is judged by its output, whatever follows it");
   assert.equal(check([...edit, ...test("t1", false, "npm run lint || npm run fix && npm run test:changed")]).status, 0, "|| is not a pipe");
   assert.equal(check([...edit, ...test("t1", false, "npm run test:changed || true")]).status, 2, "|| true hides a failing run");
   assert.equal(check([...edit, ...test("t1", false, "npm run test:changed; echo done")]).status, 2, "a later command hides the run's status");

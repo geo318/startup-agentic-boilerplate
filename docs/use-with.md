@@ -27,7 +27,7 @@ is that check.
 
 | Superpowers does | The gate adds |
 | --- | --- |
-| `test-driven-development`, `verification-before-completion`: tells the agent to run the tests before it claims anything | The Stop hook reads the transcript for a passing, unpiped test run after the last code edit, and sends the work back when there is none |
+| `test-driven-development`, `verification-before-completion`: tells the agent to run the tests before it claims anything | The Stop hook reads the transcript for a passing test run after the last code edit (a piped run counts only if its output shows the pass summary), and sends the work back when there is none |
 | `requesting-code-review`: a reviewer subagent after each task | Before a PR, one fresh review of the whole branch recorded on the exact commit, by a reviewer and never by the session that built it, and the test proof |
 | `finishing-a-development-branch`: merge, push, open a PR or discard | The guard asks you before a push to the default branch, a force push, `gh pr merge`, and deleting a directory tree or a remote branch |
 | `using-git-worktrees` | Marks are per worktree, so a review recorded in one checkout does not vouch for another |
