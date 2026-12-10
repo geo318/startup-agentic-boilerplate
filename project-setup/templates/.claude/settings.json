@@ -37,6 +37,8 @@
       "Bash({{CMD_TEST}} *)",
       "Bash({{RUNTIME}} scripts/checks/docs-check.mjs)",
       "Bash({{RUNTIME}} scripts/checks/docs-check.mjs *)",
+      "Bash({{RUNTIME}} scripts/checks/stale-context.mjs)",
+      "Bash({{RUNTIME}} scripts/checks/stale-context.mjs *)",
       "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --report)",
       "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --summary)",
       "Bash({{RUNTIME}} scripts/checks/test-proof.mjs)",

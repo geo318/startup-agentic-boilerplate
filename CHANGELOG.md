@@ -5,6 +5,16 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
+- **Stale-context check.** `docs-check` now fails when a doc names a path or a package script
+  that git knows was removed, by a commit or by the uncommitted changes, and says which commit
+  and where a moved file went. A doc is a warning when 10 or more commits have changed the code
+  it names since its own last change, the latest at least 90 days after it (`--days`,
+  `--commits`); the weekly docs routine reads those against the code. Names the repository
+  never had (examples, files to create) are not reported; changelogs, archives, decision
+  records and fixtures are skipped; `<!-- stale-ok -->` on a line keeps a deliberate mention.
+  It needs the history, which the Stop hook, the pre-push hook and the project's CI have; a
+  shallow clone finds nothing. After a sync, expect `docs-check` to name docs that were
+  already stale. In any git repository: `npx agentic-boilerplate stale [dir] [--json]`.
 - **Skipped, focused or deleted tests are sent back.** The Stop hook (project and plugin) reads
   the branch's diff for `test.skip`, `.only`, `xit`, `{ skip: true }` and deleted test files:
   the usual ways to make a red suite green without fixing anything, and the one case the gate

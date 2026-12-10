@@ -33,7 +33,7 @@ This project fixes both halves with one setup:
 | **Guard** (Claude Code, Codex; PreToolUse) | Before each tool call, MCP tools included | `--no-verify`, credentials pasted into edits, reads of real `.env` files, hand-written review marks. Asks at every one-way door: publish, deploy, merge, delete data, send, pay, a push to the default branch or a force push. Your own rules go in `.claude/agent-guard.json` |
 | **Test proof** | Before a PR, and in CI | Tests that pass with or without the change. It reruns the changed tests with the branch's source changes taken out, and at least one has to fail |
 | **Pre-PR gate** | Before `gh pr create` | Opening a PR without a fresh review recorded on the exact commit, the test proof, a passing `/verify` run on UI changes, or `/security-audit` when the diff touches routes, auth, migrations, uploads or webhooks. The review runs as a subagent that never saw the building conversation, and the agent that built the change cannot record it |
-| **`docs-check`** | Stop hook, git hooks, CI | Dead links, leftover placeholders, oversized docs, undocumented dependencies |
+| **`docs-check`** | Stop hook, git hooks, CI | Dead links, leftover placeholders, oversized docs, undocumented dependencies, and docs that name a file or package script the repository no longer has. It says which commit removed it and where a moved file went, and warns about docs much older than the code they describe |
 | **Git hooks and CI** | Commit, push, PR | Branch and commit rules, tests, dependency audit |
 | **Evidence comment** | Every PR (GitHub) | A reviewer guessing what was checked. One comment says which marks the head commit carries (fresh review, security audit, test proof, `/verify`) and shows the `/verify` screenshots. It says so when the evidence is for an older commit |
 | **Merge gate** | Every PR | Blocks the merge while the PR carries `do-not-merge`, which agents add when local checks weren't run or weren't green |
@@ -77,6 +77,26 @@ That output is an example of the format, not a measurement. Yours comes from you
 - **Options:** `--days 90` for a longer window, `--project .` for one project, `--json` for the counts alone (no paths or commands), which is the form to paste into an [issue](https://github.com/geo318/startup-agentic-boilerplate/issues/new?title=Audit+numbers) if you want to share them.
 
 With the plugin installed, `/agent-guard:audit` runs the same report.
+
+Docs are the other half of what an agent trusts. In any git repository, this lists the docs that name a file or package script the repository no longer has:
+
+```bash
+npx @geo318/agentic-boilerplate stale
+```
+
+```text
+docs/architecture.md:41 — path `src/server/boot.ts` is gone (removed in 3f2a91c, 2026-11-02; it moved to `src/app/boot.ts`)
+README.md:17 — package script `lint:css` is gone (removed in a81d0e4, 2026-10-19)
+warning: docs/billing.md was last changed 2026-03-04; 31 commits have touched the code it names since (src/billing/charge.ts). Read it against the code.
+stale-context: 38 docs, 212 references checked, 2 gone, 1 older than their code
+```
+
+That is the format again, not a measurement.
+
+- **Read-only and offline** as well: it reads Markdown files and asks git.
+- **It reports what git remembers.** A name counts as gone only when the repository had it and a commit, or your uncommitted changes, removed it. An example path, a file the reader is told to create and `application/json` are not reported. Changelogs, archives, decision records and fixtures are skipped, and `<!-- stale-ok -->` on a line keeps a mention that is meant.
+- **It needs the history.** In a shallow clone it finds nothing, and "commands" means package scripts (`npm run x`, `pnpm x`) and files handed to `node`, `bun`, `python` or `bash`.
+- **Options:** `--days 90` and `--commits 10` set when a doc counts as older than its code, `--json` for the findings as data. A project set up from this repository runs the same check inside `docs-check`.
 
 ## 🚀 Start a new project
 

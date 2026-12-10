@@ -9,6 +9,10 @@ Audit this repository's documentation against the code on `{{DEFAULT_BRANCH}}` a
 
 1. Run `{{RUNTIME}} scripts/checks/docs-check.mjs`{{#if TYPESCRIPT}} and `{{CMD_FALLOW}}`{{/if}}. Fix every
    documentation finding; list code findings in the PR body without fixing them.
+   For each doc it warns is older than the code it names, read the doc against those files and
+   correct it; a doc that is still right gets its review noted in the PR and one touched line,
+   which resets the warning. A line that names a removed file on purpose ends with
+   `<!-- stale-ok -->`.
 2. `context/code-map.md`: every module and app folder has a row, and every row's path exists.
 3. `context/library-docs.md` and `.agents/README.md` match the installed dependencies and skills.
    For a dependency docs-check reports, run `/add-library-skill <package>`; the PR shows what it
