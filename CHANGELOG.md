@@ -143,6 +143,9 @@ Also in this release:
   runs once before a PR instead of also after every feature; `/recover` is for going in circles,
   not after any failed fix. The browser rule says why it exists. The navigation, data-access-audit
   and security-audit skill descriptions are shorter (all under 400 characters).
+- Rendered scripts (`agent-guard.mjs`, `agent-stop.mjs`, `evidence.mjs`, `skills/index.mjs`) and
+  `context/feature-map.md` pass the project's own Biome rules (format, `useBlockStatements`), so
+  a sync no longer turns `lint` red and leaves them edited for the next merge.
 
 Upgrading:
 

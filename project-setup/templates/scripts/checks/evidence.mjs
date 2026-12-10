@@ -95,7 +95,10 @@ function publish(args) {
   const quiet = args.includes("--quiet");
   const say = (text) => quiet || console.log(text);
   try {
-    const off = JSON.parse(readText(join(git(["rev-parse", "--show-toplevel"]) ?? ".", ".claude", "agent-guard.json")) || "{}").off;
+    const off = JSON.parse(
+      readText(join(git(["rev-parse", "--show-toplevel"]) ?? ".", ".claude", "agent-guard.json")) ||
+        "{}",
+    ).off;
     if (Array.isArray(off) && off.includes("evidence")) {
       say('Evidence is off: "off" names "evidence" in .claude/agent-guard.json.');
       return;
@@ -118,22 +121,31 @@ function publish(args) {
   }
   // Built with plumbing: no checkout, no index and no branch of the working tree is touched.
   const entries = [
-    ["evidence.json", git(["hash-object", "-w", "--stdin"], { input: `${JSON.stringify(record, null, 2)}\n` })],
+    [
+      "evidence.json",
+      git(["hash-object", "-w", "--stdin"], { input: `${JSON.stringify(record, null, 2)}\n` }),
+    ],
     ...screenshots.map((name) => [name, git(["hash-object", "-w", "--", join(folder, name)])]),
   ];
   const listing = entries.map(([name, blob]) => `100644 blob ${blob}\t${name}\n`).join("");
   const tree = entries.every(([, blob]) => blob) ? git(["mktree"], { input: listing }) : null;
   const commit = tree
-    ? git(["commit-tree", tree, "-m", `evidence for ${head}`], { env: { ...process.env, ...IDENTITY } })
+    ? git(["commit-tree", tree, "-m", `evidence for ${head}`], {
+        env: { ...process.env, ...IDENTITY },
+      })
     : null;
   if (!commit) {
     throw new Error("Could not write the evidence commit.");
   }
   const remote = option(args, "--remote") ?? "origin";
   // --no-verify: the pre-push checks are for code, and this push carries none.
-  const push = spawnSync("git", ["push", "--quiet", "--no-verify", "--force", remote, `${commit}:${REF}/${head}`], {
-    encoding: "utf8",
-  });
+  const push = spawnSync(
+    "git",
+    ["push", "--quiet", "--no-verify", "--force", remote, `${commit}:${REF}/${head}`],
+    {
+      encoding: "utf8",
+    },
+  );
   if (push.status !== 0) {
     throw new Error(`Could not push the evidence to ${remote}:\n${(push.stderr ?? "").trim()}`);
   }
@@ -170,10 +182,14 @@ function fetchEvidence(remote, sha) {
   }
   // A setup that records fewer checks publishes only those: the others get no row.
   const named = MARKS.map(([name]) => name).filter(
-    (name) => record.marks !== null && typeof record.marks === "object" && Object.hasOwn(record.marks, name),
+    (name) =>
+      record.marks !== null &&
+      typeof record.marks === "object" &&
+      Object.hasOwn(record.marks, name),
   );
   const rows = named.length > 0 ? named : MARKS.map(([name]) => name);
-  const time = typeof record.time === "string" && !Number.isNaN(Date.parse(record.time)) ? record.time : null;
+  const time =
+    typeof record.time === "string" && !Number.isNaN(Date.parse(record.time)) ? record.time : null;
   return { sha, commit: git(["rev-parse", ref]), marks, rows, screenshots, time };
 }
 
@@ -184,7 +200,9 @@ function newestEvidence(remote, head, base) {
     return { ...forHead, behind: 0 };
   }
   // Needs the PR's history (fetch-depth: 0); without it only the head commit is looked up.
-  const commits = (git(["rev-list", "--max-count=200", head, ...(base ? [`^${base}`] : [])]) ?? "").split("\n");
+  const commits = (
+    git(["rev-list", "--max-count=200", head, ...(base ? [`^${base}`] : [])]) ?? ""
+  ).split("\n");
   const published = new Set(
     (git(["ls-remote", remote, `${REF}/*`]) ?? "").split("\n").map((line) => line.split("/").pop()),
   );
@@ -202,7 +220,10 @@ function newestEvidence(remote, head, base) {
 function table(evidence) {
   const shots = evidence.screenshots.length;
   const rows = MARKS.filter(([name]) => evidence.rows.includes(name)).map(([name, label]) => {
-    const extra = name === "verify" && shots > 0 ? `, ${shots === 1 ? "1 screenshot" : `${shots} screenshots`}` : "";
+    const extra =
+      name === "verify" && shots > 0
+        ? `, ${shots === 1 ? "1 screenshot" : `${shots} screenshots`}`
+        : "";
     return `| ${label}${extra} | ${evidence.marks[name] ? "✅ recorded" : "not recorded"} |`;
   });
   return ["| Check | For this commit |", "| --- | --- |", ...rows].join("\n");
@@ -214,7 +235,8 @@ function gallery(evidence, server, repository) {
   }
   // Served from the evidence commit, so the pictures follow the repository's own access rules.
   const shots = evidence.screenshots.map(
-    (name) => `**${name}**\n\n![${name}](${server}/${repository}/blob/${evidence.commit}/${encodeURIComponent(name)}?raw=true)`,
+    (name) =>
+      `**${name}**\n\n![${name}](${server}/${repository}/blob/${evidence.commit}/${encodeURIComponent(name)}?raw=true)`,
   );
   return `\n\n<details open>\n<summary>Screenshots from /verify (${shots.length})</summary>\n\n${shots.join("\n\n")}\n\n</details>`;
 }
@@ -230,7 +252,9 @@ function body({ evidence, head, required, server, repository }) {
   if (!evidence) {
     return `${MARKER}\n### No evidence for ${short(head)}\n\nNo evidence was published for this pull request, and it needs: ${required.join(", ")}. Run the missing checks on the head commit and push again.`;
   }
-  const when = evidence.time ? ` Recorded ${evidence.time.slice(0, 16).replace("T", " ")} UTC.` : "";
+  const when = evidence.time
+    ? ` Recorded ${evidence.time.slice(0, 16).replace("T", " ")} UTC.`
+    : "";
   if (evidence.behind > 0) {
     const commits = evidence.behind === 1 ? "1 commit" : `${evidence.behind} commits`;
     return `${MARKER}\n### Evidence is ${commits} behind\n\nThe newest evidence is for ${short(evidence.sha)}, and the head is ${short(head)}. Nothing below is proven for the head commit: rerun the checks on it and push again.\n\n<details>\n<summary>Evidence for ${short(evidence.sha)}</summary>\n\n${table(evidence)}\n\n</details>\n\n${source}${when}`;
@@ -254,7 +278,9 @@ async function upsert(text, { api, repository, number, token, existingOnly = fal
       throw new Error(`GitHub answered ${response.status} when listing the comments.`);
     }
     const list = await response.json();
-    mine = list.find((comment) => typeof comment.body === "string" && comment.body.startsWith(MARKER)) ?? null;
+    mine =
+      list.find((comment) => typeof comment.body === "string" && comment.body.startsWith(MARKER)) ??
+      null;
     if (list.length < 100) {
       break;
     }
@@ -265,11 +291,14 @@ async function upsert(text, { api, repository, number, token, existingOnly = fal
   if (!mine && existingOnly) {
     return "absent";
   }
-  const response = await fetch(mine ? `${api}/repos/${repository}/issues/comments/${mine.id}` : comments, {
-    method: mine ? "PATCH" : "POST",
-    headers,
-    body: JSON.stringify({ body: text }),
-  });
+  const response = await fetch(
+    mine ? `${api}/repos/${repository}/issues/comments/${mine.id}` : comments,
+    {
+      method: mine ? "PATCH" : "POST",
+      headers,
+      body: JSON.stringify({ body: text }),
+    },
+  );
   if (!response.ok) {
     throw new Error(`GitHub answered ${response.status} when writing the comment.`);
   }
@@ -285,7 +314,9 @@ async function comment(args) {
     throw new Error("Not a pull request run: no head commit and number in GITHUB_EVENT_PATH.");
   }
   const base = SHA.test(event.base?.sha ?? "") ? event.base.sha : null;
-  const required = (option(args, "--require") ?? "").split(",").filter((name) => MARKS.some(([mark]) => mark === name));
+  const required = (option(args, "--require") ?? "")
+    .split(",")
+    .filter((name) => MARKS.some(([mark]) => mark === name));
   const evidence = newestEvidence(option(args, "--remote") ?? "origin", head, base);
   const missing = required.filter((name) => !(evidence?.behind === 0 && evidence.marks[name]));
 
@@ -337,7 +368,9 @@ async function main() {
   } else if (command === "comment") {
     await comment(args);
   } else {
-    console.error("usage: evidence.mjs publish [--remote origin] [--only review,proof] [--dry-run] [--quiet]\n       evidence.mjs comment [--print] [--require review,proof] [--remote origin]");
+    console.error(
+      "usage: evidence.mjs publish [--remote origin] [--only review,proof] [--dry-run] [--quiet]\n       evidence.mjs comment [--print] [--require review,proof] [--remote origin]",
+    );
     process.exit(1);
   }
 }
