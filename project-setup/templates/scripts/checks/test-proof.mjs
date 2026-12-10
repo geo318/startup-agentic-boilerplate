@@ -4,12 +4,18 @@
 // runs them again (at least one must fail). A test that passes either way restates the code or
 // never reaches it, so a green run of it proves nothing.
 //
-//   test-proof.mjs [--base <ref>] [--command "<test command with {files}>"] [--mark]
+//   test-proof.mjs [--base <ref>] [--command "<test command with {files}>"] [--mark] [--dry-run]
 //
 //   --mark      on success, record that HEAD was proven (the pre-PR gate reads it)
-//   --command   how to run only some test files; {files} is replaced by them. Default: the
-//               project's test command with the files appended.
+//   --command   how to run only some test files; {files} is replaced by them. It then runs every
+//               changed test, whatever its language.
+//   --dry-run   print which tests would run, and how, and stop
 //
+// Without --command, each test runs with its own language's runner, from the nearest folder
+// with that language's project file: JS/TS through the project's test command, Python through
+// pytest, Go `go test`, Rust `cargo test --test`, Ruby rspec or minitest, Java/Kotlin Gradle or
+// Maven, PHP PHPUnit, .NET `dotnet test`, Elixir `mix test` and Dart `dart test`. Code in other
+// languages is listed as not covered instead of passing quietly.
 // Uncommitted changes are not part of the proof. Runs under both Node and Bun; no dependencies.
 
 import { spawnSync } from "node:child_process";
@@ -24,13 +30,175 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { basename, dirname, extname, join, relative, sep } from "node:path";
 
 const TEST = "{{CMD_TEST}}";
 const DEFAULT_BRANCH = "{{DEFAULT_BRANCH}}";
-const CODE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte)$/;
-const TEST_FILE = /(?:^|\/)(?:__tests__|tests?|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const MAX_LINES = 30;
+const WINDOWS = process.platform === "win32";
+
+// Code in a language the proof cannot run: listed, never called proven or clean.
+const OTHER_CODE = /\.(?:c|cc|cpp|cxx|h|hpp|swift|m|mm|zig|hs|ml|clj|lua|r|jl|scala|groovy)$/i;
+
+const stem = (file) => basename(file, extname(file));
+const dirs = (files) => [...new Set(files.map((file) => dirname(file)))];
+const has = (root, project, file) => existsSync(join(root, project, file));
+
+function python(root, project) {
+  for (const path of [".venv/bin/python", ".venv/Scripts/python.exe"]) {
+    // The real checkout's environment: the scratch worktree has none of its own.
+    if (has(root, project, path)) {
+      return `${quote(join(root, project, path))} -m pytest`;
+    }
+  }
+  if (has(root, project, "uv.lock") || has(root, ".", "uv.lock")) {
+    return "uv run --no-sync python -m pytest";
+  }
+  if (has(root, project, "poetry.lock")) {
+    return "poetry run python -m pytest";
+  }
+  return `${WINDOWS ? "python" : "python3"} -m pytest`;
+}
+
+function ruby(root, project, files) {
+  const bundle = has(root, project, "Gemfile") ? "bundle exec " : "";
+  const specs = files.filter((file) => file.endsWith("_spec.rb"));
+  const tests = files.filter((file) => !file.endsWith("_spec.rb"));
+  const commands = [];
+  if (specs.length > 0) {
+    commands.push(`${bundle}rspec ${list(specs)}`);
+  }
+  if (tests.length > 0) {
+    commands.push(
+      has(root, project, "bin/rails")
+        ? `bin/rails test ${list(tests)}`
+        : `${bundle}ruby -Itest -Ilib -e "ARGV.each { |f| require File.expand_path(f) }" ${list(tests)}`,
+    );
+  }
+  return commands.join(" && ");
+}
+
+function jvm(root, project, files) {
+  const classes = files.map(stem);
+  if (["build.gradle", "build.gradle.kts"].some((file) => has(root, project, file))) {
+    const wrapper = WINDOWS ? "gradlew.bat" : "./gradlew";
+    const gradle = has(root, project, WINDOWS ? "gradlew.bat" : "gradlew") ? wrapper : "gradle";
+    return `${gradle} test ${classes.map((name) => `--tests '*${name}'`).join(" ")}`;
+  }
+  const wrapper = WINDOWS ? "mvnw.cmd" : "./mvnw";
+  const maven = has(root, project, WINDOWS ? "mvnw.cmd" : "mvnw") ? wrapper : "mvn";
+  return `${maven} -q test -Dtest=${classes.join(",")} -Dsurefire.failIfNoSpecifiedTests=false`;
+}
+
+// One entry per language: which changed files are its runnable tests, which are test support
+// (helpers, fixtures: neither run nor taken out), the files that mark a project's folder, and
+// how to run some tests there. `env` and `prepare` adapt the scratch worktree.
+const RUNNERS = [
+  {
+    name: "Python",
+    code: /\.py$/,
+    test: /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py$/,
+    support: /(?:^|\/)tests?\/|(?:^|\/)conftest\.py$/,
+    markers: ["pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini"],
+    command: (root, project, files) => `${python(root, project)} ${list(files)}`,
+    // The worktree's copy comes before the installed (editable) package, which points back at
+    // the real checkout and would keep the change in.
+    env: (cwd) => ({
+      PYTHONPATH: [...[cwd, join(cwd, "src")].filter(existsSync), process.env.PYTHONPATH]
+        .filter(Boolean)
+        .join(WINDOWS ? ";" : ":"),
+      PYTHONDONTWRITEBYTECODE: "1",
+    }),
+  },
+  {
+    name: "Go",
+    code: /\.go$/,
+    test: /_test\.go$/,
+    support: /(?:^|\/)testdata\//,
+    markers: ["go.mod"],
+    command: (_root, _project, files) =>
+      `go test ${dirs(files)
+        .map((dir) => (dir === "." ? "." : `./${dir}`))
+        .join(" ")}`,
+  },
+  {
+    // Integration tests only: a unit test inside a source file goes when the source goes.
+    name: "Rust",
+    code: /\.rs$/,
+    test: /(?:^|\/)tests\/[^/]+\.rs$/,
+    support: /(?:^|\/)tests\//,
+    markers: ["Cargo.toml"],
+    command: (_root, _project, files) =>
+      `cargo test ${files.map((file) => `--test ${stem(file)}`).join(" ")}`,
+    // Reuses the real checkout's build of the dependencies.
+    env: (_cwd, root, project) =>
+      has(root, project, "target") ? { CARGO_TARGET_DIR: join(root, project, "target") } : {},
+  },
+  {
+    name: "Ruby",
+    code: /\.rb$/,
+    test: /(?:_spec|_test)\.rb$|(?:^|\/)test_(?!helper)[^/]*\.rb$/,
+    support: /(?:^|\/)(?:spec|test)\//,
+    markers: ["Gemfile", /\.gemspec$/],
+    command: ruby,
+  },
+  {
+    name: "Java/Kotlin",
+    code: /\.(?:java|kt|kts)$/,
+    test: /(?:^|\/)src\/test\/.*(?:Test|Tests|Spec|IT)\.(?:java|kt)$/,
+    support: /(?:^|\/)src\/test\//,
+    markers: ["build.gradle", "build.gradle.kts", "pom.xml"],
+    command: jvm,
+  },
+  {
+    name: "PHP",
+    code: /\.php$/,
+    test: /Test\.php$/,
+    support: /(?:^|\/)tests?\//,
+    markers: ["composer.json"],
+    command: (_root, _project, files) => `vendor/bin/phpunit ${list(files)}`,
+    // Composer's autoloader resolves paths from its own folder, so a linked vendor/ would load
+    // the real checkout's code: install one in the worktree (from Composer's cache).
+    prepare: (cwd) =>
+      existsSync(join(cwd, "composer.lock"))
+        ? "composer install --no-interaction --no-progress --quiet --no-scripts"
+        : "",
+  },
+  {
+    name: ".NET",
+    code: /\.(?:cs|fs|vb)$/,
+    test: /Tests?\.(?:cs|fs|vb)$/,
+    support: /(?:^|\/)[^/]*Tests?\//,
+    markers: [/\.(?:cs|fs|vb)proj$/],
+    command: (_root, _project, files) =>
+      `dotnet test --filter "${files.map((file) => `FullyQualifiedName~${stem(file)}`).join("|")}"`,
+  },
+  {
+    name: "Elixir",
+    code: /\.exs?$/,
+    test: /_test\.exs$/,
+    support: /(?:^|\/)test\//,
+    markers: ["mix.exs"],
+    command: (_root, _project, files) => `mix test ${list(files)}`,
+  },
+  {
+    name: "Dart",
+    code: /\.dart$/,
+    test: /_test\.dart$/,
+    support: /(?:^|\/)test\//,
+    markers: ["pubspec.yaml"],
+    command: (_root, _project, files) => `dart test ${list(files)}`,
+  },
+  {
+    // Last: the project's own test command, from the repository root.
+    name: "JS/TS",
+    code: /\.(?:[cm]?[jt]sx?|vue|svelte)$/,
+    test: /(?:^|\/)(?:__tests__|tests?|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/,
+    support: /$^/,
+    markers: [],
+    command: (_root, _project, files) => testCommand(files),
+  },
+];
 
 function argument(name) {
   const at = process.argv.indexOf(name);
@@ -51,28 +219,111 @@ function quote(path) {
   return /^[\w./@-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`;
 }
 
-function testCommand(files) {
-  const list = files.map(quote).join(" ");
-  const custom = argument("--command");
-  if (custom) {
-    return custom.includes("{files}") ? custom.replace("{files}", list) : `${custom} ${list}`;
-  }
-  // npm passes arguments to the script only after `--`; pnpm, yarn and bun pass them as they are.
-  return `${TEST}${/^npm (?:test|run )/.test(TEST) ? " --" : ""} ${list}`;
+function list(files) {
+  return files.map(quote).join(" ");
 }
 
-function runTests(files, cwd) {
-  const command = testCommand(files);
-  const result = spawnSync(command, [], {
-    cwd,
-    shell: true,
-    encoding: "utf8",
-    env: { ...process.env, CI: "1", NO_COLOR: "1" },
+function testCommand(files) {
+  const custom = argument("--command");
+  if (custom) {
+    return custom.includes("{files}")
+      ? custom.replace("{files}", list(files))
+      : `${custom} ${list(files)}`;
+  }
+  // npm passes arguments to the script only after `--`; pnpm, yarn and bun pass them as they are.
+  return `${TEST}${/^npm (?:test|run )/.test(TEST) ? " --" : ""} ${list(files)}`;
+}
+
+const runnerOf = (path) => RUNNERS.find((runner) => runner.code.test(path));
+
+// A changed file is a test to run, test support, or source the proof takes out.
+function kind(path) {
+  const runner = runnerOf(path);
+  if (!runner) {
+    return null;
+  }
+  if (runner.test.test(path)) {
+    return "test";
+  }
+  return runner.support.test(path) ? "support" : "source";
+}
+
+// The folder a test belongs to: the nearest one holding one of its language's project files,
+// else the repository root.
+function projectOf(path, runner, root) {
+  let dir = dirname(path);
+  while (dir !== "." && dir !== "") {
+    const names = readdirSync(join(root, dir));
+    if (
+      runner.markers.some((marker) =>
+        typeof marker === "string" ? names.includes(marker) : names.some((n) => marker.test(n)),
+      )
+    ) {
+      return dir;
+    }
+    dir = dirname(dir);
+  }
+  return ".";
+}
+
+// One run per language and project folder. With --command, one run of every test.
+function testRuns(files, root) {
+  if (argument("--command")) {
+    return [{ name: "custom", cwd: ".", command: testCommand(files), env: {}, prepare: "" }];
+  }
+  const groups = new Map();
+  for (const file of files) {
+    const runner = runnerOf(file);
+    const project = runner.markers.length > 0 ? projectOf(file, runner, root) : ".";
+    const key = `${runner.name}\0${project}`;
+    const group = groups.get(key) ?? { runner, project, files: [] };
+    group.files.push(file);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ runner, project, files: group }) => {
+    const local = group.map((file) => (project === "." ? file : relative(project, file)));
+    return {
+      name: runner.name,
+      cwd: project,
+      command: runner.command(root, project, local),
+      env: runner.env,
+      prepare: runner.prepare,
+    };
   });
+}
+
+function runOne(run, worktree, root) {
+  const cwd = join(worktree, run.cwd);
+  const env = {
+    ...process.env,
+    CI: "1",
+    NO_COLOR: "1",
+    ...(run.env ? run.env(cwd, root, run.cwd) : {}),
+  };
+  const prepare = run.prepare ? run.prepare(cwd) : "";
+  if (prepare) {
+    spawnSync(prepare, [], { cwd, shell: true, encoding: "utf8", env });
+  }
+  const result = spawnSync(run.command, [], { cwd, shell: true, encoding: "utf8", env });
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
     .split("\n")
     .filter((line) => line.trim() !== "");
-  return { command, passed: result.status === 0, tail: output.slice(-MAX_LINES).join("\n") };
+  return {
+    command: `${run.cwd === "." ? "" : `(in ${run.cwd}) `}${run.command}`,
+    passed: result.status === 0,
+    tail: output.slice(-MAX_LINES).join("\n"),
+  };
+}
+
+// Green only when every run passes; red when at least one fails.
+function runTests(runs, worktree, root) {
+  const results = runs.map((run) => runOne(run, worktree, root));
+  const failed = results.filter((result) => !result.passed);
+  return {
+    command: results.map((result) => result.command).join("\n$ "),
+    passed: failed.length === 0,
+    tail: (failed.length > 0 ? failed : results).map((result) => result.tail).join("\n"),
+  };
 }
 
 // Links each installed package into the scratch worktree. A workspace package (a link back into
@@ -118,7 +369,8 @@ function linkDependencies(root, worktree, rel = "", depth = 0) {
 function prove({ base, tests, sources, root, worktree }) {
   linkDependencies(realpathSync(root), worktree);
   const files = tests.map(({ path }) => path);
-  const green = runTests(files, worktree);
+  const runs = testRuns(files, root);
+  const green = runTests(runs, worktree, root);
   if (!green.passed) {
     return `The changed tests fail on HEAD itself, so there is nothing to prove yet:\n$ ${green.command}\n${green.tail}`;
   }
@@ -134,7 +386,7 @@ function prove({ base, tests, sources, root, worktree }) {
       git(["checkout", mergeBase, "--", path], worktree);
     }
   }
-  const red = runTests(files, worktree);
+  const red = runTests(runs, worktree, root);
   if (red.passed) {
     return [
       "These tests pass with or without the branch's source changes, so they prove nothing about them:",
@@ -182,17 +434,42 @@ function main() {
   if (git(["status", "--porcelain"], root) !== "") {
     console.log("Uncommitted changes are not part of the proof; it checks the committed HEAD.");
   }
-  const changed = changes(base, root).filter(({ path }) => CODE_FILE.test(path));
-  const tests = changed.filter(({ path, status }) => TEST_FILE.test(path) && status !== "D");
-  const sources = changed.filter(({ path }) => !TEST_FILE.test(path));
+  const all = changes(base, root);
+  const tests = all.filter(({ path, status }) => status !== "D" && kind(path) === "test");
+  const sources = all.filter(({ path }) => kind(path) === "source");
+  const uncovered = all.filter(({ path, status }) => status !== "D" && OTHER_CODE.test(path));
   const mark = process.argv.includes("--mark");
 
-  if (tests.length === 0) {
+  if (uncovered.length > 0) {
     console.log(
-      sources.length === 0
-        ? "No code changed; nothing to prove."
-        : "No test changed. New behavior and bug fixes need a test that fails without them; a pure refactor needs none (the reviewer judges which this is).",
+      [
+        "Not covered by this proof (no test runner for these languages); prove them by hand:",
+        ...uncovered.slice(0, 10).map(({ path }) => `  ${path}`),
+        ...(uncovered.length > 10 ? [`  ... and ${uncovered.length - 10} more`] : []),
+      ].join("\n"),
     );
+  }
+  if (process.argv.includes("--dry-run")) {
+    const runs = testRuns(
+      tests.map(({ path }) => path),
+      root,
+    );
+    for (const run of runs) {
+      console.log(`${run.name}: ${run.cwd === "." ? "" : `(in ${run.cwd}) `}${run.command}`);
+    }
+    console.log(`Sources taken out: ${sources.length}`);
+    return;
+  }
+
+  if (tests.length === 0) {
+    let message = "No code changed; nothing to prove.";
+    if (sources.length > 0) {
+      message =
+        "No test changed. New behavior and bug fixes need a test that fails without them; a pure refactor needs none (the reviewer judges which this is).";
+    } else if (uncovered.length > 0) {
+      message = "No code in a covered language changed.";
+    }
+    console.log(message);
     if (mark) {
       record(root);
     }
