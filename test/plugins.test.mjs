@@ -2,7 +2,7 @@
 // at real plugins, and the agent-guard hooks decide by mode and read commands from package.json.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -173,6 +173,20 @@ test("stop reads the transcript for a passing pnpm test run after the last code 
   assert.equal(call("stop", { transcript_path: transcript(piped) }).status, 2);
   const tested = [...edit, use("t2", "Bash", { command: "pnpm run test -- app" }), result("t2", false)];
   assert.equal(call("stop", { transcript_path: transcript(tested) }).status, 0);
+  // A piped run counts when its output shows the runner's own summary with nothing failing.
+  const output = (id, text) => ({ message: { content: [{ type: "tool_result", tool_use_id: id, is_error: false, content: [{ type: "text", text }] }] } });
+  const pipedRun = (command, text) => [...edit, use("t3", "Bash", { command }), output("t3", text)];
+  const stops = (entries) => {
+    for (const name of ["green", "sent"]) rmSync(join(dir, ".git", `agent-guard-stop.${name}`), { force: true });
+    return call("stop", { transcript_path: transcript(entries) }).status;
+  };
+  const vitestPass = " Test Files  2 passed (2)\n      Tests  14 passed (14)";
+  assert.equal(stops(pipedRun("pnpm test 2>&1 | tail -15; pnpm lint 2>&1 | tail -5", vitestPass)), 0, "a pass summary through tail counts");
+  assert.equal(stops(pipedRun("pnpm test 2>&1 | grep -E 'Tests'", vitestPass)), 0);
+  assert.equal(stops(pipedRun("pnpm test 2>&1 | tail -5", "      Tests  1 failed | 13 passed (14)")), 2, "a failure in the summary does not count");
+  assert.equal(stops(pipedRun("pnpm test 2>&1 | tail -5", "...")), 2, "no summary, no proof");
+  assert.equal(stops(pipedRun("pnpm test | tail -5; echo 'Tests  3 passed'", vitestPass)), 2, "printed text could fake a summary");
+  assert.equal(stops(pipedRun("pnpm test | node fix.mjs", vitestPass)), 2, "only filters may follow the test command");
 });
 
 test("plugin guard asks at one-way doors, honors project rules, and gates a PR on a fresh review and the test proof", () => {

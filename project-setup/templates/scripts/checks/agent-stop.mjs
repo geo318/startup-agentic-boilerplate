@@ -160,7 +160,7 @@ function codexItems(entry) {
     const code = /"exit_code":\s*(\d+)|^Exit code: (\d+)|Process exited with code (\d+)/m.exec(output);
     // No exit code to read: not counted as a failure, like any other line this cannot parse.
     const failed = code !== null && Number(code[1] ?? code[2] ?? code[3]) !== 0;
-    return [{ type: "tool_result", tool_use_id: id, is_error: failed }];
+    return [{ type: "tool_result", tool_use_id: id, is_error: failed, content: output }];
   }
   if (!["function_call", "custom_tool_call", "local_shell_call"].includes(payload.type)) {
     return [];
@@ -178,6 +178,29 @@ function codexItems(entry) {
   return [{ type: "tool_use", id, name: "Bash", input: { command } }];
 }
 
+// A piped run hides the test command's exit status, but not the runner's own summary. It counts
+// when every stage after the test command only filters its output (tail, grep, ...) and that
+// output shows tests passed and none failed: node:test, vitest, jest and mocha summaries.
+const PASS_SUMMARY = /^\s*(?:#|\u2139)\s*pass\s+[1-9]|^\s*Tests?:?\s+\d+ passed|^\s*\d+ passing\b/m;
+const FAIL_SUMMARY = /^\s*(?:#|\u2139)\s*fail\s+[1-9]|\b[1-9]\d* (?:failed|failing)\b|^\s*FAIL\b/m;
+const OUTPUT_FILTERS = new Set(["tail", "head", "grep", "egrep", "cat", "tee", "less", "more", "sort", "uniq", "wc"]);
+
+function toolOutput(item) {
+  if (typeof item?.content === "string") return item.content;
+  return Array.isArray(item?.content) ? item.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n") : "";
+}
+
+function pipedPass(command, output, runs) {
+  if (!PASS_SUMMARY.test(output) || FAIL_SUMMARY.test(output)) return false;
+  const parts = unquote(command).split(/&&|\|\||[;\n]/).map((part) => part.trim());
+  // Printed text could fake a summary.
+  if (parts.some((part) => /^(?:echo|printf)\b/.test(part))) return false;
+  return parts.some((part) => {
+    const [first, ...rest] = part.split("|").map((stage) => stage.trim());
+    return rest.length > 0 && runs(first) && rest.every((stage) => OUTPUT_FILTERS.has(stage.split(/\s+/)[0]));
+  });
+}
+
 // True when the transcript shows a code edit with no passing test run after it.
 // ponytail: the transcript format is undocumented, so anything unexpected skips this check (fail
 // open; pre-push and CI still run the tests). Edits made through Bash (sed, heredocs) are not seen.
@@ -186,12 +209,14 @@ function untestedEdit(transcriptPath) {
   let lastEdit = -1;
   const testRuns = [];
   const failed = new Map();
+  const outputs = new Map();
   for (const line of readLines(transcriptPath)) {
     const entry = parse(line);
     const content = entry?.message?.content;
     for (const item of Array.isArray(content) ? content : codexItems(entry)) {
       if (item?.type === "tool_result") {
         failed.set(item.tool_use_id, item.is_error === true);
+        outputs.set(item.tool_use_id, toolOutput(item));
         continue;
       }
       if (item?.type !== "tool_use") {
@@ -203,21 +228,21 @@ function untestedEdit(transcriptPath) {
         lastEdit = order;
       }
       const command = item.input?.command;
-      // A piped run reports the last command's status, so it proves nothing about the tests.
-      if (
-        item.name === "Bash" &&
-        typeof command === "string" &&
-        !PIPE.test(command) &&
-        runsTest(command)
-      ) {
-        testRuns.push({ id: item.id, order });
+      // A piped run reports the last command's status: it counts only through pipedPass below.
+      if (item.name === "Bash" && typeof command === "string" && runsTest(command)) {
+        testRuns.push({ id: item.id, order, command, piped: PIPE.test(command) });
       }
     }
   }
   if (lastEdit === -1) {
     return false;
   }
-  return !testRuns.some((testRun) => testRun.order > lastEdit && failed.get(testRun.id) !== true);
+  return !testRuns.some(
+    (testRun) =>
+      testRun.order > lastEdit &&
+      failed.get(testRun.id) !== true &&
+      (!testRun.piped || pipedPass(testRun.command, outputs.get(testRun.id) ?? "", runsTest)),
+  );
 }
 
 // One line per failed check in the guard's log, shared by all worktrees. Best effort.
