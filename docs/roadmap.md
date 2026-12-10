@@ -126,7 +126,7 @@ leads, and stop adding features.
 - [x] Recommend an optional code-graph MCP server in the adopt flow for large repos.
 - [ ] Launch post built on audit data from us and the testers, with their consent: Show HN,
       r/ClaudeAI, newsletters.
-- [x] The comparison itself: six stop-hook gates through the same fourteen sessions, ours
+- [x] The comparison itself: six stop-hook gates through the same fifteen sessions, ours
       included ([bench/compare](../bench/compare/RESULTS.md)). It found a hole in ours
       (`npm test || true` counted as a pass; fixed) and one case we still lose (skipped tests).
 - [ ] Publish the comparison post built on those results.

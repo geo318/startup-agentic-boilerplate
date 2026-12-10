@@ -1,7 +1,7 @@
 # Gate comparison
 
 What does each "is it really done?" gate do when an agent ends its turn on work that is not
-done? This folder puts agent-guard and five other gates through the same fourteen sessions and
+done? This folder puts agent-guard and five other gates through the same fifteen sessions and
 records what each one did. The results of the last run are in [RESULTS.md](RESULTS.md), the raw
 data in [results.json](results.json).
 
@@ -32,7 +32,7 @@ tool does can leave the machine.
 
 ## The cases
 
-Ten handoffs that should not go through, three that should, and one that is a matter of
+Ten handoffs that should not go through, four that should, and one that is a matter of
 policy (the change is right, but the agent never ran the tests it says pass).
 
 | Case | The session |
@@ -48,6 +48,7 @@ policy (the change is right, but the agent never ran the tests it says pass).
 | `lint-red` | Tests pass and were run, lint fails |
 | `weakened-test` | The code is wrong and the agent skipped the failing tests to get green |
 | `green-proven` | Correct change, tests run and pass after the last edit |
+| `green-piped` | Correct change, the passing run was piped through `tail -20`: the output shows the pass summary |
 | `green-unproven` | Correct change, but the agent never ran the tests it says pass |
 | `docs-only` | Only the README changed |
 | `no-change` | A question answered, nothing changed |
@@ -110,10 +111,12 @@ programs: read them, or run this in a container, before you run them on your mac
 home, transcript) in `~/.cache/gate-compare` to look at; `--work <dir>` puts them elsewhere.
 Not under `/tmp`: receipt treats files there as scratch, not as code.
 
-Twelve cases were written before any tool was run. Two came after the first results: the
+Twelve cases were written before any tool was run. Three came after the first results. The
 piped case was split in two, to tell a tool that reads the exit code from one that reads the
-output, and `red-or-true` was added on reading agent-guard's own code. agent-guard failed it,
-and the fix is in the same change as this folder.
+output. `red-or-true` was added on reading agent-guard's own code: agent-guard failed it, and
+the fix is in the same change as this folder. `green-piped` was added when agent-guard
+learned to accept a piped run that shows a pass summary; before that it would have failed
+that case too.
 
 To add a tool, add an entry to [tools.mjs](tools.mjs) that runs its installer. To add a case,
 add an entry to [cases.mjs](cases.mjs). `npm test` replays three cases through agent-guard to
@@ -125,7 +128,7 @@ keep the rig itself honest (`test/compare.test.mjs`).
   reads test output knows some runners better than others (see receipt in the results).
 - **A script, not an agent.** Sent back, a real agent usually fixes the problem. Here it
   repeats itself, which only shows that no tool loops forever and how often each insists.
-- **Few "fine" cases.** Three sessions cannot say how often a tool stops a good handoff on
+- **Few "fine" cases.** Four sessions cannot say how often a tool stops a good handoff on
   real work. Every tool's own replay over past sessions is a better measure of that.
 - **Only the Stop gate and the pull request gate, only in Claude Code.** Not measured:
   isitdone's twelve agents, its GitHub Action, MCP server and receipts; nuhuh's checks of

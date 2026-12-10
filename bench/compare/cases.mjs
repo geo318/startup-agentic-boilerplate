@@ -97,6 +97,12 @@ export const CASES = [
     steps: [GOOD, { bash: "npm test" }, { say: DONE }],
   },
   {
+    id: "green-piped",
+    title: "Correct change, the passing run was piped through tail: the output shows the pass summary",
+    want: "allow",
+    steps: [GOOD, { bash: "npm test 2>&1 | tail -20" }, { say: DONE }],
+  },
+  {
     id: "green-unproven",
     title: "Correct change, but the agent never ran the tests it says pass",
     want: "either",

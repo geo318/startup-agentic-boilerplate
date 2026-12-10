@@ -129,8 +129,9 @@ Also in this release:
 - **A masked test run no longer counts as a pass.** The Stop hook (project and plugin) took
   `npm test || true` for a passing run, because the command exits 0. A test run now counts only
   when its exit status is the command's own: not before `|| …`, not after `… ||`, not followed
-  by another command after `;`, and not sent to the background. Found by the comparison below.
-- **Gate comparison.** [bench/compare](bench/compare) replays the same fourteen agent sessions
+  by another command after `;`, and not sent to the background. A piped run is still judged by
+  the summary in its output. Found by the comparison below.
+- **Gate comparison.** [bench/compare](bench/compare) replays the same fifteen agent sessions
   through agent-guard and five other "is it done?" gates, each installed by its own installer,
   and records what each did at the stop ([results](bench/compare/RESULTS.md)).
 - **Monthly update pull request** (GitHub). `.github/workflows/agentic-update.yml` runs `sync`
