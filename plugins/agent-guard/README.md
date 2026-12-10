@@ -35,7 +35,11 @@ Hooks for Claude Code that check what a coding agent runs and what it calls done
 **Before the agent hands back** (Stop): on a changed working tree or branch, it runs the
 project's lint and typecheck, and reads the session transcript for a passing test run after the
 last code edit. A piped run (`npm test 2>&1 | tail`) hides the exit status, so it counts only
-when the visible output shows the runner's own summary with nothing failing. A tree that is unchanged since the last green run is skipped.
+when the visible output shows the runner's own summary with nothing failing. It also reads the
+branch's diff for tests that were skipped (`test.skip`, `xit`, `{ skip: true }`), focused
+(`.only`) or deleted, the usual ways to make a red suite green without fixing anything. Each
+one is reported once: the agent restores it or says why it stays. `"off": ["weakened-tests"]`
+turns that off. A tree that is unchanged since the last green run is skipped.
 
 Commands come from `package.json` scripts (`lint`, `typecheck`, `test`, `test:changed`) with the
 package manager picked from the lockfile. A project without those scripts gets only the checks

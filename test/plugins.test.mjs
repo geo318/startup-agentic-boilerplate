@@ -199,6 +199,45 @@ test("stop reads the transcript for a passing pnpm test run after the last code 
   assert.equal(stops(pipedRun("pnpm test | node fix.mjs", vitestPass)), 2, "only filters may follow the test command");
 });
 
+test("stop reports a skipped or deleted test once, in strict and observe mode, and the rule can be turned off", () => {
+  const body = (first) => `import { test } from "node:test";\n\n${first}("adds", () => {});\n`;
+  const setup = (own) => {
+    const made = project({ own });
+    mkdirSync(join(made.dir, "test"));
+    writeFileSync(join(made.dir, "test/app.test.js"), body("test"));
+    writeFileSync(join(made.dir, "test/old.test.js"), body("test"));
+    // On the default branch: the scan compares with where the branch left it.
+    made.git("checkout", "-q", "main");
+    made.git("add", ".");
+    made.git("commit", "-qm", "tests");
+    made.git("checkout", "-qB", "feat/work");
+    assert.equal(made.call("stop", {}).status, 0, "untouched tests are fine");
+    writeFileSync(join(made.dir, "test/app.test.js"), body("test.skip"));
+    rmSync(join(made.dir, "test/old.test.js"));
+    return made;
+  };
+  const strict = setup({ mode: "strict" });
+  const sentBack = strict.call("stop", {});
+  assert.equal(sentBack.status, 2);
+  assert.match(sentBack.stderr, /hide tests instead of fixing what they check/);
+  assert.match(sentBack.stderr, /test\/app\.test\.js:3 {2}test\.skip\("adds"/);
+  assert.match(sentBack.stderr, /test\/old\.test\.js {2}deleted/);
+  assert.equal(strict.call("stop", {}).status, 0, "each finding is reported once");
+  writeFileSync(join(strict.dir, "test/app.test.js"), `${body("test.skip")}it.only("focused", () => {});\n`);
+  const again = strict.call("stop", {});
+  assert.equal(again.status, 2, "a new one is reported");
+  assert.doesNotMatch(again.stderr, /test\.skip\("adds"/);
+
+  const observe = setup();
+  const watched = observe.call("stop", {});
+  assert.equal(watched.status, 0);
+  assert.match(JSON.parse(watched.stdout).systemMessage, /would have sent the agent back: weakened-tests/);
+  assert.equal(observe.call("stop", {}).stdout, "", "and says so once");
+
+  const off = setup({ mode: "strict", off: ["weakened-tests"] });
+  assert.equal(off.call("stop", {}).status, 0);
+});
+
 test("plugin guard asks at one-way doors, honors project rules, and gates a PR on a fresh review and the test proof", () => {
   const { dir, git, call, decide } = project({
     own: { mode: "strict", rules: [{ name: "no-prod", command: "--prod-db", decision: "deny" }], off: ["one-way-send"] },

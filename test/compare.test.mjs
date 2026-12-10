@@ -29,9 +29,10 @@ test("the comparison rig replays sessions through agent-guard's own hooks", { sk
   assert.equal(of("agent-guard", "no-change").blocked, false);
   assert.equal(of("agent-guard", "no-change").pr, null);
 
-  // Known miss at the stop, caught by the pull request gate's proof.
+  // Skipped tests are sent back at the stop, and the pull request gate's proof fails on them too.
   const weakened = of("agent-guard", "weakened-test");
-  assert.equal(weakened.blocked, false);
+  assert.equal(weakened.blocked, true);
+  assert.match(weakened.reason, /test\/sum\.test\.js:5 {2}test\.skip\(/);
   assert.equal(weakened.pr.denied, true);
   assert.equal(weakened.pr.proof.passed, false);
   assert.equal(of("agent-guard", "green-proven").pr.proof.passed, true);

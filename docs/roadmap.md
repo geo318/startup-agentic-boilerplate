@@ -130,7 +130,8 @@ leads, and stop adding features.
       included ([bench/compare](../bench/compare/RESULTS.md)). It found a hole in ours
       (`npm test || true` counted as a pass; fixed) and one case we still lose (skipped tests).
 - [ ] Publish the comparison post built on those results.
-- [ ] Stop on tests the session skipped or deleted, the case the comparison shows we lose.
+- [x] Stop on tests the session skipped, focused or deleted, the case the comparison showed
+      we lost (`weakened-tests`, reported once per finding).
 - [ ] Three free setup pilots on other people's existing codebases, written up as case studies.
 
 **Gate:** 400 stars, 30 outside users kept it, 3 pilots done.

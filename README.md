@@ -29,7 +29,7 @@ This project fixes both halves with one setup:
 
 | Check | When it runs | What it catches |
 | --- | --- | --- |
-| **Stop hook** (Claude Code, Codex) | Every time the agent tries to hand back | Lint and typecheck failures on changed code, broken docs, and no passing test run after the last code edit. It reads the session transcript instead of trusting the agent's claim, and sends failures back with exit code 2 |
+| **Stop hook** (Claude Code, Codex) | Every time the agent tries to hand back | Lint and typecheck failures on changed code, broken docs, no passing test run after the last code edit, and tests the change skipped, focused or deleted to get there. It reads the session transcript instead of trusting the agent's claim, and sends failures back with exit code 2 |
 | **Guard** (Claude Code, Codex; PreToolUse) | Before each tool call, MCP tools included | `--no-verify`, credentials pasted into edits, reads of real `.env` files, hand-written review marks. Asks at every one-way door: publish, deploy, merge, delete data, send, pay, a push to the default branch or a force push. Your own rules go in `.claude/agent-guard.json` |
 | **Test proof** | Before a PR, and in CI | Tests that pass with or without the change. It reruns the changed tests with the branch's source changes taken out, and at least one has to fail |
 | **Pre-PR gate** | Before `gh pr create` | Opening a PR without a fresh review recorded on the exact commit, the test proof, a passing `/verify` run on UI changes, or `/security-audit` when the diff touches routes, auth, migrations, uploads or webhooks. The review runs as a subagent that never saw the building conversation, and the agent that built the change cannot record it |
