@@ -1,6 +1,6 @@
 ---
 name: architect
-description: Think through a feature like a senior engineer before writing code — map the layers it touches, align on vocabulary, resolve the decisions that change the implementation one at a time, and produce an implementation plan the developer confirms before anything is built. Use before any non-trivial feature, refactor, or cross-layer change.
+description: Think through a feature like a senior engineer before writing code — map the layers it touches, align on vocabulary, resolve the decisions that change the implementation one at a time, and produce an implementation plan the developer confirms before anything is built. Use when a feature, refactor or cross-layer change has open decisions that change what gets built, or when asked to plan.
 ---
 
 # Architect
@@ -10,7 +10,7 @@ agree on, so building can start with confidence.
 
 ## 1. Do the homework first
 
-Read, in this order, only what the feature touches:
+Read only what the feature touches:
 
 - the feature request and any linked plan in `context/plans/`;
 - `context/build-plan.md` (open questions may already cover this);

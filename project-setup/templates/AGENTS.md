@@ -53,14 +53,14 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
 {{/if}}
 <!-- FILL: 6–12 bullets from the invariants catalog plus brief-specific ones: rule in one sentence, then where it is enforced. Data/security first, style last. -->
 - Unfamiliar library API: read the [library docs](context/library-docs.md) or installed skill. Project rules override generic examples.
-- Same problem after one corrective attempt → stop and run `/recover`. A correction becomes a
-  check (`/lock-in`), not another line here.
+- Going in circles on one problem: `/recover` before another attempt. A correction becomes a
+  check (`/lock-in`), not another line here: a line can be skipped, a check cannot.
 - Questions: plain text, then end the turn; never `AskUserQuestion` or plan-approval dialogs (they
   block the session). Ask only when the answer changes the implementation and docs and code don't
   settle it, recommended option first; small choices: `Assumed: X (alternative: Y)`, continue.
   Irreversible actions (deleting data, force-push, publishing, spending) need an explicit yes.
 
-- All agents: same active window, grouped task tabs; no new instances. Read [browser rules](docs/browser-use.md).
+- One shared browser window, tabs grouped by task, so windows do not pile up ([browser rules](docs/browser-use.md)).
 
 ## Verification before handoff
 
@@ -146,9 +146,9 @@ automatic; `remember save -y` skips the overwrite question.
 Use the skill picker or `.agents/skills/<name>/SKILL.md`; `/name` is `$name` in Codex. Run the
 verification commands above even without a completion hook.
 
-- `/architect`: before any non-trivial feature — get a confirmed plan.
+- `/architect`: a feature with open design decisions; ends in a confirmed plan.
 - `/architecture`: boundaries, SOLID, source ownership.
-- `/review`: after a feature, before a PR, or when something feels off; a fresh reviewer.
+- `/review`: once before a PR, or when asked; a fresh reviewer.
 {{#if HAS_UI}}
 - `/verify`: use the change like a user; keeps screenshots and a replayable script.
 {{/if}}
@@ -157,7 +157,7 @@ verification commands above even without a completion hook.
 - `/imprint`: after building any new UI component.
 {{/if}}
 - `/sweep`: clean up leftover processes, stale caches, and unused worktrees.
-- `/recover`: when something breaks after one failed correction.
+- `/recover`: when a fix failed and the next would be a variation.
 - `/remember save` / `/remember restore`: for work that spans sessions.
 - `/add-library-skill <package>`: when docs-check names a package missing from library docs.
 

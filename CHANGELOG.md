@@ -3,6 +3,14 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- **Fewer prescribed steps**, after Anthropic's "Unhobbling agent harnesses" playbook (Dec 2026).
+  `/architect` is for features with open design decisions, not every non-trivial one; `/review`
+  runs once before a PR instead of also after every feature; `/recover` is for going in circles,
+  not after any failed fix. The browser rule says why it exists. The navigation, data-access-audit
+  and security-audit skill descriptions are shorter (all under 400 characters).
+
 ## 0.1.12 — 2026-12-09
 
 Five verification rules: done means proven, the agent uses what it built, a fresh reviewer
