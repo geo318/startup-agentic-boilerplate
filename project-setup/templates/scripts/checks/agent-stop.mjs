@@ -141,7 +141,9 @@ function runsTest(command) {
 // Codex in a shell call: `bash -lc 'npm test'` as one string or as an argument list.
 function shellCommand(raw) {
   if (Array.isArray(raw)) {
-    return /sh$/.test(String(raw[0])) && /^-l?c$/.test(String(raw[1])) ? String(raw[2] ?? "") : raw.join(" ");
+    return /sh$/.test(String(raw[0])) && /^-l?c$/.test(String(raw[1]))
+      ? String(raw[2] ?? "")
+      : raw.join(" ");
   }
   const wrapped = /^\S*sh -l?c (['"])([\s\S]*)\1$/.exec(String(raw ?? ""));
   return wrapped ? wrapped[2] : String(raw ?? "");
@@ -156,8 +158,11 @@ function codexItems(entry) {
   }
   const id = payload.call_id;
   if (payload.type === "function_call_output" || payload.type === "custom_tool_call_output") {
-    const output = typeof payload.output === "string" ? payload.output : JSON.stringify(payload.output ?? "");
-    const code = /"exit_code":\s*(\d+)|^Exit code: (\d+)|Process exited with code (\d+)/m.exec(output);
+    const output =
+      typeof payload.output === "string" ? payload.output : JSON.stringify(payload.output ?? "");
+    const code = /"exit_code":\s*(\d+)|^Exit code: (\d+)|Process exited with code (\d+)/m.exec(
+      output,
+    );
     // No exit code to read: not counted as a failure, like any other line this cannot parse.
     const failed = code !== null && Number(code[1] ?? code[2] ?? code[3]) !== 0;
     return [{ type: "tool_result", tool_use_id: id, is_error: failed, content: output }];
@@ -183,21 +188,47 @@ function codexItems(entry) {
 // output shows tests passed and none failed: node:test, vitest, jest and mocha summaries.
 const PASS_SUMMARY = /^\s*(?:#|\u2139)\s*pass\s+[1-9]|^\s*Tests?:?\s+\d+ passed|^\s*\d+ passing\b/m;
 const FAIL_SUMMARY = /^\s*(?:#|\u2139)\s*fail\s+[1-9]|\b[1-9]\d* (?:failed|failing)\b|^\s*FAIL\b/m;
-const OUTPUT_FILTERS = new Set(["tail", "head", "grep", "egrep", "cat", "tee", "less", "more", "sort", "uniq", "wc"]);
+const OUTPUT_FILTERS = new Set([
+  "tail",
+  "head",
+  "grep",
+  "egrep",
+  "cat",
+  "tee",
+  "less",
+  "more",
+  "sort",
+  "uniq",
+  "wc",
+]);
 
 function toolOutput(item) {
-  if (typeof item?.content === "string") return item.content;
-  return Array.isArray(item?.content) ? item.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n") : "";
+  if (typeof item?.content === "string") {
+    return item.content;
+  }
+  return Array.isArray(item?.content)
+    ? item.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n")
+    : "";
 }
 
 function pipedPass(command, output, runs) {
-  if (!PASS_SUMMARY.test(output) || FAIL_SUMMARY.test(output)) return false;
-  const parts = unquote(command).split(/&&|\|\||[;\n]/).map((part) => part.trim());
+  if (!PASS_SUMMARY.test(output) || FAIL_SUMMARY.test(output)) {
+    return false;
+  }
+  const parts = unquote(command)
+    .split(/&&|\|\||[;\n]/)
+    .map((part) => part.trim());
   // Printed text could fake a summary.
-  if (parts.some((part) => /^(?:echo|printf)\b/.test(part))) return false;
+  if (parts.some((part) => /^(?:echo|printf)\b/.test(part))) {
+    return false;
+  }
   return parts.some((part) => {
     const [first, ...rest] = part.split("|").map((stage) => stage.trim());
-    return rest.length > 0 && runs(first) && rest.every((stage) => OUTPUT_FILTERS.has(stage.split(/\s+/)[0]));
+    return (
+      rest.length > 0 &&
+      runs(first) &&
+      rest.every((stage) => OUTPUT_FILTERS.has(stage.split(/\s+/)[0]))
+    );
   });
 }
 
@@ -270,7 +301,8 @@ function main() {
   // One line per session that was sent back and has not stopped again: two sessions in one
   // checkout must not take each other's place.
   const sent = gitPath("agent-stop.sent");
-  const session = typeof payload.session_id === "string" && payload.session_id !== "" ? payload.session_id : "-";
+  const session =
+    typeof payload.session_id === "string" && payload.session_id !== "" ? payload.session_id : "-";
   const waiting = readLines(sent).filter(Boolean);
   const others = waiting.filter((id) => id !== session).slice(-50);
   const sentBack = sent === "" || waiting.includes(session);

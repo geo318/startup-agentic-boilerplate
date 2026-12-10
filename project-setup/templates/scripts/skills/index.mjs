@@ -141,10 +141,12 @@ function listSkills(root) {
   if (!existsSync(skillsDir)) {
     return [];
   }
-  return readdirSync(skillsDir)
-    // A skill linked into node_modules dangles until dependencies are installed.
-    .filter((name) => statSync(join(skillsDir, name), { throwIfNoEntry: false })?.isDirectory())
-    .toSorted();
+  return (
+    readdirSync(skillsDir)
+      // A skill linked into node_modules dangles until dependencies are installed.
+      .filter((name) => statSync(join(skillsDir, name), { throwIfNoEntry: false })?.isDirectory())
+      .toSorted()
+  );
 }
 
 function buildIndex(root) {
