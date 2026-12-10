@@ -92,7 +92,7 @@ regression risk ([testing](context/standards/testing.md)).
 ## Pull requests
 
 Follow [delivery → Pull requests](context/standards/delivery.md#pull-requests) for
-verification, the `do-not-merge` gate, and re-review after fixes.
+verification, the `do-not-merge` gate, and a fresh `/review` after fixes.
 
 {{/if}}
 ## What to read, and when

@@ -99,38 +99,12 @@ installing it; without it, open the dependent PR against its parent branch.
    output was not read. Do not re-add it on later pushes while it is still set; re-add it only if it
    was already removed and a later push adds code you have not verified. The **Merge gate**
    workflow fails while it is set.
-3. **Review fixes:** follow the re-review procedure below after pushing fixes.
+3. **Review fixes:** commit them and run `/review` again on the new `HEAD`{{#if CLAUDE_CODE}} (a review mark
+   is valid only for the head it reviewed){{/if}}. Do not post a trigger for a PR-side reviewer
+   (`@codex review`, `@claude review`): it would repeat the fresh review on the same diff. An
+   integration configured on the repository still reviews on its own triggers.
 4. **Merging:** remove `do-not-merge` only after every relevant check passed on the final head
    commit. If asked to merge while it is set, say which checks are missing instead.
-
-After pushing review fixes, confirm the PR head contains the fixes, then request another review
-with the configured agent's supported PR-comment trigger. For Codex, post `@codex review`;
-for Claude Code Review, post `@claude review` (what it flags is set in `REVIEW.md`); for another integration, use its documented trigger. Check existing comments and review activity
-to avoid a duplicate request or an already-running review of that head. If no review integration
-or trigger is known, report that a manual review request is needed. A request is not a completed
-review: report whether re-review was requested, is pending, or completed.
-
-Make the request concrete: name the last completed review's commit and the new head SHA,
-link their comparison (`<reviewed-sha>..<head-sha>`), list the commits in that range, and briefly
-summarize the fixes and checks. Ask the reviewer to verify the prior findings and inspect the
-new changes for regressions, reading surrounding code as needed. Use commit SHAs rather than
-"last commit" or "last three commits", which become ambiguous after another push. Confirm the
-reviewed commit is an ancestor of the head; if it is unknown or history was rewritten, request
-the full PR diff and state that scope instead of guessing a range.
-
-Example comment (replace the trigger for the configured integration):
-
-```text
-@codex review
-Please review <reviewed-sha>..<head-sha> (<comparison URL>).
-Commits: <SHA — summary for each commit>.
-Focus: verify the previous findings are fixed and check the new changes for regressions.
-Validation: <checks and results; anything not verified>.
-```
-
-If a review is already running, clarify its scope by editing the existing request instead of
-posting a duplicate trigger. An edit does not guarantee the active run picks up a newer head;
-check the reviewed SHA when it finishes and request the remaining range if needed.
 
 {{/if}}
 ## Documentation hygiene
