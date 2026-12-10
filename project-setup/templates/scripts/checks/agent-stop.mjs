@@ -118,24 +118,45 @@ function parse(line) {
   }
 }
 
-// True when a command segment runs a test command itself (after env assignments), not merely
-// mentions it: quoted text is dropped first, so `echo "npm test"` does not count.
+// True when a command runs a test command itself (after env assignments), not merely mentions
+// it: quoted text is dropped first, so `echo "npm test"` does not count. With `ownStatus`, the
+// command's exit status also has to be that run's, so `npm test || true`, `npm test; echo done`,
+// `true || npm test` and a run sent to the background do not count either.
 function unquote(command) {
   return command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''");
 }
 
-function runsTest(command) {
+function runsTest(command, ownStatus = false) {
   const tests = TEST_COMMANDS.map(unquote);
-  return unquote(command)
-    .split(/&&|\|\||[;\n]/)
-    .map((segment) =>
-      segment
-        .trim()
-        .replace(/^[({]\s*/, "")
-        .replace(/\s*[)}]$/, "")
-        .replace(/^(?:\w+=\S*\s+)*/, ""),
-    )
-    .some((segment) => tests.some((test) => segment === test || segment.startsWith(`${test} `)));
+  const text = unquote(command);
+  // `npm test &` returns at once, whatever the tests do. `2>&1` and `&>` are redirections.
+  if (ownStatus && /(^|[^&<>])&(?![&>])/.test(text)) {
+    return false;
+  }
+  const clean = (segment) =>
+    segment
+      .trim()
+      .replace(/^[({]\s*/, "")
+      .replace(/\s*[)}]$/, "")
+      .replace(/^(?:\w+=\S*\s+)*/, "");
+  // Segments at even indexes, the operators between them at odd ones.
+  const parts = text.split(/(&&|\|\||[;\n])/);
+  return parts.some((part, index) => {
+    const segment = index % 2 === 0 ? clean(part) : "";
+    if (!tests.some((test) => segment === test || segment.startsWith(`${test} `))) {
+      return false;
+    }
+    if (!ownStatus) {
+      return true;
+    }
+    // After `||` the tests run only when something else failed.
+    if (parts[index - 1] === "||") {
+      return false;
+    }
+    // The run's exit status has to be the command's: only `&&` may follow it, or nothing.
+    const rest = parts.slice(index + 1);
+    return rest.every((entry, offset) => (offset % 2 === 0 ? entry === "&&" || rest.slice(offset + 1).every((later, at) => at % 2 === 1 || clean(later) === "") : true));
+  });
 }
 
 // Codex in a shell call: `bash -lc 'npm test'` as one string or as an argument list.
@@ -260,7 +281,7 @@ function untestedEdit(transcriptPath) {
       }
       const command = item.input?.command;
       // A piped run reports the last command's status: it counts only through pipedPass below.
-      if (item.name === "Bash" && typeof command === "string" && runsTest(command)) {
+      if (item.name === "Bash" && typeof command === "string" && item.input.run_in_background !== true && runsTest(command)) {
         testRuns.push({ id: item.id, order, command, piped: PIPE.test(command) });
       }
     }
@@ -272,7 +293,8 @@ function untestedEdit(transcriptPath) {
     (testRun) =>
       testRun.order > lastEdit &&
       failed.get(testRun.id) !== true &&
-      (!testRun.piped || pipedPass(testRun.command, outputs.get(testRun.id) ?? "", runsTest)),
+      // Piped: the output has to show the pass. Otherwise the exit status has to be the run's own.
+      (testRun.piped ? pipedPass(testRun.command, outputs.get(testRun.id) ?? "", (part) => runsTest(part)) : runsTest(testRun.command, true)),
   );
 }
 
@@ -358,7 +380,7 @@ function main() {
   if (typeof payload.transcript_path === "string" && untestedEdit(payload.transcript_path)) {
     failures.push([
       "untested-edit",
-      `No passing \`{{CMD_TEST_CHANGED}}\` run after your last code edit. Run it unpiped (a pipe reports the last command's status) and read the output.`,
+      `No passing \`{{CMD_TEST_CHANGED}}\` run after your last code edit. Run it unpiped and on its own (a pipe, \`|| true\` or a command after it hides its exit status) and read the output.`,
     ]);
   }
 
