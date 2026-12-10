@@ -104,9 +104,10 @@ const RUNNERS = [
     markers: ["pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini"],
     command: (root, project, files) => `${python(root, project)} ${list(files)}`,
     // The worktree's copy comes before the installed (editable) package, which points back at
-    // the real checkout and would keep the change in.
-    env: (cwd) => ({
-      PYTHONPATH: [...[cwd, join(cwd, "src")].filter(existsSync), process.env.PYTHONPATH]
+    // the real checkout and would keep the change in. The inherited environment comes in as an
+    // argument: a `process.env.X` read is a lint warning in turbo projects (noUndeclaredEnvVars).
+    env: (cwd, _root, _project, inherited) => ({
+      PYTHONPATH: [...[cwd, join(cwd, "src")].filter(existsSync), inherited.PYTHONPATH]
         .filter(Boolean)
         .join(WINDOWS ? ";" : ":"),
       PYTHONDONTWRITEBYTECODE: "1",
@@ -308,7 +309,7 @@ function runOne(run, worktree, root) {
     ...process.env,
     CI: "1",
     NO_COLOR: "1",
-    ...(run.env ? run.env(cwd, root, run.cwd) : {}),
+    ...(run.env ? run.env(cwd, root, run.cwd, process.env) : {}),
   };
   const prepare = run.prepare ? run.prepare(cwd) : "";
   if (prepare) {
