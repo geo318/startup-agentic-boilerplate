@@ -3,15 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
-
-- **Fewer prescribed steps**, after Anthropic's "Unhobbling agent harnesses" playbook (Dec 2026).
-  `/architect` is for features with open design decisions, not every non-trivial one; `/review`
-  runs once before a PR instead of also after every feature; `/recover` is for going in circles,
-  not after any failed fix. The browser rule says why it exists. The navigation, data-access-audit
-  and security-audit skill descriptions are shorter (all under 400 characters).
-
-## 0.1.12 — 2026-12-09
+## 0.1.12 — 2026-12-10
 
 Five verification rules: done means proven, the agent uses what it built, a fresh reviewer
 grades it, one-way doors need a person, and a correction becomes a check.
@@ -146,6 +138,11 @@ Also in this release:
   adopt flow offers an optional code-graph MCP server. Nothing is installed unasked.
 - `docs/roadmap.md` is now four milestones, each ending at a gate that counts outside users.
 - `npm version` regenerates the plugin manifests, so a version bump keeps them in step.
+- **Fewer prescribed steps**, after Anthropic's "Unhobbling agent harnesses" playbook (Dec 2026).
+  `/architect` is for features with open design decisions, not every non-trivial one; `/review`
+  runs once before a PR instead of also after every feature; `/recover` is for going in circles,
+  not after any failed fix. The browser rule says why it exists. The navigation, data-access-audit
+  and security-audit skill descriptions are shorter (all under 400 characters).
 
 Upgrading:
 
