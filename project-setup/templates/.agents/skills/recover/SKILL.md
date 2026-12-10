@@ -1,6 +1,6 @@
 ---
 name: recover
-description: When something is still broken after one corrective attempt, stop prompting for fixes and diagnose what kind of failure it is first — then choose a targeted fix, a hard reset, or a rethink. Use when the same problem survives a correction, a fix creates a new bug, or the session is going in circles.
+description: When a fix failed and the next idea is a variation of it, stop and diagnose what kind of failure it is first — then choose a targeted fix, a hard reset, or a rethink. Use when the same problem survives a correction, a fix creates a new bug, or the session is going in circles.
 ---
 
 # Recover

@@ -5,7 +5,7 @@ Measures what each request costs: queries, round trips, N+1, waterfalls and cold
 This plugin ships one skill from [Agentic Boilerplate](https://github.com/geo318/startup-agentic-boilerplate). Claude loads it when a request
 matches its description, or you can call it by name.
 
-> Measure and audit what each request costs - database statements and round trips, transactions per request, N+1 and repeated queries, reads that write, transactions or pooled connections held across network calls, round-trip budgets, browser request waterfalls after hydration, and serverless cold-start imports. Produces numbers per endpoint and page, then findings by cost; fixes nothing unless asked. Use when pages are slow, before a release, after adding a read path, repository method or page, or when asked about N+1, round trips or waterfalls.
+> Measure what each request costs (statements, round trips, transactions, N+1, reads that write, connections held across network calls, browser waterfalls, cold-start imports) and report findings by cost; fixes nothing unless asked. Use when pages are slow, before a release, after adding a read path, repository method or page, or when asked about N+1 or waterfalls.
 
 ## Install
 

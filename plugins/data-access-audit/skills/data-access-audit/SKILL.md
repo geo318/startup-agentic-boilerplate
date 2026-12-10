@@ -1,6 +1,6 @@
 ---
 name: data-access-audit
-description: Measure and audit what each request costs - database statements and round trips, transactions per request, N+1 and repeated queries, reads that write, transactions or pooled connections held across network calls, round-trip budgets, browser request waterfalls after hydration, and serverless cold-start imports. Produces numbers per endpoint and page, then findings by cost; fixes nothing unless asked. Use when pages are slow, before a release, after adding a read path, repository method or page, or when asked about N+1, round trips or waterfalls.
+description: Measure what each request costs (statements, round trips, transactions, N+1, reads that write, connections held across network calls, browser waterfalls, cold-start imports) and report findings by cost; fixes nothing unless asked. Use when pages are slow, before a release, after adding a read path, repository method or page, or when asked about N+1 or waterfalls.
 ---
 
 # Data access audit
