@@ -32,12 +32,18 @@ const DOC_FILE = /\.(?:md|mdx|txt)$/i;
 const EDIT_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
 const TEST_COMMANDS = ["{{CMD_TEST_CHANGED}}", "{{CMD_TEST}}"];
 const PIPE = /(^|[^|])\|(?!\|)/;
-const TEST_FILE = /(?:^|\/)(?:__tests__|tests?|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
-const TEST_CODE = /\.[cm]?[jt]sx?$/;
-// Ways to turn a red suite green without fixing anything: a test skipped or focused. A
-// conditional skip (`skipIf`) and a new `todo` are left alone.
+// Test files and test code in any language, for weakened-tests.
+const TEST_FILE =
+  /(?:^|\/)(?:__tests__|tests?|spec|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.(?:py|go|rb|exs|dart)$|_spec\.rb$|Tests?\.(?:java|kt|php|cs|fs|vb|swift)$|Spec\.(?:kt|scala|groovy)$/;
+const TEST_CODE =
+  /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|kt|kts|php|cs|fs|vb|exs?|dart|swift|scala|groovy)$/;
+// Ways to turn a red suite green without fixing anything: a test skipped, focused or marked to
+// fail, in each language's own words. A conditional skip (`skipIf`, `skipif`) and a new `todo`
+// are left alone.
 const SKIPPED_TEST =
-  /\b(?:it|test|describe|context|suite)\.(?:skip|only|fixme)\b|\b(?:xit|xdescribe|xcontext|xtest|fit|fdescribe)\s*\(|\bskip:\s*(?:true|["'`])/;
+  /\b(?:it|test|describe|context|suite)\.(?:skip|only|fixme)\b|\b(?:xit|xdescribe|xcontext|xtest|fit|fdescribe)\s*\(|\bskip:\s*(?:true|["'`])|@pytest\.mark\.(?:skip|xfail)\b|\bpytest\.(?:skip|xfail)\s*\(|@unittest\.(?:skip|expectedFailure)\b|\bself\.skipTest\s*\(|\b[tb]\.Skip(?:f|Now)?\s*\(|#\[ignore\b|@(?:Disabled|Ignore)\b|\[Ignore\b|\bSkip\s*=\s*"|markTest(?:Skipped|Incomplete)\s*\(|@(?:module)?tag\s+(?::skip\b|skip:)|\bXCTSkip\b|\bfocus:\s*true\b/;
+// Ruby's bare `skip` and `pending`, at the start of a line.
+const RUBY_SKIP = /^(?:skip|pending)\b(?:\s|\(|$)/;
 
 function run(label, command, args, shell = false) {
   const result = spawnSync(command, args, {
@@ -241,7 +247,8 @@ function weakenedTests(untracked) {
   const found = [];
   const scan = (path, text, line) => {
     const code = text.trim();
-    if (SKIPPED_TEST.test(code) && !/^(?:\/\/|\*|\/\*)/.test(code)) {
+    const skipped = SKIPPED_TEST.test(code) || (path.endsWith(".rb") && RUBY_SKIP.test(code));
+    if (skipped && !/^(?:\/\/|\*|\/\*|#(?!\[))/.test(code)) {
       found.push({ path, line, text: code.slice(0, 120) });
     }
   };

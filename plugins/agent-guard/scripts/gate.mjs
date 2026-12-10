@@ -45,9 +45,8 @@
 // the way.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 const MAX_LINES = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -72,6 +71,7 @@ const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "rg", "s
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte)$/;
 const TEST_FILE = /(?:^|\/)(?:__tests__|tests?|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
 // Marks are written by the checks that earn them, never by hand.
+const SESSION_EDITS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const MARK_FILE = /(?:^|\/)agent-(?:review|security-audit|proof|verify)$/;
 
 // One-way doors: once run, they cannot be taken back. They always ask, so a person sees them.
@@ -450,6 +450,23 @@ function pushRemote(args, cwd) {
 
 // `replay` judges a command from a past session (audit.mjs): the rules that read today's git state
 // or the plugin's own marks cannot be asked about the past, so they are left out.
+// A session that edited nothing in its transcript did not build the change, so it may record a
+// review even when the review skill did not fork (in `claude -p`, `context: fork` runs inline).
+// An unreadable transcript counts as a builder. ponytail: an edit made only through Bash
+// (`sed -i`, a heredoc) is not seen; the review skill itself never edits.
+function editedInSession(transcriptPath) {
+  const text = typeof transcriptPath === "string" ? readText(transcriptPath) : "";
+  if (text === "") return true;
+  return text.split("\n").some((line) => {
+    try {
+      const content = JSON.parse(line)?.message?.content;
+      return Array.isArray(content) && content.some((item) => item?.type === "tool_use" && SESSION_EDITS.has(item.name));
+    } catch {
+      return false;
+    }
+  });
+}
+
 function checkBash(command, cwd, base, fromSubagent, replay = false) {
   const found = [];
   let dir = cwd;
@@ -463,7 +480,8 @@ function checkBash(command, cwd, base, fromSubagent, replay = false) {
       found.push(["deny", "forged-mark", "Marks are written by the checks that earn them: the fresh review and the test proof."]);
     }
     const marks = tokens.some((token, index) => token.endsWith("gate.mjs") && tokens[index + 1] === "mark");
-    if (!replay && marks && !fromSubagent) {
+    // fromSubagent may be a function, so the transcript is read only for a mark.
+    if (!replay && marks && !(typeof fromSubagent === "function" ? fromSubagent() : fromSubagent)) {
       found.push(["deny", "self-review", "The agent that built a change cannot record its review. Run /agent-guard:fresh-review: it runs as a fresh subagent and records its own mark."]);
     }
     const opensPr = tokens[0] === "gh" && ((tokens[1] === "pr" && tokens[2] === "create") || (tokens[1] === "stack" && tokens[2] === "submit"));
@@ -529,7 +547,7 @@ function guard() {
   const path = typeof input.file_path === "string" ? input.file_path.replaceAll("\\", "/") : "";
   let found = projectRules(settings.rules, "tool", tool);
   if (tool === "Bash" && typeof input.command === "string") {
-    found.push(...checkBash(input.command, cwd, settings.defaultBranch, typeof payload.agent_id === "string"));
+    found.push(...checkBash(input.command, cwd, settings.defaultBranch, () => typeof payload.agent_id === "string" || !editedInSession(payload.transcript_path)));
     found.push(...projectRules(settings.rules, "command", input.command));
   } else if (tool === "Write" || tool === "Edit") {
     const text = tool === "Write" ? input.content : input.new_string;
@@ -680,9 +698,15 @@ function pipedPass(command, output, runs) {
   });
 }
 
-// Ways to turn a red suite green without fixing anything: a test skipped or focused. A
-// conditional skip (`skipIf`) and a new `todo` are left alone.
-const SKIPPED_TEST = /\b(?:it|test|describe|context|suite)\.(?:skip|only|fixme)\b|\b(?:xit|xdescribe|xcontext|xtest|fit|fdescribe)\s*\(|\bskip:\s*(?:true|["'`])/;
+// Ways to turn a red suite green without fixing anything: a test skipped, focused or marked to
+// fail, in each language's own words. A conditional skip (`skipIf`, `skipif`) and a new `todo`
+// are left alone.
+const SKIPPED_TEST = /\b(?:it|test|describe|context|suite)\.(?:skip|only|fixme)\b|\b(?:xit|xdescribe|xcontext|xtest|fit|fdescribe)\s*\(|\bskip:\s*(?:true|["'`])|@pytest\.mark\.(?:skip|xfail)\b|\bpytest\.(?:skip|xfail)\s*\(|@unittest\.(?:skip|expectedFailure)\b|\bself\.skipTest\s*\(|\b[tb]\.Skip(?:f|Now)?\s*\(|#\[ignore\b|@(?:Disabled|Ignore)\b|\[Ignore\b|\bSkip\s*=\s*"|markTest(?:Skipped|Incomplete)\s*\(|@(?:module)?tag\s+(?::skip\b|skip:)|\bXCTSkip\b|\bfocus:\s*true\b/;
+// Ruby's bare `skip` and `pending`, at the start of a line.
+const RUBY_SKIP = /^(?:skip|pending)\b(?:\s|\(|$)/;
+// Test files and test code in any language, for weakened-tests.
+const ANY_TEST_FILE = /(?:^|\/)(?:__tests__|tests?|spec|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.(?:py|go|rb|exs|dart)$|_spec\.rb$|Tests?\.(?:java|kt|php|cs|fs|vb|swift)$|Spec\.(?:kt|scala|groovy)$/;
+const TEST_CODE = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|kt|kts|php|cs|fs|vb|exs?|dart|swift|scala|groovy)$/;
 
 // Tests this branch and working tree skip, focus or delete, compared with where the branch
 // left the default branch: [{ path, line, text }], line 0 for a deleted file.
@@ -694,13 +718,14 @@ function weakenedTests(cwd, base, untracked) {
   const found = [];
   const scan = (path, text, line) => {
     const code = text.trim();
-    if (SKIPPED_TEST.test(code) && !/^(?:\/\/|\*|\/\*)/.test(code)) {
+    const skipped = SKIPPED_TEST.test(code) || (path.endsWith(".rb") && RUBY_SKIP.test(code));
+    if (skipped && !/^(?:\/\/|\*|\/\*|#(?!\[))/.test(code)) {
       found.push({ path, line, text: code.slice(0, 120) });
     }
   };
   for (const entry of diff(["--name-status"]).split("\n")) {
     const [status, path] = entry.split("\t");
-    if (status === "D" && TEST_FILE.test(path) && CODE_FILE.test(path)) {
+    if (status === "D" && ANY_TEST_FILE.test(path) && TEST_CODE.test(path)) {
       found.push({ path, line: 0, text: "deleted" });
     }
   }
@@ -712,11 +737,11 @@ function weakenedTests(cwd, base, untracked) {
     } else if (text.startsWith("@@")) {
       line = Number(/\+(\d+)/.exec(text)?.[1] ?? 0);
     } else if (text.startsWith("+") && path !== "") {
-      if (TEST_FILE.test(path)) scan(path, text.slice(1), line);
+      if (ANY_TEST_FILE.test(path)) scan(path, text.slice(1), line);
       line += 1;
     }
   }
-  for (const file of untracked.filter((name) => TEST_FILE.test(name) && CODE_FILE.test(name))) {
+  for (const file of untracked.filter((name) => ANY_TEST_FILE.test(name) && TEST_CODE.test(name))) {
     readText(join(cwd, file))
       .split("\n")
       .forEach((text, index) => scan(file, text, index + 1));
@@ -840,7 +865,7 @@ function stop() {
 
   // Each skipped or deleted test is reported once: the agent restores it, or says why it stays.
   const reported = gitPath("agent-guard-stop.weakened", cwd);
-  if (reported !== "" && !settings.off.has("weakened-tests") && changed.some((path) => TEST_FILE.test(path))) {
+  if (reported !== "" && !settings.off.has("weakened-tests") && changed.some((path) => ANY_TEST_FILE.test(path))) {
     const known = readText(reported).split("\n").filter(Boolean);
     const untracked = statusLines.filter((line) => line.startsWith("?? ")).map((line) => line.slice(3));
     const fresh = weakenedTests(cwd, settings.defaultBranch, untracked).filter(({ path, text }) => !known.includes(`${path}\t${text}`));
@@ -886,127 +911,28 @@ function argument(name) {
   return at === -1 ? null : (process.argv[at + 1] ?? null);
 }
 
-function quote(path) {
-  return /^[\w./@-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`;
-}
-
-function runTests(template, files, cwd) {
-  const list = files.map(quote).join(" ");
-  const command = template.includes("{files}") ? template.replace("{files}", list) : `${template} ${list}`;
-  const result = spawnSync(command, [], { cwd, shell: true, encoding: "utf8", env: { ...process.env, CI: "1", NO_COLOR: "1" } });
-  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.split("\n").filter((line) => line.trim() !== "");
-  return { command, passed: result.status === 0, tail: output.slice(-MAX_LINES).join("\n") };
-}
-
-// Links each installed package into the scratch worktree. A workspace package (a link back into
-// the repository) is pointed at its copy in the worktree, so taking a change out reaches it too.
-function linkModules(from, to, root, worktree) {
-  mkdirSync(to, { recursive: true });
-  for (const entry of readdirSync(from, { withFileTypes: true })) {
-    const source = join(from, entry.name);
-    if (entry.name.startsWith("@") && entry.isDirectory()) {
-      linkModules(source, join(to, entry.name), root, worktree);
-      continue;
-    }
-    let target = source;
-    if (entry.isSymbolicLink()) {
-      const real = realpathSync(source);
-      if (real.startsWith(`${root}${sep}`) && !real.includes(`${sep}node_modules${sep}`)) {
-        target = join(worktree, relative(root, real));
-      }
-    }
-    symlinkSync(target, join(to, entry.name));
-  }
-}
-
-// The scratch worktree has no dependencies of its own: link every node_modules folder in.
-function linkDependencies(root, worktree, rel = "", depth = 0) {
-  for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name === ".git") continue;
-    const path = join(rel, entry.name);
-    if (entry.name === "node_modules") {
-      if (existsSync(join(worktree, rel)) && !existsSync(join(worktree, path))) {
-        linkModules(join(root, path), join(worktree, path), root, worktree);
-      }
-    } else if (depth < 3 && !entry.name.startsWith(".")) {
-      linkDependencies(root, worktree, path, depth + 1);
-    }
-  }
-}
-
 function record(name, root) {
   const head = git(["rev-parse", "HEAD"], root);
   writeFileSync(gitPath(`agent-${name}`, root), `${head}\n`);
   console.log(`Recorded ${name} of ${head.slice(0, 12)}.`);
 }
 
-// Runs the changed tests on HEAD, then without the source changes. Returns why the proof failed,
-// or null; the caller removes the worktree either way.
-function proveIn(command, base, tests, sources, root, worktree) {
-  linkDependencies(realpathSync(root), worktree);
-  const files = tests.map(({ path }) => path);
-  const green = runTests(command, files, worktree);
-  if (!green.passed) return `The changed tests fail on HEAD itself, so there is nothing to prove yet:\n$ ${green.command}\n${green.tail}`;
-  if (sources.length === 0) return null;
-  const mergeBase = git(["merge-base", base, "HEAD"], root);
-  for (const { status, path } of sources) {
-    if (status === "A") rmSync(join(worktree, path), { force: true });
-    else git(["checkout", mergeBase, "--", path], worktree);
-  }
-  const red = runTests(command, files, worktree);
-  if (red.passed) {
-    return [
-      "These tests pass with or without the branch's source changes, so they prove nothing about them:",
-      ...files.map((file) => `  ${file}`),
-      "Make at least one assert what the change does, as a caller or user sees it.",
-    ].join("\n");
-  }
-  console.log("Proven: the changed tests pass on HEAD and fail without the source changes.");
-  return null;
-}
-
+// The test proof is the project template's test-proof.mjs, shipped next to this script: it runs
+// each language's tests with its own runner, and the JS/TS ones with the project's command.
 function proof() {
   const root = toplevel(process.cwd());
   const settings = config(root);
-  const fail = (message) => {
-    console.error(message);
+  const base =
+    argument("--base") ??
+    [`origin/${settings.defaultBranch}`, settings.defaultBranch].find((ref) => git(["rev-parse", "--verify", "--quiet", ref], root) !== "");
+  if (!base) {
+    console.error("No base to compare with: pass --base <ref>.");
     process.exit(1);
-  };
-  if (!settings.proofCommand) {
-    fail('No test command: add a "test" script to package.json or "proofCommand" to .claude/agent-guard.json.');
   }
-  const base = argument("--base") ?? [`origin/${settings.defaultBranch}`, settings.defaultBranch].find((ref) => git(["rev-parse", "--verify", "--quiet", ref], root) !== "");
-  if (!base) fail("No base to compare with: pass --base <ref>.");
-  const changed = git(["diff", "--name-status", "--no-renames", `${base}...HEAD`], root)
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [status, path] = line.split("\t");
-      return { status, path };
-    })
-    .filter(({ path }) => CODE_FILE.test(path));
-  const tests = changed.filter(({ path, status }) => TEST_FILE.test(path) && status !== "D");
-  const sources = changed.filter(({ path }) => !TEST_FILE.test(path));
-  const mark = process.argv.includes("--mark");
-  if (tests.length === 0) {
-    console.log(sources.length === 0 ? "No code changed; nothing to prove." : "No test changed. New behavior and bug fixes need a test that fails without them; a pure refactor needs none.");
-    if (mark) record("proof", root);
-    return;
-  }
-  const worktree = mkdtempSync(join(tmpdir(), "agent-guard-proof-"));
-  rmSync(worktree, { recursive: true, force: true });
-  if (spawnSync("git", ["worktree", "add", "--quiet", "--detach", worktree, "HEAD"], { cwd: root }).status !== 0) {
-    fail("Could not create a scratch worktree.");
-  }
-  let problem = null;
-  try {
-    problem = proveIn(settings.proofCommand, base, tests, sources, root, worktree);
-  } finally {
-    spawnSync("git", ["worktree", "remove", "--force", worktree], { cwd: root });
-    rmSync(worktree, { recursive: true, force: true });
-  }
-  if (problem) fail(problem);
-  if (mark) record("proof", root);
+  const args = ["--base", base, ...(settings.proofCommand ? ["--js-command", settings.proofCommand] : [])];
+  for (const flag of ["--mark", "--dry-run"]) if (process.argv.includes(flag)) args.push(flag);
+  const result = spawnSync(process.execPath, [join(import.meta.dirname, "test-proof.mjs"), ...args], { cwd: root, stdio: "inherit" });
+  process.exit(result.status ?? 1);
 }
 
 function markCommand() {

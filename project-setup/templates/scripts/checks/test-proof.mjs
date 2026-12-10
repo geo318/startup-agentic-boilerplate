@@ -4,12 +4,14 @@
 // runs them again (at least one must fail). A test that passes either way restates the code or
 // never reaches it, so a green run of it proves nothing.
 //
-//   test-proof.mjs [--base <ref>] [--command "<test command with {files}>"] [--mark] [--dry-run]
+//   test-proof.mjs [--base <ref>] [--command "<cmd with {files}>"] [--js-command "<cmd>"]
+//                  [--mark] [--dry-run]
 //
-//   --mark      on success, record that HEAD was proven (the pre-PR gate reads it)
-//   --command   how to run only some test files; {files} is replaced by them. It then runs every
-//               changed test, whatever its language.
-//   --dry-run   print which tests would run, and how, and stop
+//   --mark        on success, record that HEAD was proven (the pre-PR gate reads it)
+//   --command     how to run only some test files; {files} is replaced by them. It then runs
+//                 every changed test, whatever its language.
+//   --js-command  the same, for the JS/TS tests only (the agent-guard plugin passes its own)
+//   --dry-run     print which tests would run, and how, and stop
 //
 // Without --command, each test runs with its own language's runner, from the nearest folder
 // with that language's project file: JS/TS through the project's test command, Python through
@@ -224,7 +226,12 @@ function list(files) {
 }
 
 function testCommand(files) {
-  const custom = argument("--command");
+  const custom = argument("--command") ?? argument("--js-command");
+  if (!custom && TEST === "") {
+    fail(
+      'No test command for the JS/TS tests: add a "test" script to package.json, or pass --js-command "<command with {files}>".',
+    );
+  }
   if (custom) {
     return custom.includes("{files}")
       ? custom.replace("{files}", list(files))
@@ -398,6 +405,20 @@ function prove({ base, tests, sources, root, worktree }) {
   console.log(
     `Proven: the changed tests pass on HEAD and fail without the source changes.\n${red.tail.split("\n").slice(-5).join("\n")}`,
   );
+  // One failing file proves the branch; each file on its own shows which tests prove nothing,
+  // such as those hidden behind another file's import error.
+  if (files.length > 1) {
+    const hollow = files.filter((file) => runTests(testRuns([file], root), worktree, root).passed);
+    if (hollow.length > 0) {
+      console.log(
+        [
+          "These changed tests pass without the source changes too, so on their own they prove nothing:",
+          ...hollow.map((file) => `  ${file}`),
+          "Fine for a test of unchanged behavior; otherwise make it assert what the change does.",
+        ].join("\n"),
+      );
+    }
+  }
   return null;
 }
 
