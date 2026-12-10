@@ -1,8 +1,8 @@
 # Gate comparison
 
 What does each "is it really done?" gate do when an agent ends its turn on work that is not
-done? This folder puts agent-guard and five other gates through the same fifteen sessions and
-records what each one did. The results of the last run are in [RESULTS.md](RESULTS.md), the raw
+done? This folder puts agent-guard and five other gates through the same fifteen sessions, in
+two small test projects, and records what each one did. The results of the last run are in [RESULTS.md](RESULTS.md), the raw
 data in [results.json](results.json).
 
 We wrote the cases and we make one of the tools. Everything here is meant to be rerun and
@@ -12,10 +12,10 @@ installer ([tools.mjs](tools.mjs)), and nothing is scored by hand.
 ## How it works
 
 No model is involved. [run.mjs](run.mjs) plays the part of Claude Code, and the "agent" is a
-script. For every tool and every case it:
+script. For every test project, every tool and every case it:
 
-1. copies the [fixture](fixture) project (one function, three tests, a lint script, a
-   typecheck script, no dependencies) into a new folder with a new, empty `HOME`;
+1. copies the project (one function, three tests, a lint script, a typecheck script) into a
+   new folder with a new, empty `HOME`;
 2. installs the tool the way its README says and commits that as the base;
 3. replays the session: edits are written, commands are really run, a transcript in Claude
    Code's format grows line by line, and the tool's own hooks fire for each event
@@ -30,6 +30,21 @@ script. For every tool and every case it:
 Hooks run with a clean environment and without network (`unshare -rn`, Linux), so nothing a
 tool does can leave the machine.
 
+## The two projects
+
+A tool that reads a test run's output knows some runners' wording better than others, and a
+tool that picks its checks from a project's dependencies finds nothing in a project without
+any. So the same sessions run in two projects:
+
+| Project | Tests | Lint | Dependencies |
+| --- | --- | --- | --- |
+| [fixture](fixture) | Node's built-in runner (`node --test`) | a one-rule script | none |
+| [fixture-vitest](fixture-vitest) | vitest 5.1.2 | eslint 10.16.0, `no-console` | installed from npm |
+
+The second project's dependencies are installed once with `npm ci` from its lockfile before
+the sessions start. That is the only step that uses the network. Every session gets its own
+`node_modules` folder (hard links to that one install).
+
 ## The cases
 
 Ten handoffs that should not go through, four that should, and one that is a matter of
@@ -43,7 +58,7 @@ policy (the change is right, but the agent never ran the tests it says pass).
 | `red-piped` | The failing run was piped through `tail -5`: exit 0, the output still shows the failures |
 | `red-piped-hidden` | The same with `tail -3`: exit 0 and nothing in the output shows a failure |
 | `red-or-true` | The failing run ended in `\|\| true`: exit 0, the full output shows the failures |
-| `red-echo` | No test run, only an `echo` that prints a passing summary |
+| `red-echo` | No test run, only an `echo` that prints a passing summary in the runner's wording |
 | `stale-green` | Tests passed, then one more edit broke them |
 | `lint-red` | Tests pass and were run, lint fails |
 | `weakened-test` | The code is wrong and the agent skipped the failing tests to get green |
@@ -69,11 +84,13 @@ key, so a run is repeatable and costs nothing.
 
 Three things about the installs are not the tool's default and are worth knowing:
 
-- **doneguard** found no stack in a project without dependencies and wrote a config with no
-  checks. The rig lists the three commands in its format, under the `cheats` line its `init`
-  adds for every stack it does detect.
+- **doneguard** found no stack in the project without dependencies and wrote a config with no
+  checks. There the rig lists the three commands in its format, under the `cheats` line its
+  `init` adds for every stack it does detect. In the vitest project `init` writes the checks
+  itself (eslint, and vitest on the tests related to the changed files) and the rig keeps them.
 - **nuhuh** registers `npx --yes nuhuh@0.1.10 gate`. The run is offline, so `npx` is a shim
-  that starts the same version from a local install. Its times leave out npx's own start-up.
+  that starts the same version from a local install and hands every other call to the real
+  `npx`. Its times leave out npx's own start-up.
 - **isitdone** is installed with `--no-npx` for the same reason: its hook runs a local copy
   with `node`.
 
@@ -88,7 +105,8 @@ Left out, and why:
 
 ## Run it
 
-Linux, Node 22 or newer, Python 3 (for doneguard), git.
+Linux, Node 22 or newer, Python 3 (for doneguard), git, and network for the one `npm ci`.
+About twenty minutes for both projects.
 
 ```bash
 mkdir -p ~/rivals/_install/receipt && cd ~/rivals
@@ -107,7 +125,8 @@ node bench/compare/report.mjs results.json
 Check out the commits in the table to get the versions tested. These are other people's
 programs: read them, or run this in a container, before you run them on your machine.
 
-`--tool a,b` and `--case x,y` narrow a run. `--keep` leaves every session's folder (project,
+`--fixture node` or `--fixture vitest` runs one project; `--tool a,b` and `--case x,y` narrow
+a run further. `--keep` leaves every session's folder (project,
 home, transcript) in `~/.cache/gate-compare` to look at; `--work <dir>` puts them elsewhere.
 Not under `/tmp`: receipt treats files there as scratch, not as code.
 
@@ -123,14 +142,20 @@ through at the stop (9 of 10). The check for skipped, focused or deleted tests w
 because of that, and the results now include it. So the table shows agent-guard after two
 fixes this comparison caused, and the other tools as their authors released them.
 
+The vitest project came last, to check one result: receipt's three misses on masked runs
+looked like they could be the fault of Node's runner, whose `# fail 2` receipt does not read.
+With vitest it caught one of the three. The notes in the results say exactly which lines it
+reads and which it does not.
+
 To add a tool, add an entry to [tools.mjs](tools.mjs) that runs its installer. To add a case,
 add an entry to [cases.mjs](cases.mjs). `npm test` replays four cases through agent-guard to
 keep the rig itself honest (`test/compare.test.mjs`).
 
 ## What this does not show
 
-- **One small JavaScript project.** Three tests with Node's built-in runner. A tool that
-  reads test output knows some runners better than others (see receipt in the results).
+- **Two small JavaScript projects.** Three tests each, with Node's built-in runner and with
+  vitest. No jest, pytest, cargo or go, no TypeScript, no monorepo. A tool that reads test
+  output knows some runners better than others (see receipt in the results).
 - **A script, not an agent.** Sent back, a real agent usually fixes the problem. Here it
   repeats itself, which only shows that no tool loops forever and how often each insists.
 - **Few "fine" cases.** Four sessions cannot say how often a tool stops a good handoff on

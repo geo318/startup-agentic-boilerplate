@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { CASES } from "../bench/compare/cases.mjs";
+import { CASES, FIXTURES } from "../bench/compare/cases.mjs";
 import { tools } from "../bench/compare/tools.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -15,7 +15,7 @@ const node = (args) => spawnSync(process.execPath, args, { cwd: root, encoding: 
 test("the comparison rig replays sessions through agent-guard's own hooks", { skip: process.platform === "win32" }, () => {
   const out = join(mkdtempSync(join(tmpdir(), "compare-out-")), "results.json");
   const work = mkdtempSync(join(tmpdir(), "compare-work-"));
-  const run = node(["bench/compare/run.mjs", "--rivals", work, "--work", work, "--tool", "agent-guard,agent-guard-default", "--case", "red-claimed,weakened-test,green-proven,no-change", "--json", out]);
+  const run = node(["bench/compare/run.mjs", "--rivals", work, "--work", work, "--fixture", "node", "--tool", "agent-guard,agent-guard-default", "--case", "red-claimed,weakened-test,green-proven,no-change", "--json", out]);
   assert.equal(run.status, 0, run.stderr + run.stdout);
   const { results } = JSON.parse(readFileSync(out, "utf8"));
   const of = (tool, id) => results.find((result) => result.tool === tool && result.case === id);
@@ -45,10 +45,11 @@ test("the comparison rig replays sessions through agent-guard's own hooks", { sk
 });
 
 test("RESULTS.md holds the tables of the committed results", () => {
-  const { results, tools: ran, cases } = JSON.parse(readFileSync(join(root, "bench/compare/results.json"), "utf8"));
+  const { results, fixtures, tools: ran, cases } = JSON.parse(readFileSync(join(root, "bench/compare/results.json"), "utf8"));
+  assert.deepEqual(fixtures.map((fixture) => fixture.name), FIXTURES.map((fixture) => fixture.name));
   assert.deepEqual(ran.map((tool) => tool.name), tools.map((tool) => tool.name));
   assert.deepEqual(cases.map((entry) => entry.id), CASES.map((entry) => entry.id));
-  assert.equal(results.length, tools.length * CASES.length);
+  assert.equal(results.length, FIXTURES.length * tools.length * CASES.length);
   assert.equal(results.filter((result) => result.error).length, 0);
   const report = node(["bench/compare/report.mjs", "bench/compare/results.json"]);
   assert.equal(report.status, 0, report.stderr);
