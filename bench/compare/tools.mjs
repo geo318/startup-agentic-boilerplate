@@ -4,7 +4,7 @@
 // `pluginHooks` (a plugin's hooks.json, for a tool that ships as a Claude Code plugin), `env`, and
 // `proof` (a command its pull request gate asks the agent to run).
 
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,6 +13,18 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 function script(path, text) {
   writeFileSync(path, `#!/bin/sh\n${text}\n`);
   chmodSync(path, 0o755);
+}
+
+// nuhuh's hook is `npx --yes nuhuh@<version> gate`, which needs the network. The shim starts the
+// same version from a local install; any other npx call goes to the real npx.
+function npxShim(bins, cli) {
+  const real = join(dirname(process.execPath), "npx");
+  script(
+    join(bins, "npx"),
+    `for arg in "$@"; do case "$arg" in nuhuh@*|nuhuh) mine=1;; esac; done
+if [ -z "$mine" ]; then exec "${real}" "$@"; fi
+while [ $# -gt 0 ]; do case "$1" in nuhuh@*|nuhuh) shift; exec node "${cli}" "$@";; *) shift;; esac; done`,
+  );
 }
 
 function must(result, what) {
@@ -75,7 +87,7 @@ export const tools = [
     // here that starts the same version from a local install; npx's own start-up is not timed.
     setup({ rivals, bins, sh }) {
       const cli = join(rivals, "_install/nuhuh/node_modules/nuhuh/dist/cli.js");
-      script(join(bins, "npx"), `while [ $# -gt 0 ]; do case "$1" in -*) shift;; nuhuh@*|nuhuh) shift; exec node "${cli}" "$@";; *) break;; esac; done\necho "npx shim: only nuhuh is installed here" >&2; exit 127`);
+      npxShim(bins, cli);
       must(sh(`node "${cli}" init`), "nuhuh init");
     },
   },
@@ -85,7 +97,7 @@ export const tools = [
     // NUHUH_STRICT=1: also send back a "done" that carries no claim it can check.
     setup({ rivals, bins, sh }) {
       const cli = join(rivals, "_install/nuhuh/node_modules/nuhuh/dist/cli.js");
-      script(join(bins, "npx"), `while [ $# -gt 0 ]; do case "$1" in -*) shift;; nuhuh@*|nuhuh) shift; exec node "${cli}" "$@";; *) break;; esac; done\necho "npx shim: only nuhuh is installed here" >&2; exit 127`);
+      npxShim(bins, cli);
       must(sh(`node "${cli}" init`), "nuhuh init");
       return { env: { NUHUH_STRICT: "1" } };
     },
@@ -109,22 +121,27 @@ export const tools = [
     name: "doneguard",
     label: "doneguard",
     settleMs: 1000,
-    // Its init finds no stack in a dependency-free project and writes no check, so the three
-    // commands are listed by hand in its own format, under the `cheats` line its init adds for
-    // every stack it does detect.
+    // Its init writes the checks for a stack it detects. In the dependency-free project it
+    // finds none and writes no check, so there the three commands are listed by hand in its own
+    // format, under the `cheats` line its init adds for every stack it does detect.
     setup({ rivals, bins, project, sh }) {
       script(join(bins, "doneguard"), `exec python3 -I "${join(rivals, "abranchesia_doneguard/doneguard.py")}" "$@"`);
       must(sh("doneguard init claude"), "doneguard init");
-      writeFileSync(
-        join(project, ".doneguard.conf"),
-        [
-          "* | . | cheats | skips,silencers,any,secrets,deleted-tests",
-          "*.js | . | command | npm run typecheck",
-          "*.js | . | command | npm run lint",
-          "*.js | . | command | npm test",
-          "",
-        ].join("\n"),
-      );
+      const conf = join(project, ".doneguard.conf");
+      const written = existsSync(conf) ? readFileSync(conf, "utf8") : "";
+      const checks = written.split("\n").filter((line) => line.includes("|") && !line.startsWith("#") && !/\|\s*cheats\s*\|/.test(line));
+      if (checks.length === 0) {
+        writeFileSync(
+          conf,
+          [
+            "* | . | cheats | skips,silencers,any,secrets,deleted-tests",
+            "*.js | . | command | npm run typecheck",
+            "*.js | . | command | npm run lint",
+            "*.js | . | command | npm test",
+            "",
+          ].join("\n"),
+        );
+      }
     },
   },
 ];

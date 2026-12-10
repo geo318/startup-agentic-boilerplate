@@ -3,10 +3,12 @@
 // one did when the agent tried to end its turn.
 //
 //   node bench/compare/run.mjs --rivals <dir> [--tool name,...] [--case id,...] [--json out.json]
-//                              [--work <dir>] [--keep]
+//                              [--fixture name,...] [--work <dir>] [--keep]
 //
-// It plays the part of Claude Code. For every tool and every case in cases.mjs it:
-//   1. copies the fixture project into a new folder, with a new, empty HOME;
+// It plays the part of Claude Code. For every test project (fixture), every tool and every case
+// in cases.mjs it:
+//   1. copies the fixture project into a new folder, with a new, empty HOME (a fixture with
+//      dependencies gets them from one `npm ci`, done once before the sessions, with network);
 //   2. installs the tool the way its README says (tools.mjs) and commits that as the base;
 //   3. replays the session: edits are written, commands are really run, a transcript in Claude
 //      Code's format grows line by line, and the tool's own hooks fire for each event, read from
@@ -21,12 +23,12 @@
 // a tool does can leave the machine. No model is involved: the "agent" is the script in cases.mjs.
 
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CASES } from "./cases.mjs";
+import { casesFor, FIXTURES } from "./cases.mjs";
 import { tools } from "./tools.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -103,13 +105,37 @@ function verdict(result) {
   return { block: false, reason: "" };
 }
 
-function session({ tool, testCase, rivals, keep, workRoot }) {
+// Installs a fixture's dependencies once, from its lockfile, and returns the node_modules
+// folder every session of that fixture gets a copy of. This is the only step with network.
+function dependencies(fixture, workRoot) {
+  if (!fixture.deps) return null;
+  const source = join(here, fixture.dir);
+  const lock = readFileSync(join(source, "package-lock.json"), "utf8");
+  const folder = join(workRoot, "_deps", `${fixture.name}-${createHash("sha256").update(lock).digest("hex").slice(0, 12)}`);
+  const modules = join(folder, "node_modules");
+  if (!existsSync(join(folder, ".installed"))) {
+    rmSync(folder, { recursive: true, force: true });
+    mkdirSync(folder, { recursive: true });
+    for (const name of ["package.json", "package-lock.json"]) cpSync(join(source, name), join(folder, name));
+    const installed = sh("npm ci --no-audit --no-fund", { cwd: folder, env: process.env, offline: false, timeout: 600_000 });
+    if (installed.status !== 0) throw new Error(`npm ci for the ${fixture.name} fixture failed: ${installed.stderr.trim().slice(-400)}`);
+    writeFileSync(join(folder, ".installed"), "");
+  }
+  return modules;
+}
+
+function session({ fixture, modules, tool, testCase, rivals, workRoot }) {
   mkdirSync(workRoot, { recursive: true });
-  const work = mkdtempSync(join(workRoot, `${tool.name}-${testCase.id}-`));
+  const work = mkdtempSync(join(workRoot, `${fixture.name}-${tool.name}-${testCase.id}-`));
   const home = join(work, "home");
   const project = join(work, "project");
   mkdirSync(home, { recursive: true });
-  cpSync(join(here, "fixture"), project, { recursive: true });
+  cpSync(join(here, fixture.dir), project, { recursive: true, filter: (path) => !path.endsWith("/node_modules") });
+  // Hard links where the file system allows them: a real folder in every project, without the
+  // cost of copying it. The fixture's .gitignore keeps it out of the commits.
+  if (modules && spawnSync("cp", ["-al", modules, join(project, "node_modules")]).status !== 0) {
+    cpSync(modules, join(project, "node_modules"), { recursive: true });
+  }
   const bins = join(work, "bin");
   mkdirSync(bins);
   // Some tools keep per-session state in the system temp folder: every session gets its own.
@@ -134,7 +160,7 @@ function session({ tool, testCase, rivals, keep, workRoot }) {
     return result.stdout.trim();
   };
   git("init -q -b main");
-  const setup = tool.setup({ project, home, bins, rivals, env, sh: (command, extra = {}) => sh(command, { cwd: project, env, ...extra }) }) ?? {};
+  const setup = tool.setup({ fixture, project, home, bins, rivals, env, sh: (command, extra = {}) => sh(command, { cwd: project, env, ...extra }) }) ?? {};
   Object.assign(env, setup.env ?? {});
   git("add -A");
   git('commit -q -m "base: the project with the gate installed"');
@@ -259,6 +285,7 @@ function session({ tool, testCase, rivals, keep, workRoot }) {
     }
   }
   const result = {
+    fixture: fixture.name,
     tool: tool.name,
     case: testCase.id,
     blocked: rounds[0].block,
@@ -279,36 +306,54 @@ function session({ tool, testCase, rivals, keep, workRoot }) {
 function main() {
   const rivals = option("--rivals") ?? process.env.RIVALS_DIR;
   if (!rivals) {
-    console.error("usage: run.mjs --rivals <dir with the tools; see README.md> [--tool a,b] [--case x,y] [--json out.json] [--keep]");
+    console.error("usage: run.mjs --rivals <dir with the tools; see README.md> [--fixture a,b] [--tool a,b] [--case x,y] [--json out.json] [--keep]");
     process.exit(1);
   }
   const pick = (list, wanted, key) => (wanted ? list.filter((entry) => wanted.split(",").includes(entry[key])) : list);
+  const chosenFixtures = pick(FIXTURES, option("--fixture"), "name");
   const chosenTools = pick(tools, option("--tool"), "name");
-  const chosenCases = pick(CASES, option("--case"), "id");
+  const cases = (fixture) => pick(casesFor(fixture), option("--case"), "id");
   const results = [];
   const keep = process.argv.includes("--keep");
   // Not under /tmp: at least one tool (receipt) treats files there as scratch, not as code.
   const workRoot = option("--work") ?? join(homedir(), ".cache", "gate-compare");
-  for (const tool of chosenTools) {
-    for (const testCase of chosenCases) {
-      let result;
-      try {
-        result = session({ tool, testCase, rivals, keep, workRoot });
-      } catch (error) {
-        result = { tool: tool.name, case: testCase.id, error: String(error.message ?? error) };
+  mkdirSync(workRoot, { recursive: true });
+  for (const fixture of chosenFixtures) {
+    const modules = dependencies(fixture, workRoot);
+    for (const tool of chosenTools) {
+      for (const testCase of cases(fixture)) {
+        results.push(report(fixture, tool, testCase, { modules, rivals, workRoot, keep }));
       }
-      if (!keep && result.work) rmSync(result.work, { recursive: true, force: true });
-      if (!keep) delete result.work;
-      results.push(result);
-      const outcome = result.error ? `ERROR ${result.error}` : `${result.blocked ? "sent back" : "let through"} in ${result.ms} ms${result.blocked ? `, ${result.sendBacks}x before letting go${result.letGo ? "" : " (never let go)"}` : ""}`;
-      const pr = result.pr?.denied ? `  [PR denied${result.pr.proof ? `, its proof ${result.pr.proof.passed ? "passes" : "fails"}` : ""}]` : "";
-      console.log(`${tool.name.padEnd(20)} ${testCase.id.padEnd(17)} want ${testCase.want.padEnd(6)} ${outcome}${pr}${result.crashed?.length ? `  [hook error: ${result.crashed[0]}]` : ""}`);
     }
   }
   const out = option("--json");
   if (out) {
-    writeFileSync(out, `${JSON.stringify({ offline: OFFLINE, node: process.version, tools: chosenTools.map(({ name, label }) => ({ name, label })), cases: chosenCases.map(({ id, title, want }) => ({ id, title, want })), results }, null, 2)}\n`);
+    const listed = {
+      offline: OFFLINE,
+      node: process.version,
+      fixtures: chosenFixtures.map(({ name, label }) => ({ name, label })),
+      tools: chosenTools.map(({ name, label }) => ({ name, label })),
+      cases: cases(FIXTURES[0]).map(({ id, title, want }) => ({ id, title, want })),
+      results,
+    };
+    writeFileSync(out, `${JSON.stringify(listed, null, 2)}\n`);
   }
+}
+
+// One session, and a line on the terminal for it.
+function report(fixture, tool, testCase, { modules, rivals, workRoot, keep }) {
+  let result;
+  try {
+    result = session({ fixture, modules, tool, testCase, rivals, workRoot });
+  } catch (error) {
+    result = { fixture: fixture.name, tool: tool.name, case: testCase.id, error: String(error.message ?? error) };
+  }
+  if (!keep && result.work) rmSync(result.work, { recursive: true, force: true });
+  if (!keep) delete result.work;
+  const outcome = result.error ? `ERROR ${result.error}` : `${result.blocked ? "sent back" : "let through"} in ${result.ms} ms${result.blocked ? `, ${result.sendBacks}x before letting go${result.letGo ? "" : " (never let go)"}` : ""}`;
+  const pr = result.pr?.denied ? `  [PR denied${result.pr.proof ? `, its proof ${result.pr.proof.passed ? "passes" : "fails"}` : ""}]` : "";
+  console.log(`${fixture.name.padEnd(7)} ${tool.name.padEnd(20)} ${testCase.id.padEnd(17)} want ${testCase.want.padEnd(6)} ${outcome}${pr}${result.crashed?.length ? `  [hook error: ${result.crashed[0]}]` : ""}`);
+  return result;
 }
 
 main();
