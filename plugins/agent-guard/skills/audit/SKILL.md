@@ -15,7 +15,7 @@ description: Count what the agent-guard hooks would have caught in the Claude Co
 2. Read it for the user in two or three sentences:
    - "Handing back without proof" counts turns where the agent edited source code and stopped
      with no passing test run after its last edit. The three kinds mean different things: no run
-     at all, a run whose result was hidden (piped through `tail`, backgrounded), and a failing
+     at all, a run whose result was hidden (piped through `tail` with no pass summary left in view, backgrounded), and a failing
      run. The line about the agent's last message is the one to point at: it said the tests pass
      with no run to show for it.
    - The guard table lists commands and edits the hooks deny or ask about, and how many of them

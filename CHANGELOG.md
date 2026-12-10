@@ -63,8 +63,11 @@ Also in this release:
 - Adopted repos start the guard in observe mode (log only). `--report` counts decisions from a
   log shared by all worktrees, so unused rules can be pruned.
 - The Stop hook runs lint and typecheck on code changes; adopted repos skip typecheck. It reads
-  the session transcript for a passing, unpiped test run after the last code edit; an unreadable
-  transcript skips that check. It skips everything while the working tree is unchanged since its
+  the session transcript for a passing test run after the last code edit; an unreadable
+  transcript skips that check. A piped run (`npm test 2>&1 | tail`) counts only when every stage
+  after the test command is a filter and the output shows the runner's pass summary with nothing
+  failing (node:test, vitest, jest, mocha); `audit` reads piped runs the same way. Before this,
+  the gate benchmark's Sonnet runs were sent back 20 times in 20 for piping a passing run. It skips everything while the working tree is unchanged since its
   last green run.
 - Settings deny reads and edits of real `.env` files at any depth. They ask before publish,
   release, `git reset --hard`, `git clean` and `rm -rf`.

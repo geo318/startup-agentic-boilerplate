@@ -636,6 +636,29 @@ function runsTest(command, testCommands) {
     .some((segment) => tests.some((test) => segment === test || segment.startsWith(`${test} `)));
 }
 
+// A piped run hides the test command's exit status, but not the runner's own summary. It counts
+// when every stage after the test command only filters its output (tail, grep, ...) and that
+// output shows tests passed and none failed: node:test, vitest, jest and mocha summaries.
+const PASS_SUMMARY = /^\s*(?:#|\u2139)\s*pass\s+[1-9]|^\s*Tests?:?\s+\d+ passed|^\s*\d+ passing\b/m;
+const FAIL_SUMMARY = /^\s*(?:#|\u2139)\s*fail\s+[1-9]|\b[1-9]\d* (?:failed|failing)\b|^\s*FAIL\b/m;
+const OUTPUT_FILTERS = new Set(["tail", "head", "grep", "egrep", "cat", "tee", "less", "more", "sort", "uniq", "wc"]);
+
+function toolOutput(item) {
+  if (typeof item?.content === "string") return item.content;
+  return Array.isArray(item?.content) ? item.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n") : "";
+}
+
+function pipedPass(command, output, runs) {
+  if (!PASS_SUMMARY.test(output) || FAIL_SUMMARY.test(output)) return false;
+  const parts = unquote(command).split(/&&|\|\||[;\n]/).map((part) => part.trim());
+  // Printed text could fake a summary.
+  if (parts.some((part) => /^(?:echo|printf)\b/.test(part))) return false;
+  return parts.some((part) => {
+    const [first, ...rest] = part.split("|").map((stage) => stage.trim());
+    return rest.length > 0 && runs(first) && rest.every((stage) => OUTPUT_FILTERS.has(stage.split(/\s+/)[0]));
+  });
+}
+
 // True when the transcript shows a code edit with no passing test run after it.
 // ponytail: the transcript format is undocumented, so anything unexpected skips this check (fail
 // open). Edits made through Bash (sed, heredocs) are not seen.
@@ -644,6 +667,7 @@ function untestedEdit(transcriptPath, testCommands) {
   let lastEdit = -1;
   const testRuns = [];
   const failed = new Map();
+  const outputs = new Map();
   for (const line of readText(transcriptPath).split("\n")) {
     let content;
     try {
@@ -657,6 +681,7 @@ function untestedEdit(transcriptPath, testCommands) {
     for (const item of content) {
       if (item?.type === "tool_result") {
         failed.set(item.tool_use_id, item.is_error === true);
+        outputs.set(item.tool_use_id, toolOutput(item));
         continue;
       }
       if (item?.type !== "tool_use") {
@@ -668,16 +693,21 @@ function untestedEdit(transcriptPath, testCommands) {
         lastEdit = order;
       }
       const command = item.input?.command;
-      // A piped run reports the last command's status, so it proves nothing about the tests.
-      if (item.name === "Bash" && typeof command === "string" && !PIPE.test(command) && runsTest(command, testCommands)) {
-        testRuns.push({ id: item.id, order });
+      // A piped run reports the last command's status: it counts only through pipedPass below.
+      if (item.name === "Bash" && typeof command === "string" && runsTest(command, testCommands)) {
+        testRuns.push({ id: item.id, order, command, piped: PIPE.test(command) });
       }
     }
   }
   if (lastEdit === -1) {
     return false;
   }
-  return !testRuns.some((testRun) => testRun.order > lastEdit && failed.get(testRun.id) !== true);
+  return !testRuns.some(
+    (testRun) =>
+      testRun.order > lastEdit &&
+      failed.get(testRun.id) !== true &&
+      (!testRun.piped || pipedPass(testRun.command, outputs.get(testRun.id) ?? "", (part) => runsTest(part, testCommands))),
+  );
 }
 
 function stop() {
@@ -1012,7 +1042,7 @@ function weekly() {
 
 // audit.mjs replays past sessions through these rules. It sets the flag before it imports this
 // file, so the import runs no command; every other way of loading this file does.
-export { bareCommand, checkBash, checkEdit, mcpDoor, segments, DOC_FILE, EDIT_TOOLS, PACKAGE_MANAGERS, PIPE };
+export { bareCommand, checkBash, checkEdit, mcpDoor, pipedPass, segments, toolOutput, DOC_FILE, EDIT_TOOLS, PACKAGE_MANAGERS, PIPE };
 
 if (!globalThis.agentGuardAsLibrary) {
   const commands = { guard, stop, report, summary, weekly, proof, mark: markCommand };
