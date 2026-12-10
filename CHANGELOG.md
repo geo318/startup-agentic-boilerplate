@@ -10,6 +10,9 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   runs once before a PR instead of also after every feature; `/recover` is for going in circles,
   not after any failed fix. The browser rule says why it exists. The navigation, data-access-audit
   and security-audit skill descriptions are shorter (all under 400 characters).
+- **One review per head, not two.** After review fixes, the full preset runs `/review` again
+  instead of posting `@codex review` or `@claude review` on the PR, which repeated the fresh
+  review on the same diff. The lean preset, which has no `/review`, keeps the PR-side request.
 
 ## 0.1.12 — 2026-12-09
 
