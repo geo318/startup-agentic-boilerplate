@@ -3,6 +3,12 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- The rendered `agent-stop.mjs` passes a project's Biome rules again (0.1.13's masked-run check
+  was not formatted, so a sync turned `lint` red). CI now renders four variants and runs Biome
+  2.6.8 on their scripts and feature map, so this cannot slip back in.
+
 ## 0.1.13 — 2026-12-10
 
 - **One review per head, not two.** After review fixes, the full preset runs `/review` again

@@ -30,3 +30,15 @@ jobs:
         with:
           node-version: 22
       - run: node --test "test/*.test.mjs"
+  # Rendered scripts must pass a project's own Biome rules, or a sync turns its lint red.
+  rendered-biome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --prefix "$RUNNER_TEMP/biome" @biomejs/biome@2.6.8
+      - run: node scripts/check-rendered-biome.mjs "$RUNNER_TEMP/biome/node_modules/.bin/biome"
