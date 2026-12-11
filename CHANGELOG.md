@@ -3,6 +3,11 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- The rendered `test-proof.mjs` no longer reads `process.env.PYTHONPATH` by name, which Biome's
+  `noUndeclaredEnvVars` flagged in every turbo project after 0.1.14.
+
 ## 0.1.14 — 2026-12-10
 
 - **The test proof runs every language's tests, not only JS/TS.** `test-proof.mjs` said "No test
