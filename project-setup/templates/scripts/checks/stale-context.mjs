@@ -8,7 +8,9 @@
 // whether a commit removed it or the uncommitted changes do. Those are broken references and
 // exit 1, with the commit and, for a moved file, where it went. A name that was never in the
 // repository (an example, a file a reader is told to create, `application/json`) is not
-// reported. The third finding is a judgement and only warns.
+// reported, and neither is a line that says itself that the thing is gone ("removed", "moved
+// to", "no longer", "in git's history"). The third finding is a judgement and only warns.
+// Reads .md, .mdx, .mdc and .rst files.
 //
 //   stale-context.mjs [--root <dir>] [--json] [--days 90] [--commits 10] [--history 20000]
 //
@@ -42,7 +44,15 @@ const SKIP_DIRS = new Set([
 // Docs that are not about this repository as it is now: records of the past, plans, and files
 // that are test data or templates for some other project.
 const NOT_ABOUT_NOW =
-  /(?:^|\/)(?:CHANGELOG|HISTORY|build-plan|progress-tracker|roadmap)\.md$|(?:^|\/)(?:history|archive|specs|plans|adrs?|decisions|rfcs|templates?|fixtures?|__fixtures__|testdata|__snapshots__)\//i;
+  /(?:^|\/)(?:CHANGELOG|CHANGES|HISTORY|NEWS|RELEASES|release[-_]?notes|build-plan|progress-tracker|roadmap)\.[a-z]+$|(?:^|\/)(?:history|archive|specs|plans|adrs?|decisions|rfcs|templates?|fixtures?|__fixtures__|testdata|__snapshots__)\//i;
+// Markdown inside a test folder is test data, except the README that explains the tests.
+const TEST_DATA = /(?:^|\/)(?:tests?|__tests__)\/(?!(?:.*\/)?README\.[a-z]+$)/i;
+// A line that says itself that the thing is gone, or not to be made, names it on purpose: it
+// is not stale.
+const SAYS_GONE =
+  /\b(?:removed|deleted|dropped|retired|deprecated|renamed|replaced|superseded|moved|migrated|no longer|used to|formerly|previously|before the|history|don't|do not|never|instead of|rather than)\b/i;
+const DOC_FILE = /\.(?:md|mdx|mdc|rst)$/i;
+const DOC_SPECS = ["*.md", "*.mdx", "*.mdc", "*.rst"];
 const OK_MARKER = "stale-ok";
 const INLINE_CODE = /`([^`\n]+)`/g;
 const SHELL_FENCE = /^(?:```|~~~)\s*(?:bash|sh|shell|zsh|console)?\s*$/i;
@@ -158,15 +168,16 @@ function scriptOf([manager, ...rest]) {
     }
   }
   const [first, second] = plain;
-  const named = (name) => (name && /^[\w:.-]+$/.test(name) ? name : null);
+  const named = (name, bare) => (name && /^[\w:.-]+$/.test(name) ? { name, bare } : null);
   if (first === "run" || first === "run-script") {
-    return named(second);
+    return named(second, false);
   }
   if (first === "test" && manager !== "bun") {
-    return "test";
+    return { name: "test", bare: false };
   }
+  // `pnpm x` and `yarn x` run the script x, or else the installed program x: `bare` says so.
   const shorthand = (manager === "pnpm" || manager === "yarn") && first !== undefined;
-  return shorthand && !OWN_COMMANDS.has(first) ? named(first) : null;
+  return shorthand && !OWN_COMMANDS.has(first) ? named(first, true) : null;
 }
 
 // Every path and script one line of a doc names: inline code, or a line of a shell block.
@@ -217,11 +228,12 @@ function readDoc(root, file) {
         return;
       }
       const { paths, scripts } = referencesIn(line, fence === "shell");
+      const told = SAYS_GONE.test(line);
       for (const name of paths) {
-        references.push({ kind: "path", name, line: index + 1 });
+        references.push({ kind: "path", name, line: index + 1, told });
       }
-      for (const name of scripts) {
-        references.push({ kind: "script", name, line: index + 1 });
+      for (const { name, bare } of scripts) {
+        references.push({ kind: "script", name, bare, line: index + 1, told });
       }
     });
   return { rel, file, references };
@@ -235,19 +247,33 @@ function candidates(root, doc, name) {
   return local === name || local.startsWith("..") ? [name] : [name, local];
 }
 
+// Every script of every package.json, and every program the packages install: a dependency's
+// name (`vitest`, and `biome` for `@biomejs/biome`) and what is in node_modules/.bin. Null when
+// the repository has no package.json.
 function scriptsOf(root) {
   const manifests = filesNamed(root, (name) => name === "package.json");
   const scripts = new Set();
+  const programs = new Set();
   for (const manifest of manifests) {
     try {
-      for (const name of Object.keys(JSON.parse(readFileSync(manifest, "utf8")).scripts ?? {})) {
+      const pkg = JSON.parse(readFileSync(manifest, "utf8"));
+      for (const name of Object.keys(pkg.scripts ?? {})) {
         scripts.add(name);
+      }
+      for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) {
+        for (const name of Object.keys(pkg[field] ?? {})) {
+          programs.add(name).add(name.slice(name.lastIndexOf("/") + 1));
+        }
       }
     } catch {
       // A manifest that does not parse is another check's finding.
     }
   }
-  return manifests.length > 0 ? scripts : null;
+  const bin = join(root, "node_modules", ".bin");
+  for (const name of existsSync(bin) ? readdirSync(bin) : []) {
+    programs.add(name);
+  }
+  return manifests.length > 0 ? { scripts, programs } : null;
 }
 
 // The last commits, newest first, each with the files it changed: one walk of the history
@@ -340,15 +366,15 @@ function goneScripts(root, names) {
 // Docs whose named code kept changing long after their own last change. `named` maps each doc
 // to the existing paths it names; a doc with uncommitted edits, or not in git, is left alone.
 function outdatedDocs(root, named, history, { days, commits }) {
-  const tracked = new Set(git(root, ["ls-files", "--", "*.md"]).split("\n"));
+  const tracked = new Set(git(root, ["ls-files", "--", ...DOC_SPECS]).split("\n"));
   const dirty = new Set(
-    git(root, ["diff", "--name-only", "--relative", "HEAD", "--", "*.md"]).split("\n"),
+    git(root, ["diff", "--name-only", "--relative", "HEAD", "--", ...DOC_SPECS]).split("\n"),
   );
   const watching = new Map();
   const readers = new Map();
   for (const [doc, paths] of named) {
     // A top-level folder is too wide to say a doc describes it.
-    const code = [...paths].filter((path) => !path.endsWith(".md") && path.includes("/"));
+    const code = [...paths].filter((path) => !DOC_FILE.test(path) && path.includes("/"));
     if (code.length === 0 || !tracked.has(doc.rel) || dirty.has(doc.rel)) {
       continue;
     }
@@ -396,7 +422,7 @@ function outdatedDocs(root, named, history, { days, commits }) {
   return outdated;
 }
 
-function printReport({ docs, references, broken, outdated }) {
+function printReport({ docs, references, told, broken, outdated }) {
   for (const { doc, line, kind, name, commit, date, movedTo: target } of broken) {
     const what = kind === "path" ? "path" : "package script";
     const when =
@@ -411,18 +437,19 @@ function printReport({ docs, references, broken, outdated }) {
       `warning: ${doc} was last changed ${lastChanged}; ${commitsSince} commits have touched the code it names since (${names}). Read it against the code.`,
     );
   }
+  const history = told > 0 ? `, ${told} named on purpose` : "";
   console.log(
-    `stale-context: ${docs} docs, ${references} references checked, ${broken.length} gone, ${outdated.length} older than their code`,
+    `stale-context: ${docs} docs, ${references} references checked, ${broken.length} gone${history}, ${outdated.length} older than their code`,
   );
 }
 
 function main() {
   const options = parseArgs(process.argv.slice(2));
   const { root } = options;
-  const docs = filesNamed(root, (name) => name.endsWith(".md"))
+  const docs = filesNamed(root, (name) => DOC_FILE.test(name))
     .map((file) => readDoc(root, file))
-    .filter((doc) => !NOT_ABOUT_NOW.test(doc.rel));
-  const scripts = scriptsOf(root);
+    .filter((doc) => !NOT_ABOUT_NOW.test(doc.rel) && !TEST_DATA.test(doc.rel));
+  const known = scriptsOf(root);
 
   // First pass: what is there. What is not is kept, to ask git about all of it at once.
   const absent = [];
@@ -432,9 +459,10 @@ function main() {
     named.set(doc, new Set());
     for (const reference of doc.references) {
       if (reference.kind === "script") {
-        if (scripts?.has(reference.name)) {
+        const program = reference.bare && known?.programs.has(reference.name);
+        if (known?.scripts.has(reference.name)) {
           references += 1;
-        } else if (scripts) {
+        } else if (known && !program) {
           absent.push({ doc, ...reference });
         }
         continue;
@@ -451,6 +479,7 @@ function main() {
   }
 
   const broken = [];
+  let told = 0;
   let outdated = [];
   if (git(root, ["rev-parse", "--is-inside-work-tree"]) === "true") {
     const history = readHistory(root, options.history);
@@ -459,11 +488,15 @@ function main() {
     const wanted = absent.filter(({ kind }) => kind === "script").map(({ name }) => name);
     const lost = goneScripts(root, [...new Set(wanted)]);
     const ignored = (path) => git(root, ["check-ignore", "--", path]) !== "";
-    for (const { doc, kind, name, line, places } of absent) {
+    for (const { doc, kind, name, line, places, told: saysSo } of absent) {
       const place = places?.find((path) => paths.has(path) && !ignored(path));
       const was = kind === "script" ? lost.get(name) : paths.get(place);
       if (was) {
         references += 1;
+      }
+      if (was && saysSo) {
+        told += 1;
+      } else if (was) {
         const target = kind === "path" ? movedTo(root, was.commit, place) : null;
         broken.push({ doc: doc.rel, line, kind, name, ...was, movedTo: target });
       }
@@ -471,7 +504,7 @@ function main() {
     outdated = outdatedDocs(root, named, history, options);
   }
 
-  const report = { docs: docs.length, references, broken, outdated };
+  const report = { docs: docs.length, references, told, broken, outdated };
   if (options.json) {
     console.log(JSON.stringify(report, null, 2));
   } else {

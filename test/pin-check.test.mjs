@@ -115,6 +115,10 @@ test("--min fails below the percent, and paths are read from the current folder"
   assert.match(inside.stdout, /Pinned: 12 of 16/);
   assert.match(inside.stderr, /Below --min 90%\./);
   assert.equal(check(["src/price.mjs", "--min", "70"]).status, 0);
+  // A custom test command, as a project with its own runner passes it.
+  const custom = check(["src/price.mjs", "--command", "node --test {files}", "--mutants", "4"]);
+  assert.equal(custom.status, 0, custom.stdout + custom.stderr);
+  assert.match(custom.stdout, /Pinned: \d of 4 changes noticed/);
 });
 
 test("strings, comments, imports and loop conditions are not changed", () => {

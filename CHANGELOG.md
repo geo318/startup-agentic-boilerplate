@@ -5,6 +5,16 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
+- **Stale-context check, after a run on eight public repositories.** It found four real stale
+  references (three moved paths in one repository, a package script removed three years ago in
+  another) and four kinds of false alarm, now fixed: a line that says itself that the thing is
+  gone or not to be made ("removed", "moved to", "no longer", "in git's history", "don't add")
+  is counted as named on purpose, not reported; release notes (`release-notes.md`, `NEWS`,
+  `CHANGES`) and Markdown inside test folders are skipped, a test folder's README excepted; and
+  `pnpm vitest` or `yarn biome` is the installed program, not a package script. It now reads
+  `.mdx`, `.mdc` and `.rst` files too.
+- `pin-check.mjs --command "<cmd>"` no longer crashes (found on the first real library it ran
+  on).
 - **`/pin`: tests that record what old code does, before it is changed.** The skill finds
   where callers touch the code, writes tests of what it does today (odd parts included) in
   files named `*.pinned.*`, and commits them alone. `scripts/checks/pin-check.mjs <source

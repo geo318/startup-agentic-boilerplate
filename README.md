@@ -94,8 +94,8 @@ stale-context: 38 docs, 212 references checked, 2 gone, 1 older than their code
 
 That is the format again, not a measurement.
 
-- **Read-only and offline** as well: it reads Markdown files and asks git.
-- **It reports what git remembers.** A name counts as gone only when the repository had it and a commit, or your uncommitted changes, removed it. An example path, a file the reader is told to create and `application/json` are not reported. Changelogs, archives, decision records and fixtures are skipped, and `<!-- stale-ok -->` on a line keeps a mention that is meant.
+- **Read-only and offline** as well: it reads `.md`, `.mdx`, `.mdc` and `.rst` files and asks git.
+- **It reports what git remembers.** A name counts as gone only when the repository had it and a commit, or your uncommitted changes, removed it. An example path, a file the reader is told to create and `application/json` are not reported. A line that says itself that the thing is gone ("removed", "moved to", "in git's history") is counted as named on purpose. Changelogs, release notes, archives, decision records, fixtures and test data are skipped, and `<!-- stale-ok -->` on a line keeps any other mention that is meant.
 - **It needs the history.** In a shallow clone it finds nothing, and "commands" means package scripts (`npm run x`, `pnpm x`) and files handed to `node`, `bun`, `python` or `bash`.
 - **Options:** `--days 90` and `--commits 10` set when a doc counts as older than its code, `--json` for the findings as data. A project set up from this repository runs the same check inside `docs-check`.
 
