@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.15 — 2026-12-11
 
 - **Stale-context check.** `docs-check` now fails when a doc names a path or a package script
   that git knows was removed, by a commit or by the uncommitted changes, and says which commit
