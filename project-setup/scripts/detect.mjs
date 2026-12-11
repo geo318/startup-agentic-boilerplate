@@ -187,6 +187,58 @@ function codeGraph(root) {
   return { sourceFiles, configured, suggest: sourceFiles >= CODE_GRAPH_FROM && !configured };
 }
 
+function readText(path) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function pythonCommands(root, dir) {
+  const has = (file) => existsSync(join(root, dir, file));
+  const config = readText(join(root, dir, "pyproject.toml")) + readText(join(root, dir, "requirements-dev.txt"));
+  const run = has("uv.lock") ? "uv run " : has("poetry.lock") ? "poetry run " : "";
+  return {
+    CMD_INSTALL: has("uv.lock") ? "uv sync" : has("poetry.lock") ? "poetry install" : has("requirements.txt") ? "pip install -r requirements.txt" : "",
+    CMD_INSTALL_CI: has("uv.lock") ? "uv sync --frozen" : has("poetry.lock") ? "poetry install --no-interaction" : "",
+    CMD_TEST: /pytest/.test(config) || existsSync(join(root, dir, "tests")) ? `${run}pytest` : "",
+    CMD_LINT: /\bruff\b/.test(config) ? `${run}ruff check .` : "",
+    CMD_TYPECHECK: /\bmypy\b/.test(config) ? `${run}mypy .` : /\bpyright\b/.test(config) ? `${run}pyright` : "",
+  };
+}
+
+const LANGUAGES = [
+  { name: "Python", marker: ["pyproject.toml", "requirements.txt", "setup.py"], commands: pythonCommands },
+  {
+    name: "Go",
+    marker: ["go.mod"],
+    commands: () => ({ CMD_INSTALL: "go mod download", CMD_TEST: "go test ./...", CMD_LINT: "go vet ./...", CMD_TYPECHECK: "go build ./..." }),
+  },
+  {
+    name: "Rust",
+    marker: ["Cargo.toml"],
+    commands: () => ({ CMD_INSTALL: "cargo fetch", CMD_TEST: "cargo test", CMD_LINT: "cargo clippy", CMD_TYPECHECK: "cargo check" }),
+  },
+];
+
+function otherLanguages(root) {
+  const dirs = [".", ...listDir(root).filter((entry) => entry.isDirectory() && !SKIP_DIRS.has(entry.name) && !entry.name.startsWith(".")).map((entry) => entry.name)];
+  const found = [];
+  for (const language of LANGUAGES) {
+    const dir = dirs.find((candidate) => language.marker.some((file) => existsSync(join(root, candidate, file))));
+    if (dir === undefined) continue;
+    const commands = language.commands(root, dir);
+    const prefix = dir === "." ? "" : `cd ${dir} && `;
+    found.push({
+      name: language.name,
+      dir,
+      commands: Object.fromEntries(Object.entries(commands).map(([key, command]) => [key, command ? `${prefix}${command}` : ""])),
+    });
+  }
+  return found;
+}
+
 function main() {
   const root = parseArgs(process.argv.slice(2));
   readdirSync(root); // A missing or unreadable target is not an empty project.
@@ -200,7 +252,8 @@ function main() {
     pkg?.packageManager?.split("@")[0] ??
     PACKAGE_MANAGERS.find(([lockfile]) => has(lockfile))?.[1] ??
     (pkg ? "npm" : null);
-  const [install, installCi, run, exec] = INSTALL[packageManager] ?? INSTALL.npm;
+  // No package.json: leave the JavaScript commands empty so another language can fill them.
+  const [install, installCi, run, exec] = pkg ? (INSTALL[packageManager] ?? INSTALL.npm) : ["", "", "", ""];
 
   const workspaceDirs = expandWorkspaces(root, workspaceGlobs(root, pkg));
   const manifests = [
@@ -317,7 +370,7 @@ function main() {
     CMD_INSTALL_CI: installCi,
     CMD_DEV: script("dev"),
     CMD_LINT: script("lint"),
-    CMD_FALLOW: `${run} fallow`,
+    CMD_FALLOW: pkg ? `${run} fallow` : "",
     CMD_TYPECHECK: script("typecheck", "type-check", "check-types", "tsc"),
     CMD_TEST: script("test", "test:unit"),
     CMD_TEST_CHANGED: allDeps.has("vitest") && defaultBranch &&
@@ -329,6 +382,16 @@ function main() {
       .map((name) => `"${name}"`)
       .join(", "),
   };
+  // Not only JavaScript: a Python, Go or Rust project (or such a part of a polyglot repository,
+  // at the root or one folder down) fills the commands package.json scripts left empty.
+  const languages = otherLanguages(root);
+  for (const language of languages) {
+    for (const [key, command] of Object.entries(language.commands)) {
+      if (command && vars[key] === "") vars[key] = command;
+    }
+  }
+  if (!vars.CMD_TEST_CHANGED) vars.CMD_TEST_CHANGED = vars.CMD_TEST;
+  if (!vars.STACK_SUMMARY) vars.STACK_SUMMARY = languages.map((language) => language.name).join(" · ");
   const required = ["ONE_LINER", "CMD_DEV", "CMD_LINT", "CMD_TYPECHECK", "CMD_TEST"];
   for (const key of uses(E2E_DEPS) ? [...required, "CMD_E2E"] : required) {
     if (vars[key] === "") {
@@ -363,6 +426,7 @@ function main() {
   const result = {
     mode,
     packageManager,
+    languages: languages.map(({ name, dir }) => ({ name, dir })),
     draftAnswers: { vars, flags, apps: flags.MONOREPO ? apps : [] },
     unknowns,
     tooling: { linters, hooks, workflows, agentSurface, scripts: Object.keys(scripts) },

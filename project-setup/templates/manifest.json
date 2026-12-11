@@ -3,6 +3,19 @@
     "gitignore": ".gitignore",
     "env.example": ".env.example"
   },
+  "pieces": {
+    "agent-guard": ["scripts/checks/agent-guard.mjs", "scripts/checks/agent-stop.mjs", ".claude/settings.json", ".codex/hooks.json"],
+    "test-proof": ["scripts/checks/test-proof.mjs", "scripts/checks/pin-check.mjs", ".agents/skills/pin"],
+    "evidence": ["scripts/checks/evidence.mjs", ".github/workflows/evidence.yml"],
+    "merge-gate": [".github/workflows/merge-gate.yml"],
+    "deps-audit": ["scripts/checks/deps-audit.mjs"],
+    "verify": [".agents/skills/verify", "scripts/verify", "context/feature-map.md"],
+    "update-workflow": [".github/workflows/agentic-update.yml"],
+    "ci": [".github/workflows/ci.yml"],
+    "biome": ["biome.json"],
+    "git-hooks": [".githooks"],
+    "routines": [".agents/routines"]
+  },
   "executable": [".githooks/", "scripts/git/", "scripts/checks/", "scripts/skills/", "scripts/verify/"],
   "when": [
     { "path": "context/ui-rules.md", "flag": "HAS_UI" },

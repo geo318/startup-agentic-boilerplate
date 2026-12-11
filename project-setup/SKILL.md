@@ -56,6 +56,8 @@ do not assume harness plugins or global tools are present.
   - **new** (empty, or only git/harness configuration directories and the plan/brief document): the full workflow below.
   - **adopt** (code, no `AGENTS.md`) or **upgrade** (has `AGENTS.md`/`context/`): the system fits
     the project — follow [references/adopt.md](references/adopt.md) alongside the steps below.
+    If the repository already holds much of the setup (wired by hand, or the setup grew out of
+    it), offer [Sync](#sync) with `--init` instead of rendering over it.
     Read the README and any agent docs too; the code is the source of truth.
   - Every mode: `tokenTools` in the JSON says whether rtk, headroom, and ponytail are installed.
   - `codeGraph.suggest` is true for a large codebase with no code-graph MCP server configured.
@@ -228,21 +230,34 @@ node <skill-dir>/scripts/scaffold.mjs --answers <target>/docs/archive/project-se
 
 - Missing files are created; files the project never edited are updated; files only the project
   changed are left alone.
-- Files changed on both sides are listed under **merge**, with the new render in
-  `.project-setup/sync/<path>`. Diff each against the project's file, keep the project's content
-  and take the template's improvements, then delete `.project-setup/`.
+- Files changed on both sides are merged three-way against the render the project last took
+  (found in git history, or rendered from the lock's package version). Clean merges are written
+  in place and listed under **merged**: read their diffs. Overlaps are listed under
+  **conflict**, with the merge and its conflict markers in `.project-setup/sync/<path>`; with no
+  base, under **merge** with the plain new render there. Resolve each keeping the project's
+  intent, copy it over the file, then delete `.project-setup/`.
+- `skip` in the answers file lists paths, folders or pieces (`manifest.json` → `pieces`) the
+  project keeps as its own; sync never touches them. Add with `--skip <x>`, remove with
+  `--unskip <x>`. Ask before skipping on the user's behalf.
 - An unresolved variable means a template gained one: add it to the answers file (check
   [intake.md](references/intake.md) for its meaning) and rerun.
 - Fill any FILL markers in newly created files, then run the step 8 checks.
 
-Never pass `--force` without the user's yes; `--sync` never overwrites an edited file.
+**No answers file** (set up by hand, adapted from an old version, or the repository the setup
+came from): run `scaffold.mjs --init --target <target> --from auto` once. It drafts the answers
+with `detect.mjs`, finds the released version whose render matches the most files (or take
+`--from <version>`), records that render in the lock as the merge base, and changes no other
+file. Review the drafted answers and its list of files sync would create; `--skip` the ones the
+project keeps as its own (for example its own Stop hook: `agent-guard`), then sync.
+
+Never pass `--force` without the user's yes; `--sync` writes an edited file only as a clean merge.
 
 ## Files in this skill
 
 | Path | What |
 | --- | --- |
 | `templates/` | The output tree. `manifest.json` gates files on flags and renames dotfiles. |
-| `scripts/scaffold.mjs` | Renderer: `{{VAR}}`, `{{#if}}/{{else}}/{{/if}}`, `{{#unless}}`, `{{#each APPS}}`, `__APP_DIR__` paths; lock file and `--sync`. |
+| `scripts/scaffold.mjs` | Renderer: `{{VAR}}`, `{{#if}}/{{else}}/{{/if}}`, `{{#unless}}`, `{{#each APPS}}`, `__APP_DIR__` paths; lock file, `--sync` (three-way merge, `skip`) and `--init`. |
 | `scripts/usage-count.mjs` | Anonymous usage counter: one request with no data on a project's first render and on an applied sync. Off in CI and with `DO_NOT_TRACK=1`. |
 | `templates/scripts/checks/docs-check.mjs` | Ships into the project: placeholders, FILL markers, links, anchors, line budgets, stale skill catalog, dependencies missing from library-docs. |
 | `templates/scripts/checks/stale-context.mjs` | Ships into the project; docs-check runs it. A doc naming a path or package script that git knows was removed (in a commit or in the uncommitted changes) is an error, with the commit and where a moved file went; a doc last changed long before the code it names kept changing is a warning. Names the repository never had are not reported. |

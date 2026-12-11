@@ -196,14 +196,35 @@ npx agentic-boilerplate sync --dry-run   # preview
 npx agentic-boilerplate sync             # apply
 ```
 
-A GitHub project also gets `.github/workflows/agentic-update.yml`: once a month it runs the sync on a branch and opens one pull request with the package's changelog since your last update. Files that need a merge by hand come staged in the pull request, which then carries `do-not-merge`. Nothing merges it for you. It needs "Allow GitHub Actions to create and approve pull requests" in the repository's Actions settings; delete the file if you would rather update by hand.
+A GitHub project also gets `.github/workflows/agentic-update.yml`: once a month it runs the sync on a branch and opens one pull request with the package's changelog since your last update. Files merged with your edits are listed first; overlapping changes come staged in the pull request, which then carries `do-not-merge`. Nothing merges it for you. It needs "Allow GitHub Actions to create and approve pull requests" in the repository's Actions settings; delete the file if you would rather update by hand.
 
 | File state | What sync does |
 | --- | --- |
 | You never edited it | Updated |
 | Only you changed it | Left alone |
-| You **and** the template changed it | Staged in `.project-setup/sync/` for you or your agent to merge |
+| You **and** the template changed it | Merged three-way against the version you last took, like `git merge`; only overlapping changes are staged in `.project-setup/sync/` with conflict markers |
 | Missing | Created |
+| Listed under `skip` | Never touched |
+
+The merge base is the render you last took: sync finds it in your git history, or renders it from that package version. A file you keep as your own (your CI, your Stop hook) goes under `skip` once and stays out of every later sync:
+
+```bash
+npx agentic-boilerplate sync --skip .github/workflows/ci.yml --skip agent-guard   # a path, a folder, or a named piece
+npx agentic-boilerplate sync --unskip agent-guard
+```
+
+Pieces: `agent-guard`, `test-proof`, `evidence`, `merge-gate`, `deps-audit`, `verify`, `update-workflow`, `ci`, `biome`, `git-hooks`, `routines` (listed in `project-setup/templates/manifest.json`).
+
+### A repository set up by hand, adapted, or from long ago
+
+Sync needs to know what you have. Run this once in a repository with no `docs/archive/project-setup.answers.json`: one you wired up by hand, one this setup grew out of, or a polyglot one (Python, Go and Rust commands are detected too):
+
+```bash
+npx agentic-boilerplate sync --init --from auto --skip agent-guard   # writes the answers and a lock, changes nothing else
+npx agentic-boilerplate sync --dry-run
+```
+
+`--init` drafts the answers from the repository, and `--from auto` finds the released version whose render matches the most of your files (or name one: `--from 0.1.14`). Every file is then recorded as that version's render, so the first sync merges three-way instead of asking you to port each edited file by hand. It lists what sync would create, so you can skip what you keep as your own first.
 
 Changes are listed in the [release notes](CHANGELOG.md).
 

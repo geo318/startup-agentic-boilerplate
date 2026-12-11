@@ -5,6 +5,18 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
+- **Sync works for any repository, and merges instead of staging.** A file you and the
+  templates both changed is now merged three-way against the render you last took (found in
+  git history, or rendered from the package version in your lock): a clean merge is written in
+  place and listed first in the update pull request, and only overlapping changes are staged in
+  `.project-setup/sync/`, now with conflict markers. `skip` in the answers file (`sync --skip
+  <path|folder|piece>`, `--unskip`) keeps a file as the project's own through every later sync;
+  pieces such as `agent-guard`, `ci` or `update-workflow` are named in `manifest.json`. `sync
+  --init` is for a repository with no answers file (wired by hand, adapted, or the one the setup
+  came from): it drafts the answers, finds the closest released version with `--from auto` (or
+  takes `--from <version>`), records that render as the merge base, and changes no other file.
+  `detect.mjs` now fills commands for Python (uv, poetry, pip; pytest, ruff, mypy), Go and Rust,
+  at the root or one folder down, so polyglot repositories get usable answers.
 - **Stale-context check, after a run on eight public repositories.** It found four real stale
   references (three moved paths in one repository, a package script removed three years ago in
   another) and four kinds of false alarm, now fixed: a line that says itself that the thing is
