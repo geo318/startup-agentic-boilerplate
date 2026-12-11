@@ -150,6 +150,63 @@ test("records of the past, fixtures and lines marked stale-ok are left alone", (
   assert.equal(check(dir).status, 1);
 });
 
+test("a line that says the thing is gone, or not to be made, is not reported", () => {
+  const dir = repo({
+    "README.md": [
+      "The posts were converted by `tools/convert.mjs`, which is in Git's history.",
+      "`src/old/api.ts` was removed in favour of the new client.",
+      "Don't add a `legacy/` folder.",
+      "Start in `src/old/main.ts`.",
+      "",
+    ].join("\n"),
+    "tools/convert.mjs": "export {};\n",
+    "src/old/api.ts": "export {};\n",
+    "src/old/main.ts": "export {};\n",
+    "legacy/x.txt": "x\n",
+  });
+  for (const path of ["tools", "src", "legacy"]) rmSync(join(dir, path), { recursive: true });
+  commit(dir, "clean up");
+  const report = json(dir);
+  assert.deepEqual(report.broken.map(({ line, name }) => `${line} ${name}`), ["4 src/old/main.ts"]);
+  assert.equal(report.told, 3);
+  assert.match(check(dir).text, /1 gone, 3 named on purpose, 0 older/);
+});
+
+test("release notes and test data are skipped; .mdx, .mdc and .rst are read", () => {
+  const gone = "The entry was `src/legacy/start.ts`.\n";
+  const dir = repo({
+    "src/legacy/start.ts": "export {};\n",
+    "docs/release-notes.md": gone,
+    "NEWS.rst": gone,
+    "scripts/tests/data/en_doc.md": gone,
+    "tests/README.md": gone,
+    "docs/guide.mdx": gone,
+    ".cursor/rules/entry.mdc": gone,
+    "docs/api.rst": "The entry is ``src/legacy/start.ts``.\n",
+  });
+  rmSync(join(dir, "src"), { recursive: true });
+  commit(dir, "remove legacy");
+  assert.deepEqual(
+    json(dir).broken.map(({ doc }) => doc).sort(),
+    [".cursor/rules/entry.mdc", "docs/api.rst", "docs/guide.mdx", "tests/README.md"],
+  );
+});
+
+test("a program run through pnpm or yarn is not a package script", () => {
+  const manifest = (scripts) => `${JSON.stringify({ name: "x", scripts, devDependencies: { vitest: "^3.0.0", "@biomejs/biome": "^2.0.0" } }, null, 2)}\n`;
+  const dir = repo({
+    "package.json": manifest({ vitest: "vitest run", biome: "biome check", check: "tsc" }),
+    "AGENTS.md": "One test file: `pnpm vitest run <file>`, then `yarn biome check` and `pnpm check`.\nOr `pnpm run vitest`.\n",
+  });
+  write(dir, { "package.json": manifest({}) });
+  commit(dir, "drop the wrapper scripts");
+  assert.deepEqual(
+    json(dir).broken.map(({ line, name }) => `${line} ${name}`),
+    ["1 check", "2 vitest"],
+    "`pnpm vitest` still runs the installed vitest; `pnpm run vitest` and `pnpm check` do not",
+  );
+});
+
 test("a path that is git-ignored now, and a repository without git, pass", () => {
   const dir = repo({ "README.md": "Output lands in `out-data/report.json`.\n", "out-data/report.json": "{}\n" });
   git(dir, ["rm", "-q", "--cached", "out-data/report.json"]);
@@ -205,7 +262,7 @@ test("a doc much older than the code it names is a warning, not a failure", () =
 
 test("--json reports counts and every finding; a bad flag is an error", () => {
   const dir = repo({ "README.md": "See `src/a/b.ts`.\n", "src/a/b.ts": "export {};\n" });
-  assert.deepEqual(json(dir), { docs: 1, references: 1, broken: [], outdated: [] });
+  assert.deepEqual(json(dir), { docs: 1, references: 1, told: 0, broken: [], outdated: [] });
   rmSync(join(dir, "src"), { recursive: true });
   const sha = commit(dir, "remove", "2026-03-04T12:00:00Z");
   assert.deepEqual(json(dir).broken, [

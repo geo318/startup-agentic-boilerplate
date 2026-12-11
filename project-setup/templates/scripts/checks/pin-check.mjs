@@ -252,9 +252,10 @@ async function runPins(runs, worktree, root, timeout) {
       ...process.env,
       CI: "1",
       NO_COLOR: "1",
-      ...(run.env ? run.env(cwd, root, run.cwd, process.env) : {}),
+      // A run from --command carries a plain object and no prepare step.
+      ...(typeof run.env === "function" ? run.env(cwd, root, run.cwd, process.env) : run.env),
     };
-    const prepare = run.prepare ? run.prepare(cwd) : "";
+    const prepare = typeof run.prepare === "function" ? run.prepare(cwd) : "";
     if (prepare) {
       spawnSync(prepare, [], { cwd, shell: true, encoding: "utf8", env });
     }
