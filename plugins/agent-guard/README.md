@@ -27,17 +27,22 @@ Hooks for Claude Code that check what a coding agent runs and what it calls done
 **Before a PR** a fresh reviewer and the tests have to agree the change is done:
 
 - `/agent-guard:fresh-review` runs as a subagent that never saw the conversation that built the
-  change, and records its review only when nothing critical is left.
+  change, and records its review only when nothing critical is left. Where the skill cannot
+  fork (`claude -p`), a session that edited nothing may record it too.
 - `node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" proof --mark` runs the changed test files in a
   scratch worktree, then again with the branch's source changes taken out. At least one test
-  has to fail without the change; a test that passes either way proves nothing.
+  has to fail without the change; a test that passes either way proves nothing, and each file
+  that does is named. Each language's tests run with its own runner (pytest, `go test`,
+  `cargo test`, rspec/minitest, Gradle/Maven, PHPUnit, `dotnet test`, `mix test`, `dart test`;
+  JS/TS through `proofCommand`), and `--dry-run` shows how.
 
 **Before the agent hands back** (Stop): on a changed working tree or branch, it runs the
 project's lint and typecheck, and reads the session transcript for a passing test run after the
 last code edit. A piped run (`npm test 2>&1 | tail`) hides the exit status, so it counts only
 when the visible output shows the runner's own summary with nothing failing. It also reads the
-branch's diff for tests that were skipped (`test.skip`, `xit`, `{ skip: true }`), focused
-(`.only`) or deleted, the usual ways to make a red suite green without fixing anything. Each
+branch's diff for tests that were skipped (`test.skip`, `xit`, `{ skip: true }`,
+`@pytest.mark.skip`, `t.Skip`, `#[ignore]`, `@Disabled`, `markTestSkipped`, `Skip = "…"`,
+`@tag :skip`, …), focused (`.only`) or deleted, in any language, the usual ways to make a red suite green without fixing anything. Each
 one is reported once: the agent restores it or says why it stays. `"off": ["weakened-tests"]`
 turns that off. A tree that is unchanged since the last green run is skipped.
 

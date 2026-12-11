@@ -1,6 +1,6 @@
 {
   "name": "navigation",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Instant, calm in-app navigation: one loading step, no layout shift, measured frame by frame.",
   "author": {
     "name": "Giorgi Lomidze",

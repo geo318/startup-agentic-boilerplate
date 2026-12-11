@@ -227,6 +227,10 @@ test("stop reports a skipped or deleted test once, in strict and observe mode, a
   const again = strict.call("stop", {});
   assert.equal(again.status, 2, "a new one is reported");
   assert.doesNotMatch(again.stderr, /test\.skip\("adds"/);
+  writeFileSync(join(strict.dir, "test_price.py"), '@pytest.mark.skip(reason="later")\ndef test_total(): pass\n');
+  const python = strict.call("stop", {});
+  assert.equal(python.status, 2, "a Python skip is reported too");
+  assert.match(python.stderr, /test_price\.py:1 {2}@pytest\.mark\.skip/);
 
   const observe = setup();
   const watched = observe.call("stop", {});
@@ -264,6 +268,10 @@ test("plugin guard asks at one-way doors, honors project rules, and gates a PR o
   const gated = call("guard", { tool_name: "Bash", tool_input: { command: "gh pr create --fill" } });
   assert.match(gated.stdout, /fresh review.*test proof/);
   assert.equal(decide("node gate.mjs mark review"), "deny", "the building session cannot mark its review");
+  const readOnly = join(mkdtempSync(join(tmpdir(), "transcript-")), "session.jsonl");
+  writeFileSync(readOnly, JSON.stringify({ message: { content: [{ type: "tool_use", name: "Read", input: {} }] } }));
+  const fromReviewer = call("guard", { tool_name: "Bash", tool_input: { command: "node gate.mjs mark review" }, transcript_path: readOnly });
+  assert.doesNotMatch(fromReviewer.stdout, /self-review/, "a session that edited nothing may record its review");
   assert.equal(decide("echo x > .git/agent-review"), "deny");
   const { NODE_TEST_CONTEXT, ...env } = process.env;
   const marked = spawnSync(process.execPath, [gate, "mark", "review"], { cwd: dir, encoding: "utf8", env });
@@ -372,6 +380,25 @@ test("every skill installs on its own: named after its folder, and plugin-only s
       assert.match(text, /`\$\{CLAUDE_PLUGIN_ROOT\}` is empty/, `${file} has to say what to do without the plugin`);
     }
   }
+});
+
+test("plugin test proof runs Python tests with pytest, with no JS test command", { skip: spawnSync("python3", ["-m", "pytest", "--version"]).status !== 0 && "no pytest" }, () => {
+  const { dir, git } = project({ own: { mode: "strict" }, pnpm: false });
+  writeFileSync(join(dir, "pyproject.toml"), '[project]\nname = "calc"\nversion = "0"\n');
+  writeFileSync(join(dir, "calc.py"), "def double(n):\n    return n\n");
+  git("add", ".");
+  git("commit", "-qm", "feat: calc");
+  git("branch", "-f", "main", "HEAD");
+  git("checkout", "-qB", "feat/double");
+  writeFileSync(join(dir, "calc.py"), "def double(n):\n    return n * 2\n");
+  writeFileSync(join(dir, "test_calc.py"), "from calc import double\n\n\ndef test_double():\n    assert double(2) == 4\n");
+  git("add", ".");
+  git("commit", "-qm", "fix: double");
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  const proof = spawnSync(process.execPath, [gate, "proof", "--mark", "--base", "main"], { cwd: dir, encoding: "utf8", env });
+  assert.equal(proof.status, 0, proof.stdout + proof.stderr);
+  assert.match(proof.stdout, /Proven/);
+  assert.match(proof.stdout, /Recorded proof/);
 });
 
 test("plugin evidence is opt-in: the guard publishes review and proof on a real push, and the CLI and the action run the same script", () => {

@@ -497,6 +497,30 @@ function missingReviews(cwd) {
   return missing;
 }
 
+// A session that edited nothing in its transcript did not build the change, so it may record a
+// review even when the review skill did not fork (in `claude -p`, `context: fork` runs inline).
+// An unreadable transcript counts as a builder. ponytail: an edit made only through Bash
+// (`sed -i`, a heredoc) is not seen; the review skill itself never edits.
+const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+
+function editedInSession(transcriptPath) {
+  const text = typeof transcriptPath === "string" ? readText(transcriptPath) : "";
+  if (text === "") {
+    return true;
+  }
+  return text.split("\n").some((line) => {
+    try {
+      const content = JSON.parse(line)?.message?.content;
+      return (
+        Array.isArray(content) &&
+        content.some((item) => item?.type === "tool_use" && EDIT_TOOLS.has(item.name))
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
 // The review marks come from the forked /review and /security-audit skills. Claude Code tags a
 // tool call made inside a subagent with agent_id; the main session's calls carry none.
 function checkSelfReview(command, payload) {
@@ -505,7 +529,7 @@ function checkSelfReview(command, payload) {
       (token, index) => token.endsWith("agent-guard.mjs") && tokens[index + 1] === "--mark",
     ),
   );
-  return marks && typeof payload.agent_id !== "string"
+  return marks && typeof payload.agent_id !== "string" && editedInSession(payload.transcript_path)
     ? [
         [
           "deny",

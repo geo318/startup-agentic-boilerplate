@@ -8,7 +8,8 @@
 //
 // Hand-written, not generated: plugins/agent-guard/{scripts,hooks,skills,README.md},
 // project-setup/README.md and assets/plugin-icon.png (copied to each plugin's .claude-plugin/).
-// One script in plugins/agent-guard/scripts is generated: evidence.mjs, a copy of the template's.
+// Two scripts in plugins/agent-guard/scripts are generated: evidence.mjs and test-proof.mjs,
+// copies of the template's.
 // The plugin directory rejects symlinks, so skills are copied, not linked.
 
 import { spawnSync } from "node:child_process";
@@ -228,6 +229,14 @@ function expected() {
   files.set(
     `plugins/${GUARD.name}/scripts/evidence.mjs`,
     readFileSync(join(root, "project-setup/templates/scripts/checks/evidence.mjs"), "utf8"),
+  );
+
+  // The test proof too: the plugin passes its own test command (--js-command) and base.
+  files.set(
+    `plugins/${GUARD.name}/scripts/test-proof.mjs`,
+    readFileSync(join(root, "project-setup/templates/scripts/checks/test-proof.mjs"), "utf8")
+      .replace('"{{CMD_TEST}}"', '""')
+      .replace('"{{DEFAULT_BRANCH}}"', '"main"'),
   );
 
   const icon = readFileSync(join(root, "assets/plugin-icon.png"));
