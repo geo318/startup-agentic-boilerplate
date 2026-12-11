@@ -146,7 +146,7 @@ Install the guard, the setup skill and the standalone skills in Claude Code with
 /plugin install agentic-boilerplate@agentic-boilerplate
 ```
 
-That installs everything. Each part is also its own plugin: `agent-guard`, `project-setup`, `navigation`, `page-load`, `skeleton`, `data-access-audit` and `security-audit`. The guard starts in observe mode: it shows what it would block and blocks nothing until you switch it to strict. For Codex and other agents, use the npm install above.
+That installs everything. Each part is also its own plugin: `agent-guard`, `project-setup`, `navigation`, `page-load`, `skeleton`, `data-access-audit`, `security-audit` and `scorecard`. The guard starts in observe mode: it shows what it would block and blocks nothing until you switch it to strict. For Codex and other agents, use the npm install above.
 
 Plugin users can get the evidence comment too. Add `"evidence": true` to `.claude/agent-guard.json` and the guard pushes the review and proof marks of `HEAD` to `refs/agent-evidence/<sha>` on your remote when the agent pushes or opens a PR; a workflow with `uses: geo318/startup-agentic-boilerplate/actions/evidence@main` posts the comment. The [plugin README](plugins/agent-guard/README.md#evidence-comment-on-the-pr) has the workflow.
 
@@ -169,7 +169,7 @@ npx skills add geo318/startup-agentic-boilerplate --skill navigation
 | **UI** | `ui-rules.md`, `ui-tokens.md`, `ui-registry.md`, `design-taste` skill | Visual rules and on-demand design guidance |
 | **Next.js** | `page-load` skill | Static shells, deferred third parties, LCP and bundle budgets |
 | **Planning** | `build-plan.md`, `progress-tracker.md`, `decisions/` | Milestones, dated progress, ADRs |
-| **Skills** | `architect`, `architecture`, `review`, `verify`, `lock-in`, `pin`, `security-audit`, `data-access-audit`, `recover`, `remember`, `sweep`, `imprint`, `skeleton`, `navigation`, `add-library-skill` | Planning, architecture from the first implementation, and repeatable workflows |
+| **Skills** | `architect`, `architecture`, `review`, `verify`, `lock-in`, `pin`, `security-audit`, `data-access-audit`, `scorecard`, `recover`, `remember`, `sweep`, `imprint`, `skeleton`, `navigation`, `add-library-skill` | Planning, architecture from the first implementation, and repeatable workflows |
 | **Checks** | `scripts/checks/docs-check.mjs`, `test-proof.mjs`, `pin-check.mjs`, `scripts/verify/`, the Stop hook and guard for Claude Code (`.claude/settings.json`) and Codex (`.codex/hooks.json`) | Docs stay true, tests prove the change, the app is checked like a user would; in Claude Code and Codex, failures go back to the agent |
 | **Git & CI** | `.githooks/`, `ci.yml`, `evidence.yml` with `scripts/checks/evidence.mjs`, `merge-gate.yml`, PR template, `REVIEW.md`, Dependabot | Branch, commit and PR rules, enforced; the reviewer sees what was proven |
 | **Code quality** | `biome.json`, strict `tsconfig`, `.fallowrc.json`, oxlint | Boundaries, dead code, duplication, complexity |
@@ -183,7 +183,7 @@ Files are gated by flags (UI, Next.js, DB, auth, multi-tenant, AI, jobs, GitHub,
 | Commands, invariants, code map, plan, tracker, library docs | ✅ | ✅ |
 | Hooks and CI | ✅ | ✅ |
 | Architecture and standards docs | ✅ | — |
-| Workflow skills | all | `remember`, `sweep` |
+| Workflow skills | all | `remember`, `sweep`, `scorecard`, and the UI skills that apply |
 | fallow config | ✅ | — |
 
 ## 🔄 Staying up to date

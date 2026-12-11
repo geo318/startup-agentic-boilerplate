@@ -59,6 +59,7 @@ the limitation; never silently open another window. Preserve unrelated tabs and 
 ## Read when relevant
 
 - [Sweep](.agents/skills/sweep/SKILL.md): leftover processes, stale caches, and unused worktrees.
+- [Scorecard](.agents/skills/scorecard/SKILL.md): score the repo 1–10 and plan the fewest fixes.
 
 - [Code map](context/code-map.md): ownership, entry points, existing boundaries.
 - [Build plan](context/build-plan.md): open work and decisions.

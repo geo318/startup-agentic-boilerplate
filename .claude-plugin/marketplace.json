@@ -101,6 +101,19 @@
         "audit",
         "owasp"
       ]
+    },
+    {
+      "name": "scorecard",
+      "source": "./plugins/scorecard",
+      "description": "Scores an existing repo 1 to 10 per area with evidence (security, tests, layering, SOLID/DRY/YAGNI, structure, docs), plans the fewest fixes to 9 and 10, and ratchets the numbers in CI.",
+      "category": "performance",
+      "keywords": [
+        "audit",
+        "code-quality",
+        "architecture",
+        "testing",
+        "tech-debt"
+      ]
     }
   ]
 }

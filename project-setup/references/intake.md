@@ -82,7 +82,7 @@ Milestones: M0 Foundation · M1 <slice> · M2 …
 Open:       <n> questions recorded for the build plan
 Code:       docs + tooling only | + generators and skeleton
 Mode:       new | adopt | upgrade (from detect.mjs)
-Tooling:    adopt only — e.g. keep ESLint · husky · existing CI; checks plugged in, new code gated
+Tooling:    adopt only — e.g. keep ESLint · husky · existing CI; checks plugged in, new code gated; /scorecard baseline, ratchet in CI
 ```
 
 This is the one hard gate. Proceed only on explicit confirmation.

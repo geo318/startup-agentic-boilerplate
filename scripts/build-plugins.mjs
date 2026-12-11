@@ -54,6 +54,12 @@ const SKILLS = [
     summary: "Audits untrusted input and exposure: injection, uploads, sessions, headers, config and advisories.",
     keywords: ["security", "audit", "owasp"],
   },
+  {
+    name: "scorecard",
+    summary:
+      "Scores an existing repo 1 to 10 per area with evidence (security, tests, layering, SOLID/DRY/YAGNI, structure, docs), plans the fewest fixes to 9 and 10, and ratchets the numbers in CI.",
+    keywords: ["audit", "code-quality", "architecture", "testing", "tech-debt"],
+  },
 ];
 
 const GUARD = {
@@ -163,7 +169,9 @@ The skill is instructions only. It reads your code and runs your project's own c
 ask it to. It sends nothing anywhere and collects no data.${
     skill.name === "navigation"
       ? " Its bundled `scripts/measure.mjs` drives a local Chromium through Playwright, which you install in your project; it opens only the URLs in the flows file you give it."
-      : ""
+      : skill.name === "scorecard"
+        ? " Its bundled `scripts/ratchet.mjs` runs the measuring commands written in your scorecard file and compares the numbers; the skill copies it into your project when you approve the plan."
+        : ""
   }
 
 ## License

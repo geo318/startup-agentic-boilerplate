@@ -10,6 +10,7 @@ own: it depends on the plugins below, and Claude Code installs them with it.
 - `skeleton`
 - `data-access-audit`
 - `security-audit`
+- `scorecard`
 
 ```text
 /plugin marketplace add geo318/startup-agentic-boilerplate

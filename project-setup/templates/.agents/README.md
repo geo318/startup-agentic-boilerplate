@@ -44,6 +44,10 @@ code does today in `pinned` tests, and `scripts/checks/pin-check.mjs` measures h
 [Security audit](skills/security-audit/SKILL.md) checks inputs, outputs, headers, exposed routes and
 dependencies against the [security boundaries](../context/architecture/security.md): a checklist
 with evidence, then findings. Load its fixes reference only when asked to fix.
+
+[Scorecard](skills/scorecard/SKILL.md) scores the whole repository 1 to 10 per area with evidence,
+plans the fewest fixes to 9 and 10, and writes `context/plans/scorecard.json`, whose numbers
+its `scripts/ratchet.mjs` keeps from getting worse in CI.
 {{#if HAS_DB}}
 
 [Data access audit](skills/data-access-audit/SKILL.md) counts what each request costs: statements,

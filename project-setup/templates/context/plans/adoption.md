@@ -9,7 +9,7 @@ today, measured with `scripts/checks/pin-check.mjs`.
 
 ## Debt at adoption
 
-<!-- FILL: dated snapshot from the first runs — fallow totals (unused files/exports/deps, boundary violations, duplication %, functions over cognitive 30) and the full-repo lint error count. One line each. This is the baseline later cleanups are measured against. -->
+<!-- FILL: a link to `scorecard.md` (written by `/scorecard`), then a dated snapshot from the first runs — fallow totals (unused files/exports/deps, boundary violations, duplication %, functions over cognitive 30) and the full-repo lint error count. One line each. This is the baseline later cleanups are measured against. -->
 
 ## Divergences
 
