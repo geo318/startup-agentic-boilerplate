@@ -5,6 +5,8 @@
 //   - entry points stay inside their line budgets (warnings; errors with --strict)
 //   - .agents/skills-index.md matches the installed skills (scripts/skills/index.mjs --check)
 //   - every package.json dependency is named in context/library-docs.md
+//   - no doc names a path or package script that is gone (scripts/checks/stale-context.mjs);
+//     a doc much older than the code it names is a warning
 //
 //   docs-check.mjs [--root <dir>] [--strict]
 //
@@ -276,6 +278,38 @@ function checkLibraryDocs(root, errors) {
   }
 }
 
+// A doc that names a file or script git knows was removed is wrong, whoever removed it. A doc
+// that is only old next to its code may still be right, so that stays a warning, strict or not.
+function checkStaleContext(root, errors, warnings) {
+  const script = join(root, "scripts", "checks", "stale-context.mjs");
+  if (!existsSync(script)) {
+    return;
+  }
+  const result = spawnSync(process.execPath, [script, "--json", "--root", root], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  let report;
+  try {
+    report = JSON.parse(result.stdout);
+  } catch {
+    errors.push((result.stderr || "stale-context check failed").trim());
+    return;
+  }
+  for (const { doc, line, kind, name, commit, date, movedTo } of report.broken) {
+    const what = kind === "path" ? "path" : "package script";
+    const when =
+      commit === "" ? "your uncommitted changes remove it" : `removed in ${commit}, ${date}`;
+    const where = movedTo ? `; it moved to \`${movedTo}\`` : "";
+    errors.push(`${doc}:${line} — ${what} \`${name}\` is gone (${when}${where})`);
+  }
+  for (const { doc, lastChanged, commitsSince, changed } of report.outdated) {
+    warnings.push(
+      `${doc} was last changed ${lastChanged}; ${commitsSince} commits have touched the code it names since (${changed.slice(0, 3).join(", ")}). Read it against the code.`,
+    );
+  }
+}
+
 function main() {
   const { root, strict } = parseArgs(process.argv.slice(2));
   const errors = [];
@@ -294,6 +328,7 @@ function main() {
   }
   checkSkillsIndex(root, errors);
   checkLibraryDocs(root, errors);
+  checkStaleContext(root, errors, warnings);
   for (const warning of warnings) {
     console.warn(`warning: ${warning}`);
   }

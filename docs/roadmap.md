@@ -138,8 +138,10 @@ leads, and stop adding features.
 
 ### M4: Proof and depth (Mar 15 to Jun 13, 2027)
 
-- [ ] Stale-context checks: paths and commands named in docs exist, and docs much older than the
-      code they describe are flagged.
+- [x] Stale-context checks: paths and commands named in docs exist, and docs much older than the
+      code they describe are flagged. Built early, in December 2026: `stale-context.mjs` inside
+      `docs-check`, and `npx agentic-boilerplate stale` for any git repository. Not yet run by an
+      outside user.
 - [ ] A skill that writes tests pinning down current behavior before an agent changes old code.
 - [ ] One new skill or check a month, each with a script that measures its result.
 - [ ] Paid setup offer backed by the case studies, and a support line in the README.

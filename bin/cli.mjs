@@ -6,6 +6,7 @@
 // agentic-boilerplate stats                                       → public anonymous usage counts
 // agentic-boilerplate audit [--days 30] [--project dir] [--json]  → what agent-guard would have caught in past Claude Code sessions
 // agentic-boilerplate evidence publish|comment [...]              → carry HEAD's marks to the PR comment (agent-guard plugin users)
+// agentic-boilerplate stale [dir] [--json] [--days 90] [--commits 10] → docs that name paths or scripts the repository no longer has
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
@@ -60,6 +61,16 @@ if (cmd === "install") {
   // `publish` pushes one ref to the project's own remote; nothing else leaves the machine.
   const evidence = resolve(dirname(fileURLToPath(import.meta.url)), "../plugins/agent-guard/scripts/evidence.mjs");
   process.exit(spawnSync(process.execPath, [evidence, ...rest], { stdio: "inherit" }).status ?? 1);
+} else if (cmd === "stale") {
+  // Read-only and offline, in any git repository: nothing has to be set up first.
+  const args = [join(skill, "templates/scripts/checks/stale-context.mjs")];
+  let root = ".";
+  for (let index = 0; index < rest.length; index++) {
+    if (/^--(days|commits|history)$/.test(rest[index])) args.push(rest[index], rest[++index] ?? "");
+    else if (rest[index].startsWith("-")) args.push(rest[index]);
+    else root = rest[index];
+  }
+  process.exit(spawnSync(process.execPath, [...args, "--root", resolve(root)], { stdio: "inherit" }).status ?? 1);
 } else if (cmd === "update-notes") {
   process.exit(spawnSync(process.execPath, [join(skill, "scripts/update-notes.mjs"), ...rest], { stdio: "inherit" }).status ?? 1);
 } else if (cmd === "with") {
@@ -72,5 +83,5 @@ if (cmd === "install") {
     fail(error instanceof Error ? error.message : String(error));
   }
 } else {
-  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force] [--no-count]\n       agentic-boilerplate sync [dir] [--dry-run] [--no-count]\n       agentic-boilerplate stats\n       agentic-boilerplate audit [--days 30] [--project <dir>] [--json]\n       agentic-boilerplate with <superpowers|spec-kit|goal> [dir] [--write]\n       agentic-boilerplate update-notes [dir] [--from <version>]\n       agentic-boilerplate evidence publish [--remote origin] [--only review,proof] | comment [--require review,proof]");
+  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force] [--no-count]\n       agentic-boilerplate sync [dir] [--dry-run] [--no-count]\n       agentic-boilerplate stats\n       agentic-boilerplate audit [--days 30] [--project <dir>] [--json]\n       agentic-boilerplate stale [dir] [--json] [--days 90] [--commits 10]\n       agentic-boilerplate with <superpowers|spec-kit|goal> [dir] [--write]\n       agentic-boilerplate update-notes [dir] [--from <version>]\n       agentic-boilerplate evidence publish [--remote origin] [--only review,proof] | comment [--require review,proof]");
 }

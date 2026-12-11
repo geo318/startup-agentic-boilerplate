@@ -126,4 +126,6 @@ When work lands or a milestone completes, update the docs in the same change set
 
 Before calling a feature done, scan the touched area for stale "TODO", "mock", "placeholder", or
 outdated blocker notes; fix them or say why they remain true. Then run
-`{{RUNTIME}} scripts/checks/docs-check.mjs`.
+`{{RUNTIME}} scripts/checks/docs-check.mjs`. It fails on a doc that names a file or package script
+git knows was removed (`scripts/checks/stale-context.mjs`): fix the doc, or put
+`<!-- stale-ok -->` on the line when the mention is meant.
