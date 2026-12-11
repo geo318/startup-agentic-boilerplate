@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## 0.1.15 — 2026-12-11
+## Unreleased
 
 - **`/pin`: tests that record what old code does, before it is changed.** The skill finds
   where callers touch the code, writes tests of what it does today (odd parts included) in
@@ -16,6 +16,9 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   `pinned` tests to pass with and without the change, so a refactor with its pins passes the
   pre-PR gate; any other test that passes either way is still rejected. In the agent-guard
   plugin: `/agent-guard:pin` and `gate.mjs pin`.
+
+## 0.1.15 — 2026-12-11
+
 - **Stale-context check.** `docs-check` now fails when a doc names a path or a package script
   that git knows was removed, by a commit or by the uncommitted changes, and says which commit
   and where a moved file went. A doc is a warning when 10 or more commits have changed the code
