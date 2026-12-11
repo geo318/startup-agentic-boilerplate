@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // agentic-boilerplate install [dir|--global] [--link] [--force]  → link (devDependency) or copy the skill into .agents/skills
-// agentic-boilerplate sync [dir] [--dry-run]                      → take in template updates
+// agentic-boilerplate sync [dir] [--dry-run] [--skip p] [--unskip p] [--from v] → take in template updates (three-way merge)
+// agentic-boilerplate sync --init [dir] [--from <version|auto>] [--skip p] → record a baseline for a repo set up by hand or long ago
 // agentic-boilerplate update-notes [dir] [--from <version>]        → the body of the monthly update pull request
 // agentic-boilerplate with <superpowers|spec-kit|goal> [dir] [--write] → rules for using the gate next to that tool
 // agentic-boilerplate stats                                       → public anonymous usage counts
@@ -45,12 +46,20 @@ if (cmd === "install") {
   console.log(`installed → ${dest}${linked ? " (linked to node_modules)" : ""}\nClaude Code link → ${claude}`);
   if (!flags.includes("--no-count")) count("install");
 } else if (cmd === "sync") {
-  const target = resolve(dir ?? ".");
+  // Values follow --from, --skip and --unskip; the one other bare argument is the directory.
+  const passed = [];
+  let target = ".";
+  for (let index = 0; index < rest.length; index++) {
+    if (/^--(from|skip|unskip)$/.test(rest[index])) passed.push(rest[index], rest[++index] ?? "");
+    else if (rest[index].startsWith("-")) passed.push(rest[index]);
+    else target = rest[index];
+  }
+  target = resolve(target);
   const answers = join(target, "docs/archive/project-setup.answers.json");
-  if (!existsSync(answers)) fail(`not a project-setup project (missing ${answers})`);
-  const args = [join(skill, "scripts/scaffold.mjs"), "--answers", answers, "--target", target, "--sync"];
-  if (flags.includes("--dry-run")) args.push("--dry-run");
-  if (flags.includes("--no-count")) args.push("--no-count");
+  const init = passed.includes("--init");
+  if (!init && !existsSync(answers))
+    fail(`no ${relative(process.cwd(), answers) || answers} here.\nA repository set up by hand, adapted, or from an old version: run \`agentic-boilerplate sync --init ${relative(process.cwd(), target) || "."} --from auto\` once first.`);
+  const args = [join(skill, "scripts/scaffold.mjs"), "--answers", answers, "--target", target, ...(init ? [] : ["--sync"]), ...passed];
   process.exit(spawnSync(process.execPath, args, { stdio: "inherit" }).status ?? 1);
 } else if (cmd === "audit") {
   // Read-only and offline: it only reads the session logs Claude Code already keeps on this machine.
@@ -83,5 +92,5 @@ if (cmd === "install") {
     fail(error instanceof Error ? error.message : String(error));
   }
 } else {
-  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force] [--no-count]\n       agentic-boilerplate sync [dir] [--dry-run] [--no-count]\n       agentic-boilerplate stats\n       agentic-boilerplate audit [--days 30] [--project <dir>] [--json]\n       agentic-boilerplate stale [dir] [--json] [--days 90] [--commits 10]\n       agentic-boilerplate with <superpowers|spec-kit|goal> [dir] [--write]\n       agentic-boilerplate update-notes [dir] [--from <version>]\n       agentic-boilerplate evidence publish [--remote origin] [--only review,proof] | comment [--require review,proof]");
+  fail("usage: agentic-boilerplate install <dir>|--global [--link] [--force] [--no-count]\n       agentic-boilerplate sync [dir] [--dry-run] [--skip <path|piece>] [--unskip <path|piece>] [--no-count]\n       agentic-boilerplate sync --init [dir] [--from <version|auto>] [--skip <path|piece>]\n       agentic-boilerplate stats\n       agentic-boilerplate audit [--days 30] [--project <dir>] [--json]\n       agentic-boilerplate stale [dir] [--json] [--days 90] [--commits 10]\n       agentic-boilerplate with <superpowers|spec-kit|goal> [dir] [--write]\n       agentic-boilerplate update-notes [dir] [--from <version>]\n       agentic-boilerplate evidence publish [--remote origin] [--only review,proof] | comment [--require review,proof]");
 }

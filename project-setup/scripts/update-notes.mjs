@@ -40,24 +40,44 @@ function walk(dir, prefix = "") {
   );
 }
 
-export function notes({ changelog, version, from, staged }) {
+export function notes({ changelog, version, from, staged, merged = [], conflict = [] }) {
   const all = sections(changelog);
   const since = VERSION.test(from ?? "") ? all.filter(([found]) => newer(found, from) > 0) : all.slice(0, 1);
   const shown = since.slice(0, MAX_SECTIONS);
   const lines = [
     `Brings this project's agent setup up to date with the templates of \`@geo318/agentic-boilerplate\` ${version}${VERSION.test(from ?? "") && from !== version ? ` (it was set up from ${from})` : ""}.`,
     "",
-    "Files you never edited are updated, and files only you changed are left alone. Nobody merges this pull request for you: read the diff, run the checks, and merge it when it is right.",
+    "Files you never edited are updated, files only you changed are left alone, and files you both changed are merged three-way where the changes do not overlap. Nobody merges this pull request for you: read the diff, run the checks, and merge it when it is right.",
   ];
-  if (staged.length > 0) {
+  if (merged.length > 0) {
     lines.push(
       "",
-      "### Needs a merge by hand",
+      "### Merged with your edits",
       "",
-      "These files changed in the project and in the templates. Each new template version is under `.project-setup/sync/`. Merge what you want into the real file (or ask your agent to), then delete `.project-setup/sync/` from this branch.",
+      "You and the templates both changed these files and the changes did not overlap, so both are in. Read these diffs first.",
       "",
-      ...staged.map((path) => `- \`${path}\``),
+      ...merged.map((path) => `- \`${path}\``),
     );
+  }
+  const markers = staged.filter((path) => conflict.includes(path));
+  const plain = staged.filter((path) => !conflict.includes(path));
+  if (staged.length > 0) {
+    lines.push("", "### Needs a merge by hand", "");
+    if (markers.length > 0) {
+      lines.push(
+        "Your edits and the template's overlap here. `.project-setup/sync/<path>` holds the merge with conflict markers: resolve them, copy the file over the real one (or ask your agent to), then delete `.project-setup/sync/` from this branch.",
+        "",
+        ...markers.map((path) => `- \`${path}\``),
+      );
+    }
+    if (plain.length > 0) {
+      lines.push(
+        ...(markers.length > 0 ? [""] : []),
+        "No earlier render of these files was found to merge against. Each new template version is under `.project-setup/sync/`. Merge what you want into the real file (or ask your agent to), then delete `.project-setup/sync/` from this branch.",
+        "",
+        ...plain.map((path) => `- \`${path}\``),
+      );
+    }
   }
   if (shown.length > 0) {
     lines.push("", "### What changed in the templates");
@@ -85,12 +105,18 @@ function main() {
   const dir = resolve(args.find((arg, index) => !arg.startsWith("-") && (at === -1 || index !== at + 1)) ?? ".");
   const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
   const staged = join(dir, ".project-setup", "sync");
+  let report = {};
+  try {
+    report = JSON.parse(read(join(dir, ".project-setup", "report.json")) || "{}");
+  } catch {}
   process.stdout.write(
     notes({
       changelog: read(join(packageRoot, "CHANGELOG.md")),
       version: JSON.parse(read(join(packageRoot, "package.json")) || "{}").version ?? "",
       from,
       staged: existsSync(staged) ? walk(staged).sort() : [],
+      merged: Array.isArray(report.merged) ? report.merged : [],
+      conflict: Array.isArray(report.conflict) ? report.conflict : [],
     }),
   );
 }

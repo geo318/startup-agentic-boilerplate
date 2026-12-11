@@ -1,10 +1,12 @@
 name: Agentic update
 
 # Once a month: takes in the newest templates of @geo318/agentic-boilerplate (`sync`) and opens
-# one pull request with what changed and the package's changelog since the last update. Files
-# you edited are never overwritten: where you and the templates both changed a file, the new
-# version is staged under .project-setup/sync/ and the pull request gets `do-not-merge` until
-# someone merges those by hand. Nothing here merges the pull request.
+# one pull request with what changed and the package's changelog since the last update. Where
+# you and the templates both changed a file, the two are merged three-way against the version you
+# last took; only overlapping changes are staged under .project-setup/sync/ (with conflict
+# markers), and then the pull request gets `do-not-merge` until someone resolves them. Paths
+# listed under "skip" in docs/archive/project-setup.answers.json are never touched. Nothing here
+# merges the pull request.
 #
 # Needs: Settings → Actions → General → "Allow GitHub Actions to create and approve pull
 # requests". A pull request opened with the default token starts no other workflow, so CI stays
