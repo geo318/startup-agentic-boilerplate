@@ -142,7 +142,10 @@ leads, and stop adding features.
       code they describe are flagged. Built early, in December 2026: `stale-context.mjs` inside
       `docs-check`, and `npx agentic-boilerplate stale` for any git repository. Not yet run by an
       outside user.
-- [ ] A skill that writes tests pinning down current behavior before an agent changes old code.
+- [x] A skill that writes tests pinning down current behavior before an agent changes old code.
+      Built early, in December 2026: `/pin` with `pin-check.mjs`, which changes the code under
+      the pins and counts what they notice; in the templates and in the agent-guard plugin. Not
+      yet used on a real old codebase.
 - [ ] One new skill or check a month, each with a script that measures its result.
 - [ ] Paid setup offer backed by the case studies, and a support line in the README.
 - [ ] Pick the next build from user requests: architecture checks, more agents or team features.

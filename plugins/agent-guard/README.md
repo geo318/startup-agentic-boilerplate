@@ -36,6 +36,14 @@ Hooks for Claude Code that check what a coding agent runs and what it calls done
   `cargo test`, rspec/minitest, Gradle/Maven, PHPUnit, `dotnet test`, `mix test`, `dart test`;
   JS/TS through `proofCommand`), and `--dry-run` shows how.
 
+**Before changing code that has no tests**, `/agent-guard:pin` has the agent record what the
+code does today in tests named `*.pinned.*`, commit them alone, and measure them:
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" pin <source file>` runs the pins twice, then
+changes the code under them one small step at a time in a scratch worktree (a comparison
+flipped, `&&` for `||`, a number off by one) and lists every change the pins did not notice.
+The test proof expects `pinned` tests to pass with and without the change, so a refactor with
+its pins gets through the gate.
+
 **Before the agent hands back** (Stop): on a changed working tree or branch, it runs the
 project's lint and typecheck, and reads the session transcript for a passing test run after the
 last code edit. A piped run (`npm test 2>&1 | tail`) hides the exit status, so it counts only

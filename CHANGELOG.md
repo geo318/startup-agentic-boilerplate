@@ -5,6 +5,17 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## 0.1.15 — 2026-12-11
 
+- **`/pin`: tests that record what old code does, before it is changed.** The skill finds
+  where callers touch the code, writes tests of what it does today (odd parts included) in
+  files named `*.pinned.*`, and commits them alone. `scripts/checks/pin-check.mjs <source
+  file[:from-to]>` then measures them: it runs the pins twice on the committed code (a pin that
+  fails once is refused), changes the code one small step at a time in a scratch worktree (a
+  comparison flipped, `&&` for `||`, a number off by one, a `!` taken out) and lists every
+  change the pins did not notice. `--min <percent>` makes it a gate; without it only pins that
+  notice nothing fail. Tests run with each language's own runner. The test proof now expects
+  `pinned` tests to pass with and without the change, so a refactor with its pins passes the
+  pre-PR gate; any other test that passes either way is still rejected. In the agent-guard
+  plugin: `/agent-guard:pin` and `gate.mjs pin`.
 - **Stale-context check.** `docs-check` now fails when a doc names a path or a package script
   that git knows was removed, by a commit or by the uncommitted changes, and says which commit
   and where a moved file went. A doc is a warning when 10 or more commits have changed the code

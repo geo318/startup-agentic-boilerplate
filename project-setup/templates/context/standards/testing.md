@@ -22,6 +22,10 @@
   without it. `scripts/checks/test-proof.mjs` takes the source change out and checks that. It
   runs each language's tests with its own runner (JS/TS, pytest, Go, Rust, Ruby, JVM, PHP, .NET,
   Elixir, Dart; `--dry-run` shows how) and names code it cannot run; `--command` overrides.
+- Code with no tests gets pins before it is changed (`/pin`): tests named `*.pinned.*` that
+  record what it does today, committed alone. `scripts/checks/pin-check.mjs <source file>`
+  changes the code under them and lists what they miss. The proof expects pins to pass with and
+  without the change.
 - A red test is fixed in the code, not by editing, skipping or deleting its assertion. When the
   expected behaviour really changed, the PR says so.{{#if TYPESCRIPT}}{{#unless OWN_LINTER}} Lint fails on `.skip` and `.only`
   (`noSkippedTests`, `noFocusedTests`).{{/unless}}{{/if}}

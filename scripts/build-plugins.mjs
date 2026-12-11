@@ -8,8 +8,9 @@
 //
 // Hand-written, not generated: plugins/agent-guard/{scripts,hooks,skills,README.md},
 // project-setup/README.md and assets/plugin-icon.png (copied to each plugin's .claude-plugin/).
-// Two scripts in plugins/agent-guard/scripts are generated: evidence.mjs and test-proof.mjs,
-// copies of the template's.
+// Generated in plugins/agent-guard: scripts/evidence.mjs, scripts/test-proof.mjs and
+// scripts/pin-check.mjs (copies of the template's) and skills/pin (the template's skill, calling
+// the scripts through gate.mjs).
 // The plugin directory rejects symlinks, so skills are copied, not linked.
 
 import { spawnSync } from "node:child_process";
@@ -180,7 +181,17 @@ function frontmatterDescription(text) {
 function expected() {
   const files = new Map();
   const rendered = renderSkills();
+  let pinSkill;
   try {
+    // The /pin skill for agent-guard: the template's text, with the plugin's way to call the
+    // two scripts (gate.mjs adds the project's test command and base).
+    pinSkill = readFileSync(join(rendered, ".agents/skills/pin/SKILL.md"), "utf8")
+      .replaceAll("node scripts/checks/pin-check.mjs", 'node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" pin')
+      .replaceAll("node scripts/checks/test-proof.mjs", 'node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" proof')
+      .replace(
+        "\n## 5. Change the code\n",
+        "\nIf `${CLAUDE_PLUGIN_ROOT}` is empty, this skill was installed without the agent-guard plugin:\nthere is no script to measure with. Check the pins by hand instead: break each branch of the\ncode in turn, see that a pin turns red, and put the code back.\n\n## 5. Change the code\n",
+      );
     for (const skill of SKILLS) {
       const from = join(rendered, ".agents/skills", skill.name);
       if (!existsSync(from)) {
@@ -238,6 +249,13 @@ function expected() {
       .replace('"{{CMD_TEST}}"', '""')
       .replace('"{{DEFAULT_BRANCH}}"', '"main"'),
   );
+
+  // The pin check runs its tests through test-proof.mjs, which sits next to it here too.
+  files.set(
+    `plugins/${GUARD.name}/scripts/pin-check.mjs`,
+    readFileSync(join(root, "project-setup/templates/scripts/checks/pin-check.mjs"), "utf8"),
+  );
+  files.set(`plugins/${GUARD.name}/skills/pin/SKILL.md`, pinSkill);
 
   const icon = readFileSync(join(root, "assets/plugin-icon.png"));
   for (const base of [...SKILLS.map((skill) => `plugins/${skill.name}`), `plugins/${GUARD.name}`, "project-setup", `plugins/${BUNDLE}`]) {
