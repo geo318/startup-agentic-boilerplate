@@ -18,6 +18,9 @@
 // pytest, Go `go test`, Rust `cargo test --test`, Ruby rspec or minitest, Java/Kotlin Gradle or
 // Maven, PHP PHPUnit, .NET `dotnet test`, Elixir `mix test` and Dart `dart test`. Code in other
 // languages is listed as not covered instead of passing quietly.
+// A test file with `pinned` in its name (charge.pinned.test.ts, test_charge_pinned.py,
+// ChargePinnedTest.java) records what the code did before the change (the /pin skill writes
+// them, pin-check.mjs measures them), so it is expected to pass with and without the change.
 // Uncommitted changes are not part of the proof. Runs under both Node and Bun; no dependencies.
 
 import { spawnSync } from "node:child_process";
@@ -33,6 +36,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const TEST = "{{CMD_TEST}}";
 const DEFAULT_BRANCH = "{{DEFAULT_BRANCH}}";
@@ -41,6 +45,10 @@ const WINDOWS = process.platform === "win32";
 
 // Code in a language the proof cannot run: listed, never called proven or clean.
 const OTHER_CODE = /\.(?:c|cc|cpp|cxx|h|hpp|swift|m|mm|zig|hs|ml|clj|lua|r|jl|scala|groovy)$/i;
+
+// A pin: a test of behavior the change keeps. The name says so, so CI can tell too.
+const PINNED = /(?:^|[._-])pinned[._-]|Pinned(?:Tests?|Specs?)\./;
+const isPin = (file) => PINNED.test(basename(file));
 
 const stem = (file) => basename(file, extname(file));
 const dirs = (files) => [...new Set(files.map((file) => dirname(file)))];
@@ -399,9 +407,16 @@ function prove({ base, tests, sources, root, worktree }) {
   }
   const red = runTests(runs, worktree, root);
   if (red.passed) {
+    const hollow = files.filter((file) => !isPin(file));
+    if (hollow.length === 0) {
+      console.log(
+        "Only pins changed (`pinned` in the file name): they pass with and without the source changes, which is what a change that keeps behavior needs. New behavior or a fix still needs a test that fails without it (the reviewer judges which this is).",
+      );
+      return null;
+    }
     return [
       "These tests pass with or without the branch's source changes, so they prove nothing about them:",
-      ...files.map((file) => `  ${file}`),
+      ...hollow.map((file) => `  ${file}`),
       "Make at least one assert what the change does, as a caller or user sees it.",
       `$ ${red.command}  (sources reverted to ${mergeBase.slice(0, 12)})`,
     ].join("\n");
@@ -412,7 +427,9 @@ function prove({ base, tests, sources, root, worktree }) {
   // One failing file proves the branch; each file on its own shows which tests prove nothing,
   // such as those hidden behind another file's import error.
   if (files.length > 1) {
-    const hollow = files.filter((file) => runTests(testRuns([file], root), worktree, root).passed);
+    const hollow = files.filter(
+      (file) => !isPin(file) && runTests(testRuns([file], root), worktree, root).passed,
+    );
     if (hollow.length > 0) {
       console.log(
         [
@@ -434,6 +451,16 @@ function changes(base, cwd) {
   });
 }
 
+// What the branch is compared with: --base, else the default branch.
+function baseRef(root) {
+  return (
+    argument("--base") ??
+    [`origin/${DEFAULT_BRANCH}`, DEFAULT_BRANCH].find(
+      (ref) => git(["rev-parse", "--verify", "--quiet", ref], root) !== "",
+    )
+  );
+}
+
 function record(root) {
   const head = git(["rev-parse", "HEAD"], root);
   writeFileSync(
@@ -448,11 +475,7 @@ function main() {
   if (!root) {
     fail("Not inside a git repository.");
   }
-  const base =
-    argument("--base") ??
-    [`origin/${DEFAULT_BRANCH}`, DEFAULT_BRANCH].find(
-      (ref) => git(["rev-parse", "--verify", "--quiet", ref], root) !== "",
-    );
+  const base = baseRef(root);
   if (!base) {
     fail(`No base to compare with: pass --base <ref>.`);
   }
@@ -524,4 +547,19 @@ function main() {
   }
 }
 
-main();
+// pin-check.mjs imports the runners and the scratch-worktree helpers; main runs only when this
+// file is the script that was started.
+export { argument, baseRef, changes, fail, git, isPin, kind, linkDependencies, testRuns };
+
+function startedDirectly() {
+  try {
+    const started = realpathSync(process.argv[1]);
+    return started === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return true;
+  }
+}
+
+if (startedDirectly()) {
+  main();
+}

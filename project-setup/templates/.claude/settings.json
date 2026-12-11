@@ -42,6 +42,7 @@
       "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --report)",
       "Bash({{RUNTIME}} scripts/checks/agent-guard.mjs --summary)",
       "Bash({{RUNTIME}} scripts/checks/test-proof.mjs)",
+      "Bash({{RUNTIME}} scripts/checks/pin-check.mjs *)",
 {{#if GITHUB}}
 {{#unless LEAN}}
       "Bash({{RUNTIME}} scripts/checks/evidence.mjs publish)",

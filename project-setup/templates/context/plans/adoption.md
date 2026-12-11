@@ -4,6 +4,9 @@
 existing code and tooling. The gates judge only new code (`{{CMD_FALLOW}}`, changed-file lint), so
 the debt below never blocks work. Nothing here is done without the developer asking for it.
 
+Before changing code that has no tests, pin it first (`/pin`): tests that record what it does
+today, measured with `scripts/checks/pin-check.mjs`.
+
 ## Debt at adoption
 
 <!-- FILL: dated snapshot from the first runs — fallow totals (unused files/exports/deps, boundary violations, duplication %, functions over cognitive 30) and the full-repo lint error count. One line each. This is the baseline later cleanups are measured against. -->

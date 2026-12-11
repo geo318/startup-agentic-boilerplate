@@ -12,6 +12,8 @@
 //                      the session transcript for a passing, unpiped test run after the last code
 //                      edit. Unchanged trees since the last green run are skipped.
 //   gate.mjs proof [--mark] [--base <ref>]
+//   gate.mjs pin <source file[:from-to]>... [--tests <file>...] [--mutants 20] [--min <percent>]
+//                      Measures pinning tests (the /agent-guard:pin skill): pin-check.mjs.
 //                      Runs the branch's changed test files in a scratch worktree of HEAD (must
 //                      pass), then with the branch's source changes taken out (one must fail).
 //   gate.mjs mark review
@@ -935,6 +937,19 @@ function proof() {
   process.exit(result.status ?? 1);
 }
 
+// The pin check is the project template's pin-check.mjs, with this project's base and JS/TS test
+// command added unless the caller gave their own.
+function pin() {
+  const root = toplevel(process.cwd());
+  const settings = config(root);
+  const args = process.argv.slice(3);
+  const base = [`origin/${settings.defaultBranch}`, settings.defaultBranch].find((ref) => git(["rev-parse", "--verify", "--quiet", ref], root) !== "");
+  if (!args.includes("--base") && base) args.push("--base", base);
+  if (!args.includes("--js-command") && !args.includes("--command") && settings.proofCommand) args.push("--js-command", settings.proofCommand);
+  const result = spawnSync(process.execPath, [join(import.meta.dirname, "pin-check.mjs"), ...args], { stdio: "inherit" });
+  process.exit(result.status ?? 1);
+}
+
 function markCommand() {
   const root = toplevel(process.cwd());
   if (process.argv[3] !== "review") {
@@ -1055,12 +1070,12 @@ function weekly() {
 export { bareCommand, checkBash, checkEdit, mcpDoor, pipedPass, segments, toolOutput, DOC_FILE, EDIT_TOOLS, PACKAGE_MANAGERS, PIPE };
 
 if (!globalThis.agentGuardAsLibrary) {
-  const commands = { guard, stop, report, summary, weekly, proof, mark: markCommand };
+  const commands = { guard, stop, report, summary, weekly, proof, pin, mark: markCommand };
   const command = commands[process.argv[2]];
   if (command) {
     command();
   } else {
-    console.error("usage: gate.mjs <guard|stop|proof|mark|report|summary|weekly>   (past sessions: audit.mjs)");
+    console.error("usage: gate.mjs <guard|stop|proof|pin|mark|report|summary|weekly>   (past sessions: audit.mjs)");
     process.exit(1);
   }
 }

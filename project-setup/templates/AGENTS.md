@@ -153,6 +153,7 @@ verification commands above even without a completion hook.
 - `/verify`: use the change like a user; keeps screenshots and a replayable script.
 {{/if}}
 - `/lock-in`: turn a correction into a check.
+- `/pin`: before changing untested code.
 {{#if HAS_UI}}
 - `/imprint`: after building any new UI component.
 {{/if}}

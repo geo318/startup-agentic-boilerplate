@@ -36,6 +36,9 @@ The [generated catalog](skills-index.md) lists their descriptions and entrypoint
 layer boundaries, SOLID, repositories, and source ownership. It also supports audits and refactors;
 `architect` remains the planning workflow.
 
+[Pin](skills/pin/SKILL.md) comes before a change to code that has no tests: it records what the
+code does today in `pinned` tests, and `scripts/checks/pin-check.mjs` measures how much they pin.
+
 [Sweep](skills/sweep/SKILL.md) cleans up leftover processes, stale caches, and unused worktrees on request.
 
 [Security audit](skills/security-audit/SKILL.md) checks inputs, outputs, headers, exposed routes and
