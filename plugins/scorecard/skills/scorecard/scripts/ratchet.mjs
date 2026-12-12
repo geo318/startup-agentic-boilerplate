@@ -8,8 +8,9 @@
 // reports its count. `max` may not rise, `min` may not fall. Exits 1 when a metric got worse,
 // printed no number, or timed out. --update writes better values back, never worse ones.
 // --base compares the file with its version at that ref (CI: the default branch): a metric
-// removed or a limit loosened fails, unless the metric carries "loosened": "<reason>", which
-// only the developer writes and which is printed for the reviewer.
+// removed or a limit loosened fails, unless the metric carries "loosened": "<reason>" (or the
+// file "removed": { "<name>": "<reason>" }), which only the developer writes and which is
+// printed for the reviewer. The reason must be new since the base: an old one excuses nothing.
 // Default file: context/plans/scorecard.json, else docs/plans/scorecard.json.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -36,17 +37,25 @@ if (base) {
     process.exit(1);
   }
   const path = git("ls-files", "--full-name", "--", file).stdout.trim() || file.replaceAll("\\", "/");
-  const old = git("show", `${base}:${path}`);
+  // A scorecard moved between the default folders is still compared with its old copy.
+  const old = [path, "context/plans/scorecard.json", "docs/plans/scorecard.json"]
+    .map((at) => git("show", `${base}:${at}`))
+    .find((shown) => shown.status === 0);
   // No scorecard at the base yet: this change introduces it, so there is nothing to loosen.
-  for (const before of old.status === 0 ? (JSON.parse(old.stdout).metrics ?? []) : []) {
+  const was = old ? JSON.parse(old.stdout) : {};
+  // A reason left on the base by an earlier change would excuse every later loosening.
+  const fresh = (reason, before) => typeof reason === "string" && reason.trim() !== "" && reason !== before;
+  for (const before of was.metrics ?? []) {
     const now = (card.metrics ?? []).find((metric) => metric.name === before.name);
     const key = limitOf(before);
     const looser = now && key && (limitOf(now) !== key || (key === "max" ? now[key] > before[key] : now[key] < before[key]));
-    if (now?.loosened && (looser || limitOf(now) !== key)) {
-      console.log(`! ${before.name}: loosened on purpose: ${now.loosened}`);
+    if (!now && fresh(card.removed?.[before.name], was.removed?.[before.name])) {
+      console.log(`! ${before.name}: removed on purpose: ${card.removed[before.name]}`);
     } else if (!now) {
       console.error(`✗ ${before.name}: removed since ${base}. A metric is never dropped to make a check pass.`);
       failed++;
+    } else if (looser && fresh(now.loosened, before.loosened)) {
+      console.log(`! ${before.name}: loosened on purpose: ${now.loosened}`);
     } else if (looser) {
       console.error(`✗ ${before.name}: limit loosened since ${base} (${key} ${before[key]} → ${now[limitOf(now)]}).`);
       failed++;

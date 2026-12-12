@@ -134,6 +134,27 @@ test("with --base, a dropped metric or a loosened limit fails unless the develop
   assert.equal(explained.status, 0, explained.stdout + explained.stderr);
   assert.match(explained.stdout, /loosened on purpose: rule set widened/);
 
+  write([{ name: "lint errors", run: prints("5"), max: 5 }]);
+  const writeRemoved = (removed) => writeFileSync(file, JSON.stringify({ metrics: [{ name: "lint errors", run: prints("5"), max: 5 }], removed }));
+  writeRemoved({ tests: "suite moved to another repository" });
+  const removed = run("--base", "main");
+  assert.equal(removed.status, 0, removed.stdout + removed.stderr);
+  assert.match(removed.stdout, /tests: removed on purpose: suite moved/);
+
+  // A reason already on the base excuses nothing: it would let every later change loosen again.
+  write([
+    { name: "lint errors", run: prints("7"), max: 7, loosened: "rule set widened" },
+    { name: "tests", run: prints("12"), min: 12 },
+  ]);
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "loosened once");
+  write([
+    { name: "lint errors", run: prints("50"), max: 50, loosened: "rule set widened" },
+    { name: "tests", run: prints("12"), min: 12 },
+  ]);
+  const stale = run("--base", "main");
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /lint errors: limit loosened since main \(max 7 → 50\)/);
+
   assert.match(run("--base", "no-such-ref").stderr, /unknown base no-such-ref/);
 });
 

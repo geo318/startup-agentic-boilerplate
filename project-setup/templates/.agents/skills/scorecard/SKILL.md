@@ -95,7 +95,7 @@ advisories, files over the size limit, test count.
 {
   "metrics": [
     { "name": "lint errors", "run": "npx eslint . -f json | node -e \"let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).reduce((n,f)=>n+f.errorCount,0)))\"", "max": 412 },
-    { "name": "test files", "run": "git ls-files '*.test.*' '*_test.*' 'test_*' | wc -l", "min": 118 }
+    { "name": "test files", "run": "git ls-files '*.test.*' '*_test.*' ':(glob)**/test_*' | wc -l", "min": 118 }
   ]
 }
 ```
@@ -122,8 +122,10 @@ wish. List one in the scorecard's Invariants table only with what enforces it:
 
 - **The floor:** `ratchet.mjs --base` in CI. Nothing measured gets worse, and no metric is
   dropped or loosened to make it pass. Only the developer may loosen a limit, by adding
-  `"loosened": "<reason>"` to that metric, which CI prints for the reviewer. You never write
-  that key. Where `.claude/agent-guard.json` exists, offer a rule that asks before an agent
+  `"loosened": "<reason>"` to that metric, or drop one, by adding `"removed": { "<name>":
+  "<reason>" }` to the file. CI prints the reason for the reviewer, and accepts only one that
+  is new since the base, so an old reason never excuses a later change. You never write
+  those keys. Where `.claude/agent-guard.json` exists, offer a rule that asks before an agent
   edits the scorecard file (`"path": "scorecard\\.json$"`, `"decision": "ask"`).
 - **The rule:** each plan step that fixes a class of problem leaves a check that fails the
   next time, made with `/lock-in` and proved red on the old code and green on the fix. Examples:
