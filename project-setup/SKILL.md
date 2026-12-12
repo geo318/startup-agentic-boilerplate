@@ -89,7 +89,7 @@ When `codeGraph.suggest` is true, add one line offering the optional code graph 
 
 ### Lean preset
 
-For small projects, recommend `flags.LEAN: true` in the existing confirmation summary. It renders concise commands, invariants, a code map, build plan, progress and library docs, plus applicable hooks/CI. It omits generic architecture prose, workflow skills other than `remember` and `sweep`, and fallow configuration. Existing projects keep their tooling. For lean setup:
+For small projects, recommend `flags.LEAN: true` in the existing confirmation summary. It renders concise commands, invariants, a code map, build plan, progress and library docs, plus applicable hooks/CI. It omits generic architecture prose, workflow skills other than `remember`, `sweep`, `scorecard` and the UI skills that apply, and fallow configuration. Existing projects keep their tooling. For lean setup:
 
 - Fill only the emitted files; do not create the omitted documents or domain skeleton.
 - Use framework generators only if requested, and keep their native structure.
@@ -201,6 +201,9 @@ node <target>/scripts/git/conventions.mjs title "feat(setup): scaffold project f
 
 Plus the project's lint/typecheck/test when code exists, and a YAML parse of the rendered
 workflows (`bunx yaml-lint` or `python3 -c "import yaml,sys;yaml.safe_load(open(sys.argv[1]))" <file>`).
+
+**Adopt/upgrade:** then run `/scorecard` once, as [adopt.md](references/adopt.md#scorecard)
+describes. Its scores and ratchet file are the debt snapshot the adoption plan is measured against.
 
 ### 9. Hand off
 

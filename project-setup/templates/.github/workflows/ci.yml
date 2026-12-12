@@ -95,6 +95,12 @@ jobs:
         run: "{{RUNTIME}} scripts/checks/deps-audit.mjs"
       - name: Docs
         run: "{{RUNTIME}} scripts/checks/docs-check.mjs{{#if LEAN}} --strict{{/if}}"
+      # On once /scorecard has written its numbers: none may get worse, be dropped or loosened.
+      - name: Scorecard ratchet
+        run: |
+          if [ -f context/plans/scorecard.json ]; then
+            {{RUNTIME}} .agents/skills/scorecard/scripts/ratchet.mjs --base "origin/{{DEFAULT_BRANCH}}"
+          fi
       - name: Lint
         run: "{{CMD_LINT}}"
 {{#if TYPESCRIPT}}

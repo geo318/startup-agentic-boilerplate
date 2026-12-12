@@ -23,6 +23,7 @@
     "page-load",
     "skeleton",
     "data-access-audit",
-    "security-audit"
+    "security-audit",
+    "scorecard"
   ]
 }

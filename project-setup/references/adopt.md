@@ -9,6 +9,7 @@
 - [CI (OWN_CI)](#ci-own_ci)
 - [Agent files](#agent-files)
 - [Verify](#verify)
+- [Scorecard](#scorecard)
 - [Token audit](#token-audit)
 - [Code graph (large repos)](#code-graph-large-repos)
 
@@ -136,7 +137,7 @@ Never run `conventions.mjs install-hooks` and do not add the `prepare` script: i
 
 Add steps to the workflow that already runs on `pull_request`; never a second CI file. Copy them
 from `templates/.github/workflows/ci.yml`: the `conventions` job, and in the checks job
-`fetch-depth: 0` on checkout plus the Docs and fallow steps. `merge-gate.yml` is still rendered —
+`fetch-depth: 0` on checkout plus the Docs, Scorecard ratchet and fallow steps. `merge-gate.yml` is still rendered —
 add it as a required check.
 
 ## Agent files
@@ -155,6 +156,21 @@ add it as a required check.
 On a branch with no code change, every gate passes despite the debt. Then plant one violation per
 gate (a deep import past `index.ts`, a dependency without a library-docs row, a bad commit
 title), see each fail, and revert.
+
+## Scorecard
+
+After the gates pass, run `/scorecard` on the whole repository. It writes
+`context/plans/scorecard.md` (scores per area with evidence, and the plan of fewest fixes to 9
+and to 10) and `context/plans/scorecard.json` (the measured numbers, each with its command).
+Link the scorecard from "Debt at adoption" in `context/plans/adoption.md`. Do not copy the
+numbers there.
+
+The CI step that enforces it is part of the confirmed setup: the rendered `ci.yml` has it, and
+an `OWN_CI` project gets it in step 7 (above). It does nothing until `scorecard.json` exists,
+then fails a pull request that makes a measured number worse, drops a metric or loosens a
+limit, while the old debt still blocks nothing. Run `/scorecard` after step 8's checks pass,
+and confirm the ratchet passes on that commit. The plan's steps are separate branches, each
+taken only when the developer asks.
 
 ## Token audit
 

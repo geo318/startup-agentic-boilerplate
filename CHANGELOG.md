@@ -5,6 +5,21 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
+- **`/scorecard`: score an existing repository and plan the way out.** Scores eleven areas
+  from 1 to 10 with evidence: security, tests (run twice, plus mutations to see what they
+  notice), architecture and layering (BLL, DAL), design principles (SOLID, DRY, YAGNI),
+  folder and file structure, correctness, static checks, dependencies, delivery, docs, and
+  optionally request cost. Each band and cap is in `references/rubric.md`; every point below 10
+  is a finding with evidence. The overall score is capped at the lowest area plus 2, so a 2 in
+  security cannot hide behind the mean. It writes `context/plans/scorecard.md` with the plan of
+  fewest fixes in three phases (every area to 5, then 9, then 10 or why 9 is enough), and
+  `scorecard.json`, whose numbers the skill's `ratchet.mjs` keeps from getting worse: the
+  rendered CI runs it with `--base` once the file exists, and fails a dropped metric or a
+  loosened limit too, unless the developer wrote down why. Each fix leaves an invariant with
+  what enforces it. Project-setup runs it once
+  when adopting a repository; it is also its own plugin (`scorecard@agentic-boilerplate`) and
+  ships in the lean preset.
+
 - **Sync works for any repository, and merges instead of staging.** A file you and the
   templates both changed is now merged three-way against the render you last took (found in
   git history, or rendered from the package version in your lock): a clean merge is written in

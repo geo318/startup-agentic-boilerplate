@@ -45,6 +45,7 @@ const OWN_SKILLS = new Set([
   "sweep",
   "security-audit",
   "data-access-audit",
+  "scorecard",
   "imprint",
   "design-taste",
   "skeleton",

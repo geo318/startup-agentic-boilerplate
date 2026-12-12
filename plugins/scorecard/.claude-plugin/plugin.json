@@ -1,0 +1,19 @@
+{
+  "name": "scorecard",
+  "version": "0.1.15",
+  "description": "Scores an existing repo 1 to 10 per area with evidence (security, tests, layering, SOLID/DRY/YAGNI, structure, docs), plans the fewest fixes to 9 and 10, and ratchets the numbers in CI.",
+  "author": {
+    "name": "Giorgi Lomidze",
+    "url": "https://github.com/geo318"
+  },
+  "homepage": "https://github.com/geo318/startup-agentic-boilerplate#readme",
+  "repository": "https://github.com/geo318/startup-agentic-boilerplate",
+  "license": "MIT",
+  "keywords": [
+    "audit",
+    "code-quality",
+    "architecture",
+    "testing",
+    "tech-debt"
+  ]
+}

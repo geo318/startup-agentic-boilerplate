@@ -6,6 +6,8 @@ Official library documentation is sufficient unless an installed skill adds usef
 [Sweep](skills/sweep/SKILL.md) cleans up leftover processes, stale caches, and unused worktrees on request.
 
 [Remember](skills/remember/SKILL.md) restores saved context at session start and saves a handoff on request.
+
+[Scorecard](skills/scorecard/SKILL.md) scores the repository 1 to 10 per area and plans the fewest fixes; its `scripts/ratchet.mjs` keeps its measured numbers from getting worse in CI.
 {{#if HAS_UI}}
 [Design taste](skills/design-taste/SKILL.md) is optional for visual design plans; load the detailed reference only then.
 {{/if}}
