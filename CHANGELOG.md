@@ -3,6 +3,16 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- **Shell globs in zsh.** `AGENTS.md` (full and lean) tells agents to quote glob arguments or use
+  `rg -g` / Grep: in zsh, the macOS default, an unquoted glob that matches nothing aborts the
+  whole command with `no matches found`. To make room under the token budget, the `/recover` and
+  `/lock-in` lines in the skills list are folded into the invariant that already names them.
+- **rtk and auto mode.** When rtk's rewrite hook is installed, the "Token tools" line now tells
+  agents to write commands in rtk form (`rtk grep`, `rtk ls`): Claude Code's auto mode refuses a
+  command a hook rewrote after it was reviewed.
+
 ## 0.1.17 — 2026-12-14
 
 - **Design drift is checked, not just reviewed.** A new `scripts/checks/design-check.mjs`, set up
