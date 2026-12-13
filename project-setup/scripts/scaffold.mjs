@@ -494,14 +494,11 @@ function git(cwd, args) {
 // The committed copy of `path` whose content hashes to `hash`: the render the project last took,
 // as long as it was committed before anyone edited it (the usual case after a setup or a sync).
 function baseFromHistory(target, path, hash) {
-  const top = git(target, ["rev-parse", "--show-toplevel"]);
-  if (top.status !== 0) return null;
-  const rel = relative(realpathSync(top.stdout.trim()), realpathSync(target)).split(sep).filter(Boolean);
-  const inRepo = [...rel, path].join("/");
-  const commits = git(target, ["rev-list", "--max-count=200", "HEAD", "--", inRepo]);
+  // Paths relative to target (`rev:./path`): git resolves them, so Windows short temp names never matter.
+  const commits = git(target, ["rev-list", "--max-count=200", "HEAD", "--", path]);
   if (commits.status !== 0) return null;
   for (const commit of commits.stdout.split("\n").filter(Boolean)) {
-    const shown = git(target, ["show", `${commit}:${inRepo}`]);
+    const shown = git(target, ["show", `${commit}:./${path}`]);
     if (shown.status === 0 && sha256(shown.stdout) === hash) return shown.stdout;
   }
   return null;
