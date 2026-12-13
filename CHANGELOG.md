@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.16 — 2026-12-13
 
 - **`/scorecard`: score an existing repository and plan the way out.** Scores eleven areas
   from 1 to 10 with evidence: security, tests (run twice, plus mutations to see what they
