@@ -42,6 +42,8 @@ Use `remember save -y` when asked to save without an overwrite question; saving 
 - Loading states are the page itself: real labels and controls from the first paint; bars only
   where a read fills a value; each region loads on its own, never a page swap.
 {{/if}}
+- In zsh (the macOS default), quote glob arguments (`--include='*.ts'`, `find -name '*.ts'`) or use
+  `rg -g '*.ts'` or Grep: an unquoted glob that matches nothing aborts the whole command.
 - Run relevant checks and report their actual results before handoff. Skip e2e/integration tests before a PR unless asked; add only surgical tests for real regression risk.
 - Ask only when an unresolved decision changes implementation; existing authorization persists.
 - A repeated failure needs new evidence, not another identical attempt.

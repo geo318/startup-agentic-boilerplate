@@ -53,14 +53,16 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
 {{/if}}
 <!-- FILL: 6–12 bullets from the invariants catalog plus brief-specific ones: rule in one sentence, then where it is enforced. Data/security first, style last. -->
 - Unfamiliar library API: read the [library docs](context/library-docs.md) or installed skill. Project rules override generic examples.
-- Going in circles on one problem: `/recover` before another attempt. A correction becomes a
-  check (`/lock-in`), not another line here: a line can be skipped, a check cannot.
+- Going in circles: `/recover` before another attempt. A correction becomes a check
+  (`/lock-in`), not another line here.
 - Questions: plain text, then end the turn; never `AskUserQuestion` or plan-approval dialogs (they
   block the session). Ask only when the answer changes the implementation and docs and code don't
   settle it, recommended option first; small choices: `Assumed: X (alternative: Y)`, continue.
   Irreversible actions (deleting data, force-push, publishing, spending) need an explicit yes.
 
-- One shared browser window, tabs grouped by task, so windows do not pile up ([browser rules](docs/browser-use.md)).
+- One shared browser window, tabs grouped by task ([browser rules](docs/browser-use.md)).
+- In zsh (the macOS default), quote glob arguments (`--include='*.ts'`, `find -name '*.ts'`)
+  or use `rg -g '*.ts'` or Grep: an unquoted glob that matches nothing aborts the whole command.
 
 ## Verification before handoff
 
@@ -153,13 +155,11 @@ verification commands above even without a completion hook.
 {{#if HAS_UI}}
 - `/verify`: use the change like a user; keeps screenshots and a replayable script.
 {{/if}}
-- `/lock-in`: turn a correction into a check.
 - `/pin`: before changing untested code.
 {{#if HAS_UI}}
 - `/imprint`: after building any new UI component.
 {{/if}}
 - `/sweep`: clean up leftover processes, stale caches, and unused worktrees.
-- `/recover`: when a fix failed and the next would be a variation.
 - `/remember save` / `/remember restore`: for work that spans sessions.
 - `/add-library-skill <package>`: when docs-check names a package missing from library docs.
 

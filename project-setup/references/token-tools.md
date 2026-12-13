@@ -30,6 +30,11 @@ accepts or already has a tool:
   condenses their output. Keep diffs minimal (ponytail)."
 - When spawning a subagent, put the same line in its prompt, and tell it to ask for a re-run as
   `rtk proxy <cmd>` only when output looks unusable.
+- rtk's hook (`rtk init -g`) rewrites shell commands before they run. Claude Code's auto mode
+  reviews the command as written and refuses one a hook changed afterwards, so when the hook is
+  installed the line also says: "Write commands in rtk form (`rtk grep`, `rtk ls`) so the
+  PreToolUse hook has nothing to rewrite. A rewritten command is refused by auto mode because it
+  differs from what was reviewed."
 - A tool that is not installed is not mentioned in `AGENTS.md`.
 
 ## Post-setup audit
