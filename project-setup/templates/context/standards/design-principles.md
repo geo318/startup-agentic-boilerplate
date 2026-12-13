@@ -64,6 +64,28 @@ principles pull in different directions, [the tie-breakers](#when-principles-con
 - **Least surprise.** Names come from the glossary. A function does what its name says and nothing
   else: no hidden writes in a `get…`, no network call in a `format…`.
 
+## What enforces this
+
+`scripts/checks/design-check.mjs` runs in the Stop hook (on the files a turn changed), pre-push
+and CI. It holds today's findings at `context/design-baseline.json`: a new or grown one fails,
+`--update` locks a fix in. Only the developer accepts a finding: a reason under `"accepted"`,
+keyed `"<rule> <key>"`, which CI prints for the reviewer along with any change to
+`design-check.json`. A renamed file or a list that gains a value is a new key, so it needs one
+too. Rules and paths are in `design-check.json`.
+
+| Principle | Checked by | Left to review |
+| --- | --- | --- |
+| Single responsibility | design-check `size`: a file over 500 lines (a route over 200) may not grow and no new one crosses it; where to split stays a measured call{{#if TYPESCRIPT}} (fallow complexity){{/if}} | Whether a unit has one reason to change |
+| Open/closed | design-check `branching`: one property compared with literals more than 8 times in a file | New variants added by editing old code elsewhere |
+| Liskov substitution | — | Adapters and fakes honouring the whole port contract |
+| Interface segregation | — | Ports and deps types naming only what is called |
+| Dependency inversion | {{#if TYPESCRIPT}}fallow boundaries and Biome `noRestrictedImports` (vendor SDKs, ORM){{else}}the linter's import rules{{/if}} | Ports declared by the module that needs them |
+| DRY | design-check `one-home`: a list of values written out in a second file{{#if TYPESCRIPT}}; fallow duplication{{/if}} | Two rules that look alike but differ |
+| YAGNI | design-check `single-impl` (classes that `implements` or `extends` only){{#if TYPESCRIPT}}; fallow unused exports and files{{/if}} | Options, flags and generics nobody uses; factory-function abstractions |
+| KISS | {{#if TYPESCRIPT}}fallow complexity (cognitive over 30){{else}}—{{/if}} | Clever code, needless layers |
+| Layers (BLL, DAL) | {{#if TYPESCRIPT}}fallow boundaries; {{/if}}design-check `forbid` (a route building a repository; add your own per path) | Business rules inside repositories or routes |
+| Modules (DDD) | {{#if TYPESCRIPT}}fallow `module-api` zones: nothing imports past a module's `index.ts`{{else}}—{{/if}} | Aggregate boundaries, one transaction per command |
+
 ## When principles conflict
 
 1. Invariants, security, and correctness beat every principle here.

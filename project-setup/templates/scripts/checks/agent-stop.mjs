@@ -11,15 +11,11 @@
 // Runs under both Node and Bun; no dependencies.
 
 import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-{{else}}
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 {{/unless}}
-{{else}}
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 {{/if}}
 
 const MAX_LINES = 30;
@@ -29,6 +25,7 @@ const CODE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
 {{/unless}}
 {{/if}}
 const DOC_FILE = /\.(?:md|mdx|txt)$/i;
+const DESIGN_CHECK = "scripts/checks/design-check.mjs";
 const EDIT_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
 const TEST_COMMANDS = ["{{CMD_TEST_CHANGED}}", "{{CMD_TEST}}"];
 const PIPE = /(^|[^|])\|(?!\|)/;
@@ -438,7 +435,13 @@ function main() {
   }
 
   const failures = [["docs-check", run("docs-check", process.execPath, DOCS_CHECK)]];
-  if (changed.some((path) => !DOC_FILE.test(path))) {
+  const changedCode = changed.filter((path) => !DOC_FILE.test(path));
+  if (changedCode.length > 0 && existsSync(DESIGN_CHECK) && existsSync("design-check.json")) {
+    // Only findings that touch what this turn changed; the whole tree is CI's job.
+    const args = [DESIGN_CHECK, "--files", ...changedCode];
+    failures.push(["design-check", run("design-check", process.execPath, args)]);
+  }
+  if (changedCode.length > 0) {
     failures.push(["lint", runLine("{{CMD_LINT}}")]);
 {{#if TYPESCRIPT}}
 {{#unless ADOPT}}

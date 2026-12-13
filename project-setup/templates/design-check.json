@@ -1,0 +1,32 @@
+{
+  "baseline": "context/design-baseline.json",
+  "exclude": [],
+  "size": [
+    { "name": "module", "include": ["**"], "max": 500 },
+{{#if MONOREPO}}
+    { "name": "transport", "include": ["apps/api/src/routes/**", "apps/*/app/**/route.*"], "max": 200 }
+{{else}}
+{{#if HAS_UI}}
+    { "name": "transport", "include": ["src/app/**/route.*", "src/routes/**"], "max": 200 }
+{{else}}
+    { "name": "transport", "include": ["src/routes/**"], "max": 200 }
+{{/if}}
+{{/if}}
+  ],
+  "oneHome": { "minItems": 3, "ignore": [["DELETE", "GET", "PATCH", "POST", "PUT"]] },
+  "branching": { "max": 8 },
+  "singleImplementation": { "allow": ["**/ports.*", "**/ports/**", "**/*-port.*"] },
+  "forbid": [
+    {
+      "name": "transport-builds-repository",
+{{#if MONOREPO}}
+      "include": ["apps/api/src/routes/**", "apps/*/app/**/route.*"],
+{{else}}
+      "include": ["src/routes/**", "src/app/**/route.*"],
+{{/if}}
+      "pattern": "\\bcreate\\w+Repository\\(|\\bnew \\w+Repository\\(",
+      "message": "a route builds a repository; call the module's use case instead",
+      "principle": "BLL/DAL"
+    }
+  ]
+}

@@ -5,6 +5,7 @@
 - [Linting (OWN_LINTER)](#linting-own_linter)
 - [New-code-only lint](#new-code-only-lint)
 - [.fallowrc.json](#fallowrcjson)
+- [design-check.json](#design-checkjson)
 - [Git hooks (OWN_HOOKS)](#git-hooks-own_hooks)
 - [CI (OWN_CI)](#ci-own_ci)
 - [Agent files](#agent-files)
@@ -112,6 +113,23 @@ not be imported from somewhere (db/repositories, routes), and for module folders
 `module-api` (`<root>/*/index.ts`) + `autoDiscover` pair from the template. Run `fallow
 dead-code --boundary-violations` once and record the count in the adoption plan.
 
+## `design-check.json`
+
+Rendered from the template layout; point it at the real one. Set the `transport` size rule and
+the `forbid` rule's `include` to the project's route folders, and `singleImplementation.allow` to
+where its ports live. Add `forbid` rules for what the project bans per path, for example
+repositories throwing named domain errors (`"pattern": "\\bthrow new (?!(?:NotFound)?Error\\()[A-Z]\\w*Error\\("`). Then record today's findings as the
+baseline, once, and link the count from the adoption plan:
+
+```sh
+<runtime> scripts/checks/design-check.mjs --init   # writes context/design-baseline.json
+```
+
+`--init` also fills the empty baseline a sync brings into a repository that already has code.
+From then on a new or grown finding fails, and `--update` locks each fix in. CI runs it with
+`--base`, so a baseline entry added or raised later fails unless the developer wrote a reason
+under `"accepted"`.
+
 ## Git hooks (`OWN_HOOKS`)
 
 Never run `conventions.mjs install-hooks` and do not add the `prepare` script: it repoints
@@ -127,6 +145,7 @@ Never run `conventions.mjs install-hooks` and do not add the `prepare` script: i
 # pre-push
 <runtime> scripts/git/conventions.mjs current
 <runtime> scripts/checks/docs-check.mjs
+<runtime> scripts/checks/design-check.mjs
 <run> lint:changed
 <run> fallow
 # commit-msg (husky passes the message file as $1)
@@ -137,7 +156,7 @@ Never run `conventions.mjs install-hooks` and do not add the `prepare` script: i
 
 Add steps to the workflow that already runs on `pull_request`; never a second CI file. Copy them
 from `templates/.github/workflows/ci.yml`: the `conventions` job, and in the checks job
-`fetch-depth: 0` on checkout plus the Docs, Scorecard ratchet and fallow steps. `merge-gate.yml` is still rendered —
+`fetch-depth: 0` on checkout plus the Docs, Design drift, Scorecard ratchet and fallow steps. `merge-gate.yml` is still rendered —
 add it as a required check.
 
 ## Agent files

@@ -3,6 +3,37 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- **Design drift is checked, not just reviewed.** A new `scripts/checks/design-check.mjs`, set up
+  by `design-check.json`, holds the design findings a repository has today at
+  `context/design-baseline.json`, and fails a new or grown one:
+  - *Single responsibility:* a file over 500 lines that grows, or a new one that crosses the line;
+    a route over 200 lines. Where to split stays a measured call (fallow complexity).
+  - *DRY:* the same list of statuses, roles or kinds written out in a second file, such as a type
+    union and a SQL `CHECK`. Layout words (`top`, `left`, `sm`, `lg`) and the keys of type
+    helpers (`Pick<T, "a" | "b">`) are left alone.
+  - *Open/closed:* one property compared with string literals more than 8 times in a file.
+  - *YAGNI:* an interface or abstract class with exactly one class implementing it, declared
+    outside a port. Factory functions and object literals are not seen; that part stays review.
+  - *Layering:* `forbid` patterns per path; the default bans a route building a repository.
+
+  The Stop hook runs it on the files the agent changed, so drift goes back in the same turn;
+  pre-push and CI run it on the whole tree. `--update` lowers the baseline and never raises it.
+  In CI, `--base` fails a baseline entry added or raised since the default branch unless a
+  reason is written under `"accepted"`, and prints that reason, and any change to
+  `design-check.json`, for the reviewer: nothing proves who wrote it, so the PR review is the
+  gate, and agents are told to ask rather than write one. A renamed file or a list that gains a
+  value is a new finding under a new key. `design-principles.md` now maps every
+  principle (SOLID, DRY, YAGNI, KISS, layers, modules) to what checks it and what stays review.
+  The invariants catalog gains T9 (one home per value list) and T10 (oversized files stop
+  growing, no scattered literal branching).
+
+  **After syncing into a repository that already has code**, run
+  `scripts/checks/design-check.mjs --init` once: the synced baseline is empty, so every existing
+  finding fails until it is recorded. `--init` fills an empty baseline and refuses one that
+  already holds findings.
+
 ## 0.1.16 — 2026-12-13
 
 - **`/scorecard`: score an existing repository and plan the way out.** Scores eleven areas

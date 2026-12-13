@@ -65,23 +65,24 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
 ## Verification before handoff
 
 Run every check relevant to the diff and read its output; a passing typecheck is not verification.
-No e2e or integration runs before opening a PR unless asked. Add only surgical tests for real
-regression risk ([testing](context/standards/testing.md)).
+Run e2e or integration tests only when asked. Add only surgical tests for real regression risk
+([testing](context/standards/testing.md)).
 
 | Check | Command | Needed when |
 | --- | --- | --- |
-| Lint + format | `{{CMD_LINT}}` | always |
+| Lint, format | `{{CMD_LINT}}` | always |
 {{#if TYPESCRIPT}}
 | Typecheck | `{{CMD_TYPECHECK}}` | any TS change |
 {{/if}}
 | Affected tests | `{{CMD_TEST_CHANGED}}` | any code change |
-| Tests fail without the change | `{{RUNTIME}} scripts/checks/test-proof.mjs` | a committed test change |
+| Test proof | `{{RUNTIME}} scripts/checks/test-proof.mjs` | a committed test change |
 {{#if HAS_E2E}}
 | End-to-end | `{{CMD_E2E}}` | only when explicitly asked |
 {{/if}}
 {{#if TYPESCRIPT}}
 | Architecture, dead code, duplication, complexity | `{{CMD_FALLOW}}` | any code change |
 {{/if}}
+| Design drift | `{{RUNTIME}} scripts/checks/design-check.mjs` | any code change |
 | Docs | `{{RUNTIME}} scripts/checks/docs-check.mjs` | any `.md` or `package.json` change |
 {{#if HAS_UI}}
 | Runtime, as a user | `/verify`, then `{{RUNTIME}} scripts/verify/run.mjs` | any UI or request-path change |

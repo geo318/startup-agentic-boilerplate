@@ -2,6 +2,7 @@
 {{RUNTIME}} scripts/git/conventions.mjs current || exit 1
 {{RUNTIME}} scripts/checks/docs-check.mjs{{#if LEAN}} --strict{{/if}} || exit 1
 {{CMD_LINT}} || exit 1
+{{RUNTIME}} scripts/checks/design-check.mjs || exit 1
 {{#if TYPESCRIPT}}
 {{#unless LEAN}}
 exec {{CMD_FALLOW}}

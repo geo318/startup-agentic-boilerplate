@@ -65,7 +65,9 @@ for (const [lean, ts] of [[true, true], [false, false], [false, true]]) test(`St
   const render = spawnSync(process.execPath, [join(root, "project-setup/scripts/scaffold.mjs"), "--answers", answersPath, "--target", dir], { encoding: "utf8" });
   assert.equal(render.status, 0, render.stderr);
   const hook = readFileSync(join(dir, "scripts/checks/agent-stop.mjs"), "utf8");
-  for (const name of ["existsSync", "CODE_FILE", "hasBase"]) {
+  // design-check needs existsSync in every variant; the fallow block's helpers only where it renders.
+  assert.ok((hook.match(/\bexistsSync\b/g)?.length ?? 0) >= 2, "existsSync is used");
+  for (const name of ["CODE_FILE", "hasBase"]) {
     const uses = hook.match(new RegExp(`\\b${name}\\b`, "g"))?.length ?? 0;
     assert.equal(uses >= 2, !lean && ts, `${name}: ${uses} occurrence(s)`);
   }
