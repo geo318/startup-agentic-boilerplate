@@ -9,20 +9,28 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   by `design-check.json`, holds the design findings a repository has today at
   `context/design-baseline.json`, and fails a new or grown one:
   - *Single responsibility:* a file over 500 lines that grows, or a new one that crosses the line;
-    a route over 200 lines.
+    a route over 200 lines. Where to split stays a measured call (fallow complexity).
   - *DRY:* the same list of statuses, roles or kinds written out in a second file, such as a type
-    union and a SQL `CHECK`. Lists of layout words (`top`, `left`, `sm`, `lg`) are left alone.
+    union and a SQL `CHECK`. Layout words (`top`, `left`, `sm`, `lg`) and the keys of type
+    helpers (`Pick<T, "a" | "b">`) are left alone.
   - *Open/closed:* one property compared with string literals more than 8 times in a file.
-  - *YAGNI:* an interface or abstract class with one implementation, declared outside a port.
-  - *Layering:* `forbid` patterns per path, shipped with a route that builds a repository and a
-    repository that throws a named domain error.
+  - *YAGNI:* an interface or abstract class with exactly one class implementing it, declared
+    outside a port. Factory functions and object literals are not seen; that part stays review.
+  - *Layering:* `forbid` patterns per path; the default bans a route building a repository.
 
   The Stop hook runs it on the files the agent changed, so drift goes back in the same turn;
-  pre-push and CI run it on the whole tree. `--update` lowers the baseline after a fix and never
-  raises it; a new finding is accepted only by hand, in a reviewed commit. A new project starts
-  from an empty baseline; adopting a codebase runs `--init` once (`references/adopt.md`). The
-  invariants catalog gains T9 (one home per value list) and T10 (no growing god files, no
-  scattered literal branching), and A2, A3 and T8 now name design-check as an enforcer.
+  pre-push and CI run it on the whole tree. `--update` lowers the baseline and never raises it.
+  In CI, `--base` fails a baseline entry added or raised since the default branch unless the
+  developer wrote a reason under `"accepted"`, which is printed for the reviewer, so the agent
+  the check gates cannot wave a finding through. `design-principles.md` now maps every
+  principle (SOLID, DRY, YAGNI, KISS, layers, modules) to what checks it and what stays review.
+  The invariants catalog gains T9 (one home per value list) and T10 (oversized files stop
+  growing, no scattered literal branching).
+
+  **After syncing into a repository that already has code**, run
+  `scripts/checks/design-check.mjs --init` once: the synced baseline is empty, so every existing
+  finding fails until it is recorded. `--init` fills an empty baseline and refuses one that
+  already holds findings.
 
 ## 0.1.16 — 2026-12-13
 

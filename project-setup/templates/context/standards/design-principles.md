@@ -66,15 +66,23 @@ principles pull in different directions, [the tie-breakers](#when-principles-con
 
 ## What enforces this
 
-- `scripts/checks/design-check.mjs` (Stop hook on changed files, pre-push, CI) holds every
-  finding at `context/design-baseline.json`: a file over its size limit may not grow and no new
-  one may cross it (single responsibility); a list of values written out in a second file (DRY);
-  one property compared with literals all over a file (open/closed); an interface with one
-  implementation outside a port (YAGNI); a route building a repository or a repository throwing
-  a domain error (layering). Rules and paths are in `design-check.json`. A finding is accepted
-  only by adding it to the baseline in a reviewed commit, with the reason in the PR; `--update`
-  locks fixes in.
-- Everything else here is the reviewer's: `/review` checks diffs against this file.
+`scripts/checks/design-check.mjs` runs in the Stop hook (on the files a turn changed), pre-push
+and CI. It holds today's findings at `context/design-baseline.json`: a new or grown one fails,
+`--update` locks a fix in, and only the developer accepts a finding, with a reason under
+`"accepted"` that CI prints for the reviewer. Rules and paths are in `design-check.json`.
+
+| Principle | Checked by | Left to review |
+| --- | --- | --- |
+| Single responsibility | design-check `size`: a file over 500 lines (a route over 200) may not grow and no new one crosses it; where to split stays a measured call{{#if TYPESCRIPT}} (fallow complexity){{/if}} | Whether a unit has one reason to change |
+| Open/closed | design-check `branching`: one property compared with literals more than 8 times in a file | New variants added by editing old code elsewhere |
+| Liskov substitution | — | Adapters and fakes honouring the whole port contract |
+| Interface segregation | — | Ports and deps types naming only what is called |
+| Dependency inversion | {{#if TYPESCRIPT}}fallow boundaries and Biome `noRestrictedImports` (vendor SDKs, ORM){{else}}the linter's import rules{{/if}} | Ports declared by the module that needs them |
+| DRY | design-check `one-home`: a list of values written out in a second file{{#if TYPESCRIPT}}; fallow duplication{{/if}} | Two rules that look alike but differ |
+| YAGNI | design-check `single-impl` (classes that `implements` or `extends` only){{#if TYPESCRIPT}}; fallow unused exports and files{{/if}} | Options, flags and generics nobody uses; factory-function abstractions |
+| KISS | {{#if TYPESCRIPT}}fallow complexity (cognitive over 30){{else}}—{{/if}} | Clever code, needless layers |
+| Layers (BLL, DAL) | {{#if TYPESCRIPT}}fallow boundaries; {{/if}}design-check `forbid` (a route building a repository; add your own per path) | Business rules inside repositories or routes |
+| Modules (DDD) | {{#if TYPESCRIPT}}fallow `module-api` zones: nothing imports past a module's `index.ts`{{else}}—{{/if}} | Aggregate boundaries, one transaction per command |
 
 ## When principles conflict
 

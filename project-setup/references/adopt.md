@@ -116,16 +116,19 @@ dead-code --boundary-violations` once and record the count in the adoption plan.
 ## `design-check.json`
 
 Rendered from the template layout; point it at the real one. Set the `transport` size rule and
-both `forbid` rules' `include` to the project's route and repository folders, and
-`singleImplementation.allow` to where its ports live. Then record today's findings as the
+the `forbid` rule's `include` to the project's route folders, and `singleImplementation.allow` to
+where its ports live. Add `forbid` rules for what the project bans per path, for example
+repositories throwing named domain errors (`"pattern": "\\bthrow new (?!(?:NotFound)?Error\\()[A-Z]\\w*Error\\("`). Then record today's findings as the
 baseline, once, and link the count from the adoption plan:
 
 ```sh
 <runtime> scripts/checks/design-check.mjs --init   # writes context/design-baseline.json
 ```
 
-From then on a new or grown finding fails, and `--update` locks each fix in. No finding is
-added to the baseline after `--init` except by hand, in a reviewed commit.
+`--init` also fills the empty baseline a sync brings into a repository that already has code.
+From then on a new or grown finding fails, and `--update` locks each fix in. CI runs it with
+`--base`, so a baseline entry added or raised later fails unless the developer wrote a reason
+under `"accepted"`.
 
 ## Git hooks (`OWN_HOOKS`)
 

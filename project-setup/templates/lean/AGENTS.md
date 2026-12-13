@@ -20,6 +20,7 @@ Use `remember save -y` when asked to save without an overwrite question; saving 
 - Typecheck: `{{CMD_TYPECHECK}}`
 {{/if}}
 - Tests: `{{CMD_TEST_CHANGED}}`
+- Design drift: `{{RUNTIME}} scripts/checks/design-check.mjs`
 - Docs: `{{RUNTIME}} scripts/checks/docs-check.mjs --strict`
 
 ## Rules

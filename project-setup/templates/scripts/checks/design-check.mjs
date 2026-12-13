@@ -20,17 +20,21 @@
 // Usage:
 //   design-check.mjs                 check the whole tree (CI, pre-push)
 //   design-check.mjs --files a b     report only findings that touch these files (Stop hook)
+//   design-check.mjs --base <ref>    also fail a baseline entry added or raised since <ref> (CI)
 //   design-check.mjs --update        lower the baseline to today's numbers; never raises one
-//   design-check.mjs --init          record every finding as the baseline (adopting a codebase)
+//   design-check.mjs --init          record every finding as the first baseline (adopting a
+//                                    codebase); refuses once the baseline holds any finding
 //
-// Config: design-check.json at the repository root; no config means nothing to check. Accepting
-// a new finding means adding it to the baseline by hand, in a reviewed commit, with a reason in
-// the PR. Runs under both Node and Bun; no dependencies.
+// Config: design-check.json at the repository root; no config means nothing to check. Only the
+// developer accepts a finding: they add it to the baseline with "accepted": { "<rule> <key>":
+// "<reason>" }, new since the base, which --base prints for the reviewer. Runs under both Node
+// and Bun; no dependencies.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const CONFIG_FILE = "design-check.json";
+const ACCEPTED = "accepted";
 const DEFAULT_EXCLUDE = [
   "**/node_modules/**",
   "**/dist/**",
@@ -88,6 +92,7 @@ const LITERAL_FIRST = new RegExp(
   String.raw`${TOKEN}\s*${COMPARE}\s*[\w$.?]*\.([A-Za-z_]\w*)\b`,
   "g",
 );
+const TYPE_KEYS = /\b(?:Pick|Omit|Exclude|Extract|Record)<[^<>;]*$/;
 const DECLARATION = /\b(?:interface|abstract\s+class)\s+([A-Z]\w*)/g;
 const IMPLEMENTS = /\bimplements\s+([\w\s,.<>]+?)\s*[{(]/g;
 const EXTENDS = /\bclass\s+\w+(?:<[^>]*>)?\s+extends\s+([A-Z]\w*)/g;
@@ -144,10 +149,15 @@ function matcher(globs) {
 function parseArgs(argv) {
   const files = [];
   let mode = "check";
+  let base = null;
   let collecting = false;
-  for (const arg of argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
     if (arg === "--update" || arg === "--init") {
       mode = arg.slice(2);
+      collecting = false;
+    } else if (arg === "--base") {
+      base = argv[++i] ?? fail("--base needs a git ref");
       collecting = false;
     } else if (arg === "--files") {
       collecting = true;
@@ -157,7 +167,51 @@ function parseArgs(argv) {
       fail(`unknown argument ${arg}`);
     }
   }
-  return { mode, files: collecting ? files : null };
+  return { mode, base, files: collecting ? files : null };
+}
+
+/** The baseline's rules and their entries, without the developer's acceptance notes. */
+function ruleEntries(baseline) {
+  return Object.entries(baseline).filter(([rule]) => rule !== ACCEPTED);
+}
+
+// An entry added or raised since the base needs a reason the developer wrote in this change; a
+// reason already on the base would excuse every later raise.
+function raisedSince(base, baselinePath, baseline) {
+  const git = (...args) => spawnSync("git", args, { encoding: "utf8" });
+  if (git("rev-parse", "--verify", "--quiet", `${base}^{commit}`).status !== 0) {
+    fail(`unknown base ${base} (fetch it, e.g. checkout with fetch-depth: 0)`);
+  }
+  const shown = git("show", `${base}:${baselinePath}`);
+  if (shown.status !== 0) {
+    return 0;
+  }
+  let was;
+  try {
+    was = JSON.parse(shown.stdout);
+  } catch {
+    return 0;
+  }
+  let raised = 0;
+  for (const [rule, entries] of ruleEntries(baseline)) {
+    for (const [key, now] of Object.entries(entries)) {
+      const before = was[rule]?.[key];
+      if (before !== undefined && now <= before) {
+        continue;
+      }
+      const label = `${rule} ${key}`;
+      const reason = baseline[ACCEPTED]?.[label];
+      if (typeof reason === "string" && reason.trim() !== "" && reason !== was[ACCEPTED]?.[label]) {
+        console.log(`! accepted on purpose: ${label}: ${reason}`);
+      } else {
+        console.error(
+          `✗ baseline raised since ${base}: ${label} (${before ?? "absent"} → ${now}). Only the developer accepts a finding, with a reason under "${ACCEPTED}".`,
+        );
+        raised++;
+      }
+    }
+  }
+  return raised;
 }
 
 function trackedFiles() {
@@ -197,7 +251,7 @@ function sizeFindings(config, sources) {
           key: `${rule.name}:${path}`,
           count: lines,
           files: [path],
-          message: `${path} has ${lines} lines (${rule.name} limit ${rule.max}). Split it by reason to change [SRP]`,
+          message: `${path} has ${lines} lines (${rule.name} limit ${rule.max}). It may not grow: put new behaviour in its own file, by reason to change [SRP]`,
         });
       }
     }
@@ -217,6 +271,10 @@ function oneHomeFindings(config, sources) {
   const homes = new Map();
   for (const [path, text] of sources) {
     for (const match of text.matchAll(list)) {
+      // Key lists of a type helper (`Pick<T, "a" | "b">`) name fields, not domain values.
+      if (TYPE_KEYS.test(text.slice(Math.max(0, match.index - 80), match.index))) {
+        continue;
+      }
       const values = [...new Set(match[0].match(token).map((value) => value.slice(1, -1)))].sort();
       const key = values.join(",");
       if (
@@ -370,7 +428,7 @@ function toBaseline(findings) {
 }
 
 function main() {
-  const { mode, files } = parseArgs(process.argv.slice(2));
+  const { mode, base, files } = parseArgs(process.argv.slice(2));
   if (!existsSync(CONFIG_FILE)) {
     console.log(`design-check: no ${CONFIG_FILE}; nothing to check.`);
     return;
@@ -380,9 +438,13 @@ function main() {
   const findings = collect(config);
 
   if (mode === "init") {
-    if (existsSync(baselinePath)) {
+    // An empty baseline (a template synced into a repository that already has code) may be filled.
+    const held = ruleEntries(readJson(baselinePath, {})).some(
+      ([, entries]) => Object.keys(entries).length > 0,
+    );
+    if (held) {
       fail(
-        `${baselinePath} exists; --init only records a first baseline. Use --update to lower it.`,
+        `${baselinePath} already holds findings; --init only records a first baseline. Use --update to lower it.`,
       );
     }
     writeFileSync(baselinePath, `${JSON.stringify(toBaseline(findings), null, 2)}\n`);
@@ -400,7 +462,7 @@ function main() {
     }
   }
   const current = toBaseline(findings);
-  for (const [rule, entries] of Object.entries(baseline)) {
+  for (const [rule, entries] of ruleEntries(baseline)) {
     for (const [key, allowed] of Object.entries(entries)) {
       const now = current[rule]?.[key];
       if (now === undefined || now < allowed) {
@@ -412,7 +474,7 @@ function main() {
   if (mode === "update") {
     // Lower only: keep every baseline entry at the smaller of then and now, drop the resolved.
     const lowered = {};
-    for (const [rule, entries] of Object.entries(baseline)) {
+    for (const [rule, entries] of ruleEntries(baseline)) {
       for (const [key, allowed] of Object.entries(entries)) {
         const now = current[rule]?.[key];
         if (now !== undefined) {
@@ -432,11 +494,12 @@ function main() {
     }
   }
 
+  const raised = base ? raisedSince(base, baselinePath, baseline) : 0;
   const touched = files ? new Set(files) : null;
   const reported = touched
     ? fresh.filter((finding) => finding.files.some((path) => touched.has(path)))
     : fresh;
-  if (reported.length === 0) {
+  if (reported.length === 0 && raised === 0) {
     console.log(`design-check: ${findings.length} findings, none new or grown.`);
     return;
   }
@@ -445,7 +508,7 @@ function main() {
     console.error(`✗ ${finding.rule} (${was}): ${finding.message}`);
   }
   console.error(
-    `design-check: ${reported.length} new or grown. Fix the design; accept one only by adding it to ${baselinePath} with a reason in the PR.`,
+    `design-check: ${reported.length} new or grown, ${raised} raised in the baseline. Fix the design. If it should stay, stop and ask the developer: only they accept a finding, in ${baselinePath} with a reason under "${ACCEPTED}".`,
   );
   process.exit(1);
 }

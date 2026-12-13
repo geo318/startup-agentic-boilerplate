@@ -27,17 +27,6 @@
       "pattern": "\\bcreate\\w+Repository\\(|\\bnew \\w+Repository\\(",
       "message": "a route builds a repository; call the module's use case instead",
       "principle": "BLL/DAL"
-    },
-    {
-      "name": "repository-decides",
-{{#if MONOREPO}}
-      "include": ["packages/db/src/repositories/**"],
-{{else}}
-      "include": ["src/db/repositories/**", "src/server/db/repositories/**"],
-{{/if}}
-      "pattern": "\\bthrow new (?!(?:NotFound)?Error\\()[A-Z]\\w*Error\\(",
-      "message": "a repository throws a named domain error; return the data and let the use case decide",
-      "principle": "BLL/DAL"
     }
   ]
 }
