@@ -182,6 +182,10 @@ function raisedSince(base, baselinePath, baseline) {
   if (git("rev-parse", "--verify", "--quiet", `${base}^{commit}`).status !== 0) {
     fail(`unknown base ${base} (fetch it, e.g. checkout with fetch-depth: 0)`);
   }
+  // Loosening a rule removes findings without touching the baseline: show the reviewer.
+  if (git("diff", "--quiet", base, "--", CONFIG_FILE).status === 1) {
+    console.log(`! ${CONFIG_FILE} changed since ${base}: review the rule changes.`);
+  }
   const shown = git("show", `${base}:${baselinePath}`);
   if (shown.status !== 0) {
     return 0;
@@ -482,6 +486,14 @@ function main() {
           lowered[rule][key] = Math.min(now, allowed);
         }
       }
+    }
+    // A reason stays while its entry does: CI reads it against the base.
+    const reasons = Object.entries(baseline[ACCEPTED] ?? {}).filter(([label]) => {
+      const [rule, ...key] = label.split(" ");
+      return lowered[rule]?.[key.join(" ")] !== undefined;
+    });
+    if (reasons.length > 0) {
+      lowered[ACCEPTED] = Object.fromEntries(reasons);
     }
     writeFileSync(baselinePath, `${JSON.stringify(lowered, null, 2)}\n`);
     console.log(`design-check: baseline lowered (${improved.length} improvements locked in).`);

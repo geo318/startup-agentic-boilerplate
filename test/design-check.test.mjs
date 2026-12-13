@@ -178,5 +178,13 @@ test("--base fails a baseline entry raised since the base unless the developer w
   assert.equal(accepted.status, 0, accepted.stderr);
   assert.match(accepted.stdout, /accepted on purpose: size .*generated table/);
   assert.equal(check("--update").status, 0);
-  assert.equal(JSON.parse(readFileSync(baseline, "utf8")).accepted, undefined, "--update drops reasons");
+  assert.equal(check("--base", "HEAD").status, 0, "--update keeps the reason for an entry it keeps");
+
+  write("src/modules/billing/big.ts", lines(10));
+  assert.equal(check("--update").status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(baseline, "utf8")), {}, "a resolved entry takes its reason with it");
+
+  const configPath = join(target, "design-check.json");
+  writeFileSync(configPath, readFileSync(configPath, "utf8").replace('"max": 500', '"max": 900'));
+  assert.match(check("--base", "HEAD").stdout, /design-check\.json changed since HEAD/);
 });

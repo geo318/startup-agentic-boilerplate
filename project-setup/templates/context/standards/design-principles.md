@@ -68,8 +68,10 @@ principles pull in different directions, [the tie-breakers](#when-principles-con
 
 `scripts/checks/design-check.mjs` runs in the Stop hook (on the files a turn changed), pre-push
 and CI. It holds today's findings at `context/design-baseline.json`: a new or grown one fails,
-`--update` locks a fix in, and only the developer accepts a finding, with a reason under
-`"accepted"` that CI prints for the reviewer. Rules and paths are in `design-check.json`.
+`--update` locks a fix in. Only the developer accepts a finding: a reason under `"accepted"`,
+keyed `"<rule> <key>"`, which CI prints for the reviewer along with any change to
+`design-check.json`. A renamed file or a list that gains a value is a new key, so it needs one
+too. Rules and paths are in `design-check.json`.
 
 | Principle | Checked by | Left to review |
 | --- | --- | --- |

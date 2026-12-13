@@ -20,9 +20,11 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
   The Stop hook runs it on the files the agent changed, so drift goes back in the same turn;
   pre-push and CI run it on the whole tree. `--update` lowers the baseline and never raises it.
-  In CI, `--base` fails a baseline entry added or raised since the default branch unless the
-  developer wrote a reason under `"accepted"`, which is printed for the reviewer, so the agent
-  the check gates cannot wave a finding through. `design-principles.md` now maps every
+  In CI, `--base` fails a baseline entry added or raised since the default branch unless a
+  reason is written under `"accepted"`, and prints that reason, and any change to
+  `design-check.json`, for the reviewer: nothing proves who wrote it, so the PR review is the
+  gate, and agents are told to ask rather than write one. A renamed file or a list that gains a
+  value is a new finding under a new key. `design-principles.md` now maps every
   principle (SOLID, DRY, YAGNI, KISS, layers, modules) to what checks it and what stays review.
   The invariants catalog gains T9 (one home per value list) and T10 (oversized files stop
   growing, no scattered literal branching).
