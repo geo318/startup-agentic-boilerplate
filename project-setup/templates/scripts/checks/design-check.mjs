@@ -204,8 +204,8 @@ function raisedSince(base, baselinePath, baseline) {
         continue;
       }
       const label = `${rule} ${key}`;
-      const reason = baseline[ACCEPTED]?.[label];
-      if (typeof reason === "string" && reason.trim() !== "" && reason !== was[ACCEPTED]?.[label]) {
+      const reason = String(baseline[ACCEPTED]?.[label] ?? "").trim();
+      if (reason !== "" && reason !== String(was[ACCEPTED]?.[label] ?? "").trim()) {
         console.log(`! accepted on purpose: ${label}: ${reason}`);
       } else {
         console.error(
