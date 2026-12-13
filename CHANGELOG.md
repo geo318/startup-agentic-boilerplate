@@ -3,6 +3,27 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- **Design drift is checked, not just reviewed.** A new `scripts/checks/design-check.mjs`, set up
+  by `design-check.json`, holds the design findings a repository has today at
+  `context/design-baseline.json`, and fails a new or grown one:
+  - *Single responsibility:* a file over 500 lines that grows, or a new one that crosses the line;
+    a route over 200 lines.
+  - *DRY:* the same list of statuses, roles or kinds written out in a second file, such as a type
+    union and a SQL `CHECK`. Lists of layout words (`top`, `left`, `sm`, `lg`) are left alone.
+  - *Open/closed:* one property compared with string literals more than 8 times in a file.
+  - *YAGNI:* an interface or abstract class with one implementation, declared outside a port.
+  - *Layering:* `forbid` patterns per path, shipped with a route that builds a repository and a
+    repository that throws a named domain error.
+
+  The Stop hook runs it on the files the agent changed, so drift goes back in the same turn;
+  pre-push and CI run it on the whole tree. `--update` lowers the baseline after a fix and never
+  raises it; a new finding is accepted only by hand, in a reviewed commit. A new project starts
+  from an empty baseline; adopting a codebase runs `--init` once (`references/adopt.md`). The
+  invariants catalog gains T9 (one home per value list) and T10 (no growing god files, no
+  scattered literal branching), and A2, A3 and T8 now name design-check as an enforcer.
+
 ## 0.1.16 — 2026-12-13
 
 - **`/scorecard`: score an existing repository and plan the way out.** Scores eleven areas

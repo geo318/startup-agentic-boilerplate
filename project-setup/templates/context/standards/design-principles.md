@@ -64,6 +64,18 @@ principles pull in different directions, [the tie-breakers](#when-principles-con
 - **Least surprise.** Names come from the glossary. A function does what its name says and nothing
   else: no hidden writes in a `get…`, no network call in a `format…`.
 
+## What enforces this
+
+- `scripts/checks/design-check.mjs` (Stop hook on changed files, pre-push, CI) holds every
+  finding at `context/design-baseline.json`: a file over its size limit may not grow and no new
+  one may cross it (single responsibility); a list of values written out in a second file (DRY);
+  one property compared with literals all over a file (open/closed); an interface with one
+  implementation outside a port (YAGNI); a route building a repository or a repository throwing
+  a domain error (layering). Rules and paths are in `design-check.json`. A finding is accepted
+  only by adding it to the baseline in a reviewed commit, with the reason in the PR; `--update`
+  locks fixes in.
+- Everything else here is the reviewer's: `/review` checks diffs against this file.
+
 ## When principles conflict
 
 1. Invariants, security, and correctness beat every principle here.

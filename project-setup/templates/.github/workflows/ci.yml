@@ -95,6 +95,9 @@ jobs:
         run: "{{RUNTIME}} scripts/checks/deps-audit.mjs"
       - name: Docs
         run: "{{RUNTIME}} scripts/checks/docs-check.mjs{{#if LEAN}} --strict{{/if}}"
+      # SRP, DRY, open/closed, YAGNI and layer rules held at context/design-baseline.json.
+      - name: Design drift
+        run: "{{RUNTIME}} scripts/checks/design-check.mjs"
       # On once /scorecard has written its numbers: none may get worse, be dropped or loosened.
       - name: Scorecard ratchet
         run: |
