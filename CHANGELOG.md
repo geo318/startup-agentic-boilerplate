@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.17 — 2026-12-14
 
 - **Design drift is checked, not just reviewed.** A new `scripts/checks/design-check.mjs`, set up
   by `design-check.json`, holds the design findings a repository has today at

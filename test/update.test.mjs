@@ -71,7 +71,8 @@ test("update-notes reads the package's own changelog and the project's staged me
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, new RegExp(`agentic-boilerplate\` ${pkg.version.replaceAll(".", "\\.")} \\(it was set up from 0\\.1\\.10\\)`));
   assert.match(result.stdout, /- `context\/a\.md`/);
-  assert.match(result.stdout, /<summary>0\.1\.11<\/summary>/);
+  // The newest sections are shown (at most six), so assert the package's own version, not 0.1.11.
+  assert.match(result.stdout, new RegExp(`<summary>${pkg.version.replaceAll(".", "\\.")}</summary>`));
   assert.doesNotMatch(result.stdout, /<summary>0\.1\.10<\/summary>/);
   // Without --from the directory is still the one named, not the current one.
   const plain = spawnSync(process.execPath, [join(root, "bin/cli.mjs"), "update-notes", dir], { cwd: root, encoding: "utf8" });
