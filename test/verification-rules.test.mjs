@@ -394,4 +394,19 @@ test("test-proof runs a chained test script up to its first runner, and skips da
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /Proven/);
   }
+
+  // The chain's `pre` script still runs, and an uncommitted edit of the scripts is not used.
+  const p = testedProject();
+  const manifest = (test) => JSON.stringify({ name: "fixture", private: true, type: "module", scripts: { pretest: "node setup.mjs", test } });
+  p.write("package.json", manifest("node needs-setup.mjs && node --test && node step.mjs"));
+  p.write("step.mjs", strict);
+  p.write("setup.mjs", 'import { writeFileSync } from "node:fs";\nwriteFileSync("ready.txt", "");\n');
+  p.write("needs-setup.mjs", 'import { readFileSync } from "node:fs";\nreadFileSync("ready.txt");\n');
+  p.commit("chore: scripts");
+  p.git("branch", "-f", "main", "HEAD");
+  change(p);
+  p.write("package.json", manifest("node --test --test-name-pattern=nothing && node step.mjs"));
+  const result = p.script("scripts/checks/test-proof.mjs");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Proven/);
 });

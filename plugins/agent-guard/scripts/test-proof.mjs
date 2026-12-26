@@ -29,7 +29,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -276,14 +275,18 @@ function unchain(command, scripts, seen = []) {
       return null;
     }
     const last = inner ?? `${step}${nested?.manager === "npm" ? " --" : ""}`;
-    return [...steps.slice(0, index), last].join(" && ");
+    // The script is no longer called by name, so its `pre` script has to be.
+    const pre = `pre${call.name}`;
+    const before = scripts[pre] ? [`${call.manager} run ${pre}`] : [];
+    return [...before, ...steps.slice(0, index), last].join(" && ");
   }
   return null;
 }
 
+// As committed: the command runs in a worktree of HEAD, where uncommitted edits are not.
 function packageScripts(root) {
   try {
-    return JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts ?? {};
+    return JSON.parse(git(["show", "HEAD:package.json"], root)).scripts ?? {};
   } catch {
     return {};
   }
