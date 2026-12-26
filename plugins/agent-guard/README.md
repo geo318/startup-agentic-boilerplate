@@ -50,8 +50,11 @@ last code edit. A piped run (`npm test 2>&1 | tail`) hides the exit status, so i
 when the visible output shows the runner's own summary with nothing failing. It also reads the
 branch's diff for tests that were skipped (`test.skip`, `xit`, `{ skip: true }`,
 `@pytest.mark.skip`, `t.Skip`, `#[ignore]`, `@Disabled`, `markTestSkipped`, `Skip = "…"`,
-`@tag :skip`, …), focused (`.only`) or deleted, in any language, the usual ways to make a red suite green without fixing anything. Each
-one is reported once: the agent restores it or says why it stays. `"off": ["weakened-tests"]`
+`@tag :skip`, …), focused (`.only`) or deleted, in any language, the usual ways to make a red suite green without
+fixing anything. It counts the checks left in each changed test file too: removing or commenting
+out assertions, or swapping them for `expect(true).toBe(true)`, is reported as "2 of 3 assertions
+gone", unless other tests in the change gained as many. An assertion made looser in place is not
+seen. Each one is reported once: the agent restores it or says why it stays. `"off": ["weakened-tests"]`
 turns that off. A tree that is unchanged since the last green run is skipped.
 
 Commands come from `package.json` scripts (`lint`, `typecheck`, `test`, `test:changed`) with the

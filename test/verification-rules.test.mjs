@@ -366,3 +366,32 @@ test("test-proof picks each language's runner, and names code it cannot run", ()
   assert.match(dry.stdout, /Not covered by this proof[^]*native\/price\.swift/);
   assert.match(dry.stdout, /Sources taken out: 1/);
 });
+
+test("test-proof runs a chained test script up to its first runner, and skips dangling links in node_modules", () => {
+  const change = (p) => {
+    p.write("src/price.mjs", "export const total = (items, discount = 0) => items.reduce((sum, item) => sum + item.price, 0) * (1 - discount);\n");
+    p.write("src/price.test.mjs", 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { total } from "./price.mjs";\ntest("a discount lowers the total", () => assert.equal(total([{ price: 10 }, { price: 10 }], 0.1), 18));\n');
+    p.commit("feat: discount codes");
+    mkdirSync(join(p.dir, "node_modules"));
+    symlinkSync("../packages/gone", join(p.dir, "node_modules/gone"));
+  };
+  // A step that refuses to be handed files, as a second suite's runner or a linter would.
+  const strict = "process.exit(process.argv.length > 2 ? 1 : 0);\n";
+  for (const [scripts, expected] of [
+    [{ test: "node step.mjs && node --test && node step.mjs" }, /^JS\/TS: node step\.mjs && node --test src\/price\.test\.mjs$/m],
+    [{ test: "npm run test:unit && npm run test:db", "test:unit": "node --test", "test:db": "node step.mjs" }, /^JS\/TS: npm run test:unit -- src\/price\.test\.mjs$/m],
+    [{ test: "npm run test:all", "test:all": "node --test && node step.mjs" }, /^JS\/TS: node --test src\/price\.test\.mjs$/m],
+    [{ test: "node --test" }, /^JS\/TS: npm test -- src\/price\.test\.mjs$/m],
+  ]) {
+    const p = testedProject();
+    p.write("package.json", JSON.stringify({ name: "fixture", private: true, type: "module", scripts }));
+    p.write("step.mjs", strict);
+    p.commit("chore: scripts");
+    p.git("branch", "-f", "main", "HEAD");
+    change(p);
+    assert.match(p.script("scripts/checks/test-proof.mjs", ["--dry-run"]).stdout, expected);
+    const result = p.script("scripts/checks/test-proof.mjs");
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /Proven/);
+  }
+});

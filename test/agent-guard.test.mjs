@@ -121,6 +121,20 @@ test("guard requires /review, and /security-audit for risky paths, before a PR o
   markHead("security-audit");
   markProof();
   assert.equal(bash("gh pr create --fill"), "allow");
+
+  // The project's own list, kept out of the synced script.
+  const own = (riskyPaths) => {
+    mkdirSync(join(dir, ".claude"), { recursive: true });
+    writeFileSync(join(dir, ".claude/agent-guard.json"), JSON.stringify({ riskyPaths }));
+    git("add", ".");
+    git("commit", "-qm", "chore: risky paths");
+    markHead("review");
+    markProof();
+    return guard({ tool_name: "Bash", tool_input: { command: "gh pr create" } }).stdout;
+  };
+  assert.equal(own(["(^|/)billing/"]), "", "routes are not on this project's list");
+  assert.match(own(["(^|/)app\\.ts$"]), /needs \/security-audit/);
+  assert.match(own(["("]), /needs \/security-audit/, "a broken pattern keeps the default list");
 });
 
 test("guard judges git state in the worktree the command runs in, and logs to the shared git dir", () => {

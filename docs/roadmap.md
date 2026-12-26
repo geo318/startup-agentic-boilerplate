@@ -96,7 +96,8 @@ removed it.
       (9 skills found; the guard's three say what to do without the plugin).
 - [x] Rewrite the README around the gate, with two start paths: new project and existing
       codebase (PR #27).
-- [ ] Add our own catch numbers, a 30-second GIF and an example repo to the README.
+- [x] A short GIF in the README: a scripted session against the real plugin (`scripts/demo.mjs`).
+- [ ] Add our own catch numbers and an example repo to the README.
 - [x] Print a weekly catch summary from the guard log, with one ask for a star or feedback.
 - [x] Add a Windows CI job. It found real bugs, now fixed: the guard did not read Windows
       paths, `install` needed Developer Mode for its links, and `deps-audit`, `token-audit` and
@@ -131,7 +132,8 @@ leads, and stop adding features.
       (`npm test || true` counted as a pass; fixed) and one case we still lose (skipped tests).
 - [ ] Publish the comparison post built on those results.
 - [x] Stop on tests the session skipped, focused or deleted, the case the comparison showed
-      we lost (`weakened-tests`, reported once per finding).
+      we lost (`weakened-tests`, reported once per finding). Since then also on checks taken out of
+      a test that is still there.
 - [ ] Three free setup pilots on other people's existing codebases, written up as case studies.
 
 **Gate:** 400 stars, 30 outside users kept it, 3 pilots done.

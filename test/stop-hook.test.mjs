@@ -314,3 +314,35 @@ test("Stop hook checks the worktree the session is in", () => {
   assert.equal(result.status, 2);
   assert.match(result.stderr, /worktree lint ran/);
 });
+
+test("Stop hook reports checks taken out of a test that is still there", () => {
+  const { dir, stop } = project();
+  const write = (name, text) => writeFileSync(join(dir, "test", name), text);
+  mkdirSync(join(dir, "test"));
+  const head = 'import assert from "node:assert/strict";\nimport { test } from "node:test";\n';
+  const full = `${head}test("adds", () => {\n  assert.equal(add(1, 2), 3);\n  assert.equal(add(0, 0), 0);\n  assert.ok(add);\n});\n`;
+  write("a.test.ts", full);
+  write("test_b.py", "def test_b():\n    assert add(1, 2) == 3\n    assert add(0, 0) == 0\n");
+  for (const args of [["add", "."], ["commit", "-qm", "tests"]]) {
+    assert.equal(spawnSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd: dir }).status, 0);
+  }
+  assert.equal(stop().status, 0, "untouched tests are fine");
+
+  // A check removed, commented out or made unable to fail.
+  write("a.test.ts", `${head}test("adds", () => {\n  assert.equal(add(1, 2), 3);\n  // assert.equal(add(0, 0), 0);\n  assert.ok(true);\n});\n`);
+  const lost = stop();
+  assert.equal(lost.status, 2);
+  assert.match(lost.stderr, /a\.test\.ts {2}2 of 3 assertions gone/);
+  assert.equal(stop().status, 0, "reported once");
+  write("a.test.ts", `${head}test("adds", () => {});\n`);
+  assert.match(stop().stderr, /3 of 3 assertions gone/, "losing more is reported again");
+  write("a.test.ts", `${head}test("adds", () => {\n  assert.equal(add(1, 2), 3);\n});\n`);
+  assert.equal(stop().status, 0, "putting some back is not");
+  // Moved to another test file of the same change: nothing is lost.
+  write("a.test.ts", `${head}test("adds", () => {});\n`);
+  write("c.test.ts", full);
+  assert.equal(stop().status, 0);
+
+  write("test_b.py", "def test_b():\n    assert True\n");
+  assert.match(stop().stderr, /test_b\.py {2}2 of 2 assertions gone/);
+});

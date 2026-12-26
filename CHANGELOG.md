@@ -5,6 +5,29 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 
 ## Unreleased
 
+- **Checks taken out of a test are sent back.** `weakened-tests` (the Stop hook, project and
+  plugin) now counts the assertions in every changed test file, in any language: removing them,
+  commenting them out or swapping them for one that cannot fail (`expect(true).toBe(true)`,
+  `assert True`) is reported as "2 of 3 assertions gone". Checks that moved to another test file of
+  the same change are not lost, and each file is reported once unless it loses more. Replayed on
+  the last 380 commits of express, flask, hono and zod, it would have spoken up on 37 of the 600
+  commits that touch tests: mostly reverts, dropped features and removed duplicates, where one
+  sentence answers it. An assertion made looser in place is still not seen.
+- **`test-proof` handles chained test scripts.** With `"test": "vitest run && playwright test"` the
+  changed files reached only the last command. The chain is now cut after its first test runner,
+  keeping the steps before it, and followed through scripts that call scripts. `--command` still
+  runs exactly what it is given.
+- `test-proof` and `pin-check` no longer crash on a dangling link in `node_modules`, such as a
+  workspace package that was removed.
+- **`riskyPaths` in `.claude/agent-guard.json`** replaces the guard's list of paths that need
+  `/security-audit` before a PR, so the synced script stays unedited. A pattern that does not parse
+  keeps the default list.
+- **Fewer false alarms from the stale-context check:** `build-plan/` folders and skills installed by
+  the skills CLI (`skills-lock.json`) are not read as docs of this repository, and
+  `bun run --bun next` or `yarn run vitest` is the installed program, not a removed script.
+- The README shows the gate at work: a scripted session against the real plugin, recorded by
+  `scripts/demo.mjs`.
+
 - **Shell globs in zsh.** `AGENTS.md` (full and lean) tells agents to quote glob arguments or use
   `rg -g` / Grep: in zsh, the macOS default, an unquoted glob that matches nothing aborts the
   whole command with `no matches found`. To make room under the token budget, the `/recover` and

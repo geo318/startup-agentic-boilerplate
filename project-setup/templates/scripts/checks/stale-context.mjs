@@ -44,7 +44,7 @@ const SKIP_DIRS = new Set([
 // Docs that are not about this repository as it is now: records of the past, plans, and files
 // that are test data or templates for some other project.
 const NOT_ABOUT_NOW =
-  /(?:^|\/)(?:CHANGELOG|CHANGES|HISTORY|NEWS|RELEASES|release[-_]?notes|build-plan|progress-tracker|roadmap)\.[a-z]+$|(?:^|\/)(?:history|archive|specs|plans|adrs?|decisions|rfcs|templates?|fixtures?|__fixtures__|testdata|__snapshots__)\//i;
+  /(?:^|\/)(?:CHANGELOG|CHANGES|HISTORY|NEWS|RELEASES|release[-_]?notes|build-plan|progress-tracker|roadmap)\.[a-z]+$|(?:^|\/)(?:history|archive|specs|plans|build-plans?|adrs?|decisions|rfcs|templates?|fixtures?|__fixtures__|testdata|__snapshots__)\//i;
 // Markdown inside a test folder is test data, except the README that explains the tests.
 const TEST_DATA = /(?:^|\/)(?:tests?|__tests__)\/(?!(?:.*\/)?README\.[a-z]+$)/i;
 // A line that says itself that the thing is gone, or not to be made, names it on purpose: it
@@ -170,7 +170,8 @@ function scriptOf([manager, ...rest]) {
   const [first, second] = plain;
   const named = (name, bare) => (name && /^[\w:.-]+$/.test(name) ? { name, bare } : null);
   if (first === "run" || first === "run-script") {
-    return named(second, false);
+    // `bun run x` and `yarn run x` fall back to an installed program too.
+    return named(second, manager === "bun" || manager === "yarn");
   }
   if (first === "test" && manager !== "bun") {
     return { name: "test", bare: false };
@@ -237,6 +238,19 @@ function readDoc(root, file) {
       }
     });
   return { rel, file, references };
+}
+
+// Skills the skills CLI installed (skills-lock.json) describe their own upstream, not this
+// repository: the folders they live in, as a test of a doc's path.
+function vendoredSkills(root) {
+  let names = [];
+  try {
+    const lock = JSON.parse(readFileSync(join(root, "skills-lock.json"), "utf8"));
+    names = Object.keys(lock.skills ?? {});
+  } catch {
+    // No lock file, or not one we can read: nothing is vendored.
+  }
+  return (path) => names.some((name) => `/${path}`.includes(`/skills/${name}/`));
 }
 
 // A named path as this repository may hold it: from the root, or from the doc's own folder.
@@ -446,9 +460,10 @@ function printReport({ docs, references, told, broken, outdated }) {
 function main() {
   const options = parseArgs(process.argv.slice(2));
   const { root } = options;
+  const vendored = vendoredSkills(root);
   const docs = filesNamed(root, (name) => DOC_FILE.test(name))
     .map((file) => readDoc(root, file))
-    .filter((doc) => !NOT_ABOUT_NOW.test(doc.rel) && !TEST_DATA.test(doc.rel));
+    .filter(({ rel }) => !NOT_ABOUT_NOW.test(rel) && !TEST_DATA.test(rel) && !vendored(rel));
   const known = scriptsOf(root);
 
   // First pass: what is there. What is not is kept, to ask git about all of it at once.
