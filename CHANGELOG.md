@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.18 — 2026-12-26
 
 - **Checks taken out of a test are sent back.** `weakened-tests` (the Stop hook, project and
   plugin) now counts the assertions in every changed test file, in any language: removing them,
