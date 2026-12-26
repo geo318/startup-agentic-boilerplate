@@ -192,6 +192,31 @@ test("release notes and test data are skipped; .mdx, .mdc and .rst are read", ()
   );
 });
 
+test("a build-plan folder and skills the skills CLI installed are not about this repository now", () => {
+  const stale = "See `src/gone.ts`.\n";
+  const dir = repo({
+    "src/gone.ts": "export {};\n",
+    "docs/build-plan/m1.md": stale,
+    ".agents/skills/upstream/SKILL.md": stale,
+    ".agents/skills/own/SKILL.md": stale,
+    "skills-lock.json": JSON.stringify({ version: 1, skills: { upstream: { source: "someone/skills" } } }),
+  });
+  rmSync(join(dir, "src/gone.ts"));
+  commit(dir, "remove");
+  assert.deepEqual(json(dir).broken.map(({ doc }) => doc), [".agents/skills/own/SKILL.md"]);
+});
+
+test("`bun run --bun next` runs the installed program, not a removed script", () => {
+  const manifest = (scripts) => `${JSON.stringify({ name: "x", scripts, dependencies: { next: "1" } }, null, 2)}\n`;
+  const dir = repo({
+    "package.json": manifest({ next: "next dev", dev: "next dev" }),
+    "README.md": "Run `bun run --bun next` or `bun run dev`.\n",
+  });
+  write(dir, { "package.json": manifest({ start: "next start" }) });
+  commit(dir, "scripts");
+  assert.deepEqual(json(dir).broken.map(({ name }) => name), ["dev"]);
+});
+
 test("a program run through pnpm or yarn is not a package script", () => {
   const manifest = (scripts) => `${JSON.stringify({ name: "x", scripts, devDependencies: { vitest: "^3.0.0", "@biomejs/biome": "^2.0.0" } }, null, 2)}\n`;
   const dir = repo({

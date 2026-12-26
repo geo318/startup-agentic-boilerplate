@@ -20,6 +20,8 @@
 
 Coding agents are fast, but they work blind and they say "done" too early. They start every session from zero, guess where code goes, trust docs that went stale, and hand back work that never had a passing test run.
 
+![A scripted agent session: the agent deletes a failing check, says all tests pass, and agent-guard sends it back with the test file named; the agent restores the check and fixes the code](assets/demo.gif)
+
 This project fixes both halves with one setup:
 
 1. **True context.** A short `AGENTS.md` and a routed `context/` doc set tell the agent what the product is, where things go and what's next. `docs-check` fails the build when those docs drift from the code, so the agent never trusts a stale map.
@@ -29,8 +31,8 @@ This project fixes both halves with one setup:
 
 | Check | When it runs | What it catches |
 | --- | --- | --- |
-| **Stop hook** (Claude Code, Codex) | Every time the agent tries to hand back | Lint and typecheck failures on changed code, design drift in the files it touched, broken docs, no passing test run after the last code edit, and tests the change skipped, focused or deleted to get there. It reads the session transcript instead of trusting the agent's claim, and sends failures back with exit code 2 |
-| **Guard** (Claude Code, Codex; PreToolUse) | Before each tool call, MCP tools included | `--no-verify`, credentials pasted into edits, reads of real `.env` files, hand-written review marks. Asks at every one-way door: publish, deploy, merge, delete data, send, pay, a push to the default branch or a force push. Your own rules go in `.claude/agent-guard.json` |
+| **Stop hook** (Claude Code, Codex) | Every time the agent tries to hand back | Lint and typecheck failures on changed code, design drift in the files it touched, broken docs, no passing test run after the last code edit, and tests the change skipped, focused, deleted or emptied of checks to get there. It reads the session transcript instead of trusting the agent's claim, and sends failures back with exit code 2 |
+| **Guard** (Claude Code, Codex; PreToolUse) | Before each tool call, MCP tools included | `--no-verify`, credentials pasted into edits, reads of real `.env` files, hand-written review marks. Asks at every one-way door: publish, deploy, merge, delete data, send, pay, a push to the default branch or a force push. Your own rules, and the paths that need a security audit, go in `.claude/agent-guard.json` |
 | **Test proof** | Before a PR, and in CI | Tests that pass with or without the change. It reruns the changed tests with the branch's source changes taken out, and at least one has to fail |
 | **Pre-PR gate** | Before `gh pr create` | Opening a PR without a fresh review recorded on the exact commit, the test proof, a passing `/verify` run on UI changes, or `/security-audit` when the diff touches routes, auth, migrations, uploads or webhooks. The review runs as a subagent that never saw the building conversation, and the agent that built the change cannot record it |
 | **Design drift** (`design-check.mjs`) | Stop hook (changed files), pre-push, CI | A design that got worse: a file over 500 lines that grew or a new one that crossed it, a route over 200 (SRP); a list of statuses, roles or kinds written out in a second file, such as a union and a SQL check (DRY); one property branched on with literals all over a file (open/closed); a class-implemented interface with one implementation outside a port (YAGNI); a route building a repository, plus any pattern you ban per path (BLL/DAL). Today's findings are recorded in a baseline that only goes down; in CI, a baseline entry added since the base fails unless the developer wrote why |
@@ -285,6 +287,7 @@ install.sh              install from a clone (--link for live edits)
 ```
 
 - **Test:** `node --test 'test/*.test.mjs'`
+- **README demo:** `node scripts/demo.mjs` plays the scripted session against the real plugin and records `assets/demo.gif`; rerun it when the hook's wording changes (`--print` shows the session only)
 - **Try a template change:** render with `node project-setup/scripts/scaffold.mjs --answers a.json --target /tmp/x`, stand in for the agent's prose with `grep -rl --null '<!-- FILL:' /tmp/x | xargs -0 perl -0pi -e 's/<!-- FILL:.*?-->/Fixture./gs'`, then run `node /tmp/x/scripts/checks/docs-check.mjs --root /tmp/x`
 - **Token audit:** `node project-setup/scripts/token-audit.mjs --target <repo> --harness claude|codex|all`
 - **Release:** merge to `main`, then on an up-to-date `main` commit a `CHANGELOG.md` entry, then run `npm version patch && git push --follow-tags` (the `version` script regenerates the plugin manifests so they carry the new version). CI publishes the tag only if its commit is on `main`. Then publish a GitHub Release for the tag with the changelog entry as its notes.

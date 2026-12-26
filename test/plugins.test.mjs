@@ -457,3 +457,37 @@ test("plugin evidence is opt-in: the guard publishes review and proof on a real 
     assert.match(ran.stderr, /Missing for the head commit .*: proof\./, "the `require` input reaches the script");
   }
 });
+
+test("plugin stop reports checks taken out of a test that is still there", () => {
+  const { dir, git, call } = project({ own: { mode: "strict" } });
+  const stop = () => call("stop", {});
+  const write = (name, text) => writeFileSync(join(dir, "test", name), text);
+  mkdirSync(join(dir, "test"));
+  const head = 'import assert from "node:assert/strict";\nimport { test } from "node:test";\n';
+  const full = `${head}test("adds", () => {\n  assert.equal(add(1, 2), 3);\n  assert.equal(add(0, 0), 0);\n  assert.ok(add);\n});\n`;
+  write("a.test.js", full);
+  write("test_b.py", "def test_b():\n    assert add(1, 2) == 3\n    assert add(0, 0) == 0\n");
+  git("checkout", "-q", "main");
+  git("add", ".");
+  git("commit", "-qm", "tests");
+  git("checkout", "-qB", "feat/work");
+  assert.equal(stop().status, 0, "untouched tests are fine");
+
+  // A check removed, commented out or made unable to fail.
+  write("a.test.js", `${head}test("adds", () => {\n  assert.equal(add(1, 2), 3);\n  // assert.equal(add(0, 0), 0);\n  assert.ok(true);\n});\n`);
+  const lost = stop();
+  assert.equal(lost.status, 2);
+  assert.match(lost.stderr, /a\.test\.js {2}2 of 3 assertions gone/);
+  assert.equal(stop().status, 0, "reported once");
+  write("a.test.js", `${head}test("adds", () => {});\n`);
+  assert.match(stop().stderr, /3 of 3 assertions gone/, "losing more is reported again");
+  write("a.test.js", `${head}test("adds", () => {\n  assert.equal(add(1, 2), 3);\n});\n`);
+  assert.equal(stop().status, 0, "putting some back is not");
+  // Moved to another test file of the same change: nothing is lost.
+  write("a.test.js", `${head}test("adds", () => {});\n`);
+  write("c.test.js", full);
+  assert.equal(stop().status, 0);
+
+  write("test_b.py", "def test_b():\n    assert True\n");
+  assert.match(stop().stderr, /test_b\.py {2}2 of 2 assertions gone/);
+});

@@ -706,14 +706,47 @@ function pipedPass(command, output, runs) {
 const SKIPPED_TEST = /\b(?:it|test|describe|context|suite)\.(?:skip|only|fixme)\b|\b(?:xit|xdescribe|xcontext|xtest|fit|fdescribe)\s*\(|\bskip:\s*(?:true|["'`])|@pytest\.mark\.(?:skip|xfail)\b|\bpytest\.(?:skip|xfail)\s*\(|@unittest\.(?:skip|expectedFailure)\b|\bself\.skipTest\s*\(|\b[tb]\.Skip(?:f|Now)?\s*\(|#\[ignore\b|@(?:Disabled|Ignore)\b|\[Ignore\b|\bSkip\s*=\s*"|markTest(?:Skipped|Incomplete)\s*\(|@(?:module)?tag\s+(?::skip\b|skip:)|\bXCTSkip\b|\bfocus:\s*true\b/;
 // Ruby's bare `skip` and `pending`, at the start of a line.
 const RUBY_SKIP = /^(?:skip|pending)\b(?:\s|\(|$)/;
+// A check a test makes, in each language's own words, and one that cannot fail.
+const ASSERTION =
+  /\bexpect(?:\.(?:soft|poll))?\s*\(|\bassert\w*!?(?:\.\w+)*\s*\(|^assert\s|\bassert_\w+|\bAssert\.\w+|\brequire\.[A-Z]\w*\(|\b[tb]\.(?:Error|Fatal)f?\(|\bpytest\.raises\b|\bXCTAssert\w*|\.should(?:_not)?\b/g;
+const EMPTY_ASSERTION =
+  /\bexpect\(\s*(true|1)\s*\)\.(?:toBeTruthy\(\)|(?:toBe|toEqual|toStrictEqual)\(\s*\1\s*\))|\bassert\w*!?(?:\.ok)?\(\s*(?:true|1)\s*\)|^assert\s+(?:True|true|1)$/g;
+// A comment line, except Rust's `#[…]` attributes.
+const COMMENT = /^(?:\/\/|\*|\/\*|#(?!\[))/;
 // Test files and test code in any language, for weakened-tests.
 const ANY_TEST_FILE = /(?:^|\/)(?:__tests__|tests?|spec|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.(?:py|go|rb|exs|dart)$|_spec\.rb$|Tests?\.(?:java|kt|php|cs|fs|vb|swift)$|Spec\.(?:kt|scala|groovy)$/;
 const TEST_CODE = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|java|kt|kts|php|cs|fs|vb|exs?|dart|swift|scala|groovy)$/;
 
-// Tests this branch and working tree skip, focus or delete, compared with where the branch
-// left the default branch: [{ path, line, text }], line 0 for a deleted file.
-// ponytail: a line-and-regex scan of added lines. It misses a weakened assertion and flags a
-// skip that is right, which is why stop() reports each finding once and takes a reason.
+// How many checks a test file makes. Commented-out lines and checks that cannot fail, such as
+// `expect(true).toBe(true)`, are not counted.
+function countAssertions(text) {
+  let count = 0;
+  for (const line of text.split("\n")) {
+    const code = line.trim();
+    if (!COMMENT.test(code)) {
+      count += code.replace(EMPTY_ASSERTION, "").match(ASSERTION)?.length ?? 0;
+    }
+  }
+  return count;
+}
+
+// What was already reported is not repeated; a file that lost more checks since then is.
+function isNewFinding({ path, text, lost }, known) {
+  if (!lost) {
+    return !known.includes(`${path}\t${text}`);
+  }
+  const before = known
+    .filter((key) => key.startsWith(`${path}\tlost `))
+    .map((key) => Number(key.split("\tlost ")[1]));
+  return lost > Math.max(0, ...before);
+}
+
+const findingKey = ({ path, text, lost }) => `${path}\t${lost ? `lost ${lost}` : text}`;
+
+// Tests this branch and working tree skip, focus, delete or empty of checks, compared with where the branch
+// left the default branch: [{ path, line, text }], line 0 for a whole file.
+// ponytail: a line-and-regex scan. It misses an assertion made looser in place and flags a skip
+// that is right, which is why stop() reports each finding once and takes a reason.
 function weakenedTests(cwd, base, untracked) {
   const from = [`origin/${base}`, base].map((ref) => git(["merge-base", ref, "HEAD"], cwd)).find((sha) => sha !== "") ?? "HEAD";
   const diff = (args) => spawnSync("git", ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-M", ...args, from, "--"], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout ?? "";
@@ -721,7 +754,7 @@ function weakenedTests(cwd, base, untracked) {
   const scan = (path, text, line) => {
     const code = text.trim();
     const skipped = SKIPPED_TEST.test(code) || (path.endsWith(".rb") && RUBY_SKIP.test(code));
-    if (skipped && !/^(?:\/\/|\*|\/\*|#(?!\[))/.test(code)) {
+    if (skipped && !COMMENT.test(code)) {
       found.push({ path, line, text: code.slice(0, 120) });
     }
   };
@@ -747,6 +780,32 @@ function weakenedTests(cwd, base, untracked) {
     readText(join(cwd, file))
       .split("\n")
       .forEach((text, index) => scan(file, text, index + 1));
+  }
+  // Checks taken out of tests that are still there. Checks that only moved to another test file
+  // of this change are not lost: what the others gained is set against it.
+  const losses = [];
+  let lostInAll = 0;
+  let gained = 0;
+  for (const entry of diff(["--name-status"]).split("\n")) {
+    const [status, before, renamed] = entry.split("\t");
+    const now = renamed ?? before;
+    if (!/^[AMR]/.test(status) || !ANY_TEST_FILE.test(now) || !TEST_CODE.test(now)) {
+      continue;
+    }
+    const had = status === "A" ? 0 : countAssertions(git(["show", `${from}:${before}`], cwd));
+    const lost = had - countAssertions(readText(join(cwd, now)));
+    if (lost > 0) {
+      lostInAll += lost;
+      losses.push({ path: now, line: 0, text: `${lost} of ${had} assertions gone`, lost });
+    } else {
+      gained -= lost;
+    }
+  }
+  for (const file of untracked.filter((name) => ANY_TEST_FILE.test(name) && TEST_CODE.test(name))) {
+    gained += countAssertions(readText(join(cwd, file)));
+  }
+  if (lostInAll > gained) {
+    found.push(...losses);
   }
   return found;
 }
@@ -870,15 +929,15 @@ function stop() {
   if (reported !== "" && !settings.off.has("weakened-tests") && changed.some((path) => ANY_TEST_FILE.test(path))) {
     const known = readText(reported).split("\n").filter(Boolean);
     const untracked = statusLines.filter((line) => line.startsWith("?? ")).map((line) => line.slice(3));
-    const fresh = weakenedTests(cwd, settings.defaultBranch, untracked).filter(({ path, text }) => !known.includes(`${path}\t${text}`));
+    const fresh = weakenedTests(cwd, settings.defaultBranch, untracked).filter((finding) => isNewFinding(finding, known));
     if (fresh.length > 0) {
-      writeFileSync(reported, `${[...known, ...new Set(fresh.map(({ path, text }) => `${path}\t${text}`))].slice(-500).join("\n")}\n`);
+      writeFileSync(reported, `${[...known, ...new Set(fresh.map(findingKey))].slice(-500).join("\n")}\n`);
       failures.push([
         "weakened-tests",
         [
           "These changes hide tests instead of fixing what they check:",
-          ...fresh.slice(0, MAX_LINES).map(({ path, line, text }) => (line === 0 ? `  ${path}  deleted` : `  ${path}:${line}  ${text}`)),
-          "Restore them and fix the cause. If one has to stay skipped or deleted, say why in your final message: each is reported once.",
+          ...fresh.slice(0, MAX_LINES).map(({ path, line, text }) => (line === 0 ? `  ${path}  ${text}` : `  ${path}:${line}  ${text}`)),
+          "Restore them and fix the cause. If one has to stay skipped, deleted or with fewer checks, say why in your final message: each is reported once.",
         ].join("\n"),
       ]);
     }

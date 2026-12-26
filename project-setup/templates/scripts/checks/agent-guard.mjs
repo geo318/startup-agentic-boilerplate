@@ -28,7 +28,8 @@
 //   { "mode": "strict",
 //     "rules": [{ "name": "no-prod-db", "command": "--db-url\\s+\\S*prod", "decision": "deny",
 //                 "reason": "Never touch the production database from a session." }],
-//     "off": ["one-way-delete"] }
+//     "off": ["one-way-delete"]{{#if GITHUB}}{{#unless LEAN}},
+//     "riskyPaths": ["(^|/)(billing|auth)/"]{{/unless}}{{/if}} }
 //
 // A rule matches "command" (a Bash command), "path" (a file an edit writes) or "tool" (a tool
 // name, MCP tools included) as a regular expression. A correction that keeps coming back belongs
@@ -50,7 +51,8 @@ const DEFAULT_MODE = "{{#if ADOPT}}observe{{else}}strict{{/if}}";
 const DEFAULT_BRANCH = "{{DEFAULT_BRANCH}}";
 {{#if GITHUB}}
 {{#unless LEAN}}
-// A branch touching these paths also needs /security-audit before a PR. Edit for this project.
+// A branch touching these paths also needs /security-audit before a PR. "riskyPaths" in
+// .claude/agent-guard.json replaces this list, so this file stays as the sync wrote it.
 const RISKY_PATHS = /(^|\/)(routes?|api|auth|middleware|migrations?|uploads?|webhooks?)(\/|\.)/;
 // A branch that changes only these needs no review gate (the docs-audit routine opens such PRs).
 const DOC_FILE = /\.(?:md|mdx|txt)$/i;
@@ -471,6 +473,20 @@ function publishEvidence(cwd, remote) {
   );
 }
 
+// The project's own risky paths, or the default when it names none. A pattern that does not
+// parse falls back to the default too: a typo must not switch the audit off.
+function riskyPaths(cwd) {
+  const own = readConfig(cwd).riskyPaths;
+  if (!Array.isArray(own) || own.length === 0) {
+    return [RISKY_PATHS];
+  }
+  try {
+    return own.map((pattern) => new RegExp(pattern));
+  } catch {
+    return [RISKY_PATHS];
+  }
+}
+
 function missingReviews(cwd) {
   // No base to compare with: judge it as a code change.
   const changed = branchChanges(cwd) ?? [""];
@@ -480,10 +496,15 @@ function missingReviews(cwd) {
   const head = git(["rev-parse", "HEAD"], cwd);
   const marked = (name) => readText(gitPath(`agent-${name}`, cwd)).trim() === head;
   const missing = [];
+  const risky = riskyPaths(cwd);
   if (!CODEX && !marked("review")) {
     missing.push("/review");
   }
-  if (!CODEX && changed.some((path) => RISKY_PATHS.test(path)) && !marked("security-audit")) {
+  if (
+    !CODEX &&
+    changed.some((path) => risky.some((pattern) => pattern.test(path))) &&
+    !marked("security-audit")
+  ) {
     missing.push("/security-audit");
   }
   if (changed.some((path) => CODE_FILE.test(path)) && !marked("proof")) {

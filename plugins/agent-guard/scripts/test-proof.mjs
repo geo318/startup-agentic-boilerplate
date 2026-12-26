@@ -207,7 +207,13 @@ const RUNNERS = [
     test: /(?:^|\/)(?:__tests__|tests?|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/,
     support: /$^/,
     markers: [],
-    command: (_root, _project, files) => testCommand(files),
+    command: (root, _project, files) => testCommand(files, root),
+    // A runner taken out of a chained script is found as it is inside the script.
+    env: (cwd, _root, _project, inherited) => {
+      const name = Object.keys(inherited).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+      const bin = join(cwd, "node_modules", ".bin");
+      return { [name]: [bin, inherited[name]].filter(Boolean).join(WINDOWS ? ";" : ":") };
+    },
   },
 ];
 
@@ -234,12 +240,72 @@ function list(files) {
   return files.map(quote).join(" ");
 }
 
-function testCommand(files) {
+// Commands that run tests themselves, after `NODE_ENV=test`, `cross-env`, `npx` and the like.
+const WRAPPERS =
+  /^(?:(?:\w+=\S*|cross-env|dotenv|--|npx|bunx|(?:pnpm|yarn|npm) (?:exec|dlx)|c8|nyc)\s+)+/;
+const TEST_RUNNER =
+  /^(?:vitest|jest|mocha|ava|tap|tape|jasmine|playwright test|cypress run|bun test|(?:node|tsx|bun)\s(?:.*\s)?--test)\b/;
+const SCRIPT_CALL = /^(npm|pnpm|yarn|bun)\s+(run\s+)?([\w:.-]+)(?:\s+--)?$/;
+
+// The package script a command runs, or null. `bun test` is bun's own runner, not a script.
+function scriptCall(command, scripts) {
+  const [, manager, run, name] = SCRIPT_CALL.exec(command.trim()) ?? [];
+  return name && scripts[name] && (run || manager !== "bun") ? { manager, name } : null;
+}
+
+// Arguments given to `"test": "vitest run && playwright test"` reach only the last command. Cuts
+// such a chain after its first test runner, keeping the steps before it (a build), so the files
+// go to that runner. Null when there is no chain, or no runner this knows.
+function unchain(command, scripts, seen = []) {
+  const call = scriptCall(command, scripts);
+  if (!call || seen.includes(call.name)) {
+    return null;
+  }
+  const steps = scripts[call.name].split(/\s*&&\s*/);
+  for (const [index, step] of steps.entries()) {
+    const inner = unchain(step, scripts, [...seen, call.name]);
+    const nested = scriptCall(step, scripts);
+    const runs =
+      TEST_RUNNER.test(step.replace(WRAPPERS, "")) ||
+      (nested && TEST_RUNNER.test(scripts[nested.name].replace(WRAPPERS, "")));
+    if (!inner && !runs) {
+      continue;
+    }
+    if (!inner && steps.length === 1) {
+      return null;
+    }
+    const last = inner ?? `${step}${nested?.manager === "npm" ? " --" : ""}`;
+    // The script is no longer called by name, so its `pre` script has to be.
+    const pre = `pre${call.name}`;
+    const before = scripts[pre] ? [`${call.manager} run ${pre}`] : [];
+    return [...before, ...steps.slice(0, index), last].join(" && ");
+  }
+  return null;
+}
+
+// As committed: the command runs in a worktree of HEAD, where uncommitted edits are not.
+function packageScripts(root) {
+  try {
+    return JSON.parse(git(["show", "HEAD:package.json"], root)).scripts ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function testCommand(files, root = null) {
   const custom = argument("--command") ?? argument("--js-command");
   if (!custom && TEST === "") {
     fail(
       'No test command for the JS/TS tests: add a "test" script to package.json, or pass --js-command "<command with {files}>".',
     );
+  }
+  // An explicit --command is run as given.
+  const chained =
+    root === null
+      ? null
+      : unchain((custom ?? TEST).replace(/\s*\{files\}\s*$/, ""), packageScripts(root));
+  if (chained) {
+    return `${chained} ${list(files)}`;
   }
   if (custom) {
     return custom.includes("{files}")
@@ -357,6 +423,10 @@ function linkModules(from, to, root, worktree) {
     }
     let target = source;
     if (entry.isSymbolicLink()) {
+      if (!existsSync(source)) {
+        // A dangling link, such as a workspace package that was removed: nothing to link.
+        continue;
+      }
       const real = realpathSync(source);
       if (real.startsWith(`${root}${sep}`) && !real.includes(`${sep}node_modules${sep}`)) {
         target = join(worktree, relative(root, real));
