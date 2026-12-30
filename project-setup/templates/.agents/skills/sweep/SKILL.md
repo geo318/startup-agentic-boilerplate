@@ -1,6 +1,6 @@
 ---
 name: sweep
-description: Clean up leftover project processes, stale local caches, and unused Git worktrees. Use when asked to sweep or reclaim local disk space, or when diagnosing abandoned development resources.
+description: Clean up leftover project processes, stale local caches, unused Git worktrees, and merged or stale branches. Use when asked to sweep or reclaim local disk space, or when diagnosing abandoned development resources.
 ---
 
 # Sweep
@@ -58,6 +58,25 @@ pruning require a separate explicit request. Report that cleared caches rebuild 
 5. Recheck status and activity, then use `git worktree remove <exact-path>` without `--force`.
    Leave local branches intact unless branch deletion was also requested. Report failed removals;
    never bypass Git's refusal with recursive deletion.
+
+## Stale branches
+
+Runs when branch cleanup is requested ("sweep branches"); deleting remote branches also needs that
+request to say remote. A plain sweep only reports candidates.
+
+1. `git fetch --prune <remote>`; if it fails, skip: freshness is unverified. Never touch the
+   default branch, the current branch, or a branch checked out in any worktree (`git worktree list`).
+2. Merged, by one of: tip is an ancestor of the remote default branch
+   (`git merge-base --is-ancestor`); or the host's PR for that head branch is MERGED **and its final
+   head SHA equals the branch tip** (squash and rebase merges leave the tip outside the default
+   branch, so ancestry alone misses them; list PRs once, e.g. `gh pr list --state all --json
+   headRefName,state,headRefOid`). No open PR may exist for the name. If the tip differs from the
+   PR head, commits were pushed after the PR: keep it.
+3. Delete only branches that pass step 2. Local: `git branch -D` (squash merges are not ancestors,
+   so `-d` refuses). Remote: `git push <remote> --delete <names>`, then `git fetch --prune`.
+4. Keep and report, with the reason: open PR; closed without merging; no PR and not an ancestor;
+   upstream gone but merge unverified; tip differs from the merged PR head; in a worktree. A
+   closed PR or a missing upstream alone is not proof of merged.
 
 ## Report
 

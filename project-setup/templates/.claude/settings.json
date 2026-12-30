@@ -94,11 +94,22 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Edit|Write|mcp__.*",
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
         "hooks": [
           {
             "type": "command",
             "command": "{{RUNTIME}} \"$CLAUDE_PROJECT_DIR/scripts/checks/agent-guard.mjs\""
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "{{RUNTIME}} \"$CLAUDE_PROJECT_DIR/scripts/checks/preserve-work.mjs\" --stop"
           }
         ]
       }

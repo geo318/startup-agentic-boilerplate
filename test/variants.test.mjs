@@ -536,3 +536,66 @@ test("REVIEW.md has no Markdown links and gains checks only for enabled flags", 
   }
   assert.match(plain, /at most five Nits/);
 });
+
+test("Git protects staged work with both agent clients disabled and binds approval to one tree", () => {
+  const { t, r } = render({ flags: { CLAUDE_CODE: false, CODEX: false } });
+  assert.equal(r.status, 0, r.stderr);
+  const runGit = (...args) => spawnSync("git", [
+    "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args,
+  ], { cwd: t, encoding: "utf8" });
+  const git = (...args) => {
+    const result = runGit(...args);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  const commit = ["commit", "-qm", "fix(core): exercise guard"];
+  git("init", "-q", "-b", "main");
+  const installed = spawnSync(process.execPath, ["scripts/git/conventions.mjs", "install-hooks"], { cwd: t });
+  assert.equal(installed.status, 0);
+  const source = join(t, "feature.js");
+  const testFile = join(t, "feature.test.js");
+  const original = "feature();\n".repeat(30);
+  writeFileSync(source, original);
+  writeFileSync(testFile, "test('feature', () => expect(feature()).toBe(1));\n");
+  git("add", "feature.js", "feature.test.js");
+  git(...commit);
+  writeFileSync(source, "stub();\n");
+  git("add", "feature.js");
+  writeFileSync(source, original);
+  assert.match(runGit(...commit).stderr, /feature.js.*lost 29 of 30/);
+  git("add", "feature.js");
+  writeFileSync(testFile, "test('feature', () => {});\n");
+  git("add", "feature.test.js");
+  assert.match(runGit(...commit).stderr, /removes test assertions/);
+  const approved = () => ["-c", "agentguard.approvedTree=" + git("write-tree"), ...commit];
+  const stale = approved();
+  git("rm", "feature.js");
+  const rejected = runGit(...stale);
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr, /deleted "feature.js"/);
+  git(...approved());
+  writeFileSync(testFile, "test('feature', () => expect(feature()).toBe(2));\n");
+  git("add", "feature.test.js");
+  git(...commit);
+
+  const shared = "// unchanged fixture line\n".repeat(25);
+  const assertion = "test('feature', () => expect(feature()).toBe(2));\n";
+  writeFileSync(testFile, shared + assertion);
+  git("add", "feature.test.js", ".githooks/pre-commit");
+  git(...commit);
+  git("mv", "feature.test.js", "moved test.test.js");
+  git(...commit); // unchanged test renamed
+  git("mv", "moved test.test.js", "moved again.js");
+  writeFileSync(join(t, "moved again.js"), shared + "test.skip('feature', () => {});\n");
+  git("add", "moved again.js");
+  assert.match(git("diff", "--cached", "-M", "--name-status"), /^R\d+/);
+  assert.match(runGit(...commit).stderr, /moved again.js.*skips or focuses tests/);
+  writeFileSync(join(t, "moved again.js"), shared + "test('feature', () => {});\n");
+  git("add", "moved again.js");
+  assert.match(runGit(...commit).stderr, /moved again.js.*removes test assertions/);
+  git("mv", ".githooks/pre-commit", "old-hook");
+  // Exercise the script directly because the renamed Git hook is no longer executable by Git.
+  const check = spawnSync(process.execPath, ["scripts/checks/preserve-work.mjs", "--staged"], { cwd: t, encoding: "utf8" });
+  assert.equal(check.status, 1);
+  assert.match(check.stderr, /changed safeguards.*old-hook/);
+});

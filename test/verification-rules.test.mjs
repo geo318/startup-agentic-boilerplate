@@ -65,7 +65,7 @@ test("one-way doors always ask, in strict and in observe mode", () => {
       ["rm -rf src/legacy", "ask"],
       ["rm -rf node_modules dist .next", "allow"],
       ["rm -rf /tmp/scratch", "allow"],
-      ["rm notes.txt", "allow"],
+      ["rm notes.txt", "ask"],
       ['psql "$DATABASE_URL" -c "DROP TABLE users"', "ask"],
       ['psql -c "select * from users"', "allow"],
       ["npx prisma migrate reset --force", "ask"],
