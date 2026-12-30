@@ -47,6 +47,14 @@ its own files (a PDF preview).
   still prerendered. Then load the area in a browser and watch the console. If no browser run
   was possible, say so in the pull request and keep `do-not-merge` on.
 
+## Proxies and public actions
+
+- Build a proxy's upstream URL from a parsed base: set `pathname` from the encoded segments and
+  copy `search`. Refuse the request when the result's origin is not the base's, before any
+  credential is attached. Test `//host`, `http:/host` and a backslash segment.
+- Put a public route's limit in the service, so every transport that reaches it is covered, and
+  reuse the limiter the project already has.
+
 ## Exposed surface
 
 Serve interactive API docs in development only. They load third-party scripts on the same origin
