@@ -21,7 +21,8 @@ Hooks for Claude Code that check what a coding agent runs and what it calls done
 | `gh pr create` on a code change without a fresh review and the test proof for `HEAD` | deny |
 | A force push | ask |
 | A push to the default branch | ask |
-| One-way doors: package publish, deploys and infra applies, `gh pr merge`, recursive deletes outside build folders, dropping or resetting a data store, deleting a remote branch, sending mail or chat messages, payment APIs | ask |
+| One-way doors: package publish, deploys and infra applies, `gh pr merge`, file and directory deletes outside disposable build output, dropping or resetting a data store, deleting a remote branch, sending mail or chat messages, payment APIs | ask |
+| Destructive Git commands, edits to hook settings, removed blocks and lost assertions (`preserve-work`) | ask |
 | MCP tools that send, delete, publish, merge or pay (`send_message`, `trash_file`, …) | ask |
 
 **Before a PR** a fresh reviewer and the tests have to agree the change is done:
@@ -60,6 +61,8 @@ turns that off. A tree that is unchanged since the last green run is skipped.
 Commands come from `package.json` scripts (`lint`, `typecheck`, `test`, `test:changed`) with the
 package manager picked from the lockfile. A project without those scripts gets only the checks
 it has.
+
+The first guarded tool call records the tracked working tree in Git without changing the stash list. Stop compares it with current files, including committed changes. Deleted or emptied files and net reductions of at least 20 lines and half the file prompt review. SubagentStop checks each worker against its own starting point. The guard never restores files automatically. It cannot attribute concurrent edits, catch every shell script or judge whether a feature still works.
 
 ## Modes
 

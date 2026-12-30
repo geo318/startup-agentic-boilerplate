@@ -220,11 +220,16 @@ test("old versions in Bun's store go, and everything still linked stays", () => 
   link("node_modules/next", "next@16.5.3+a/node_modules/p");
   link("node_modules/.bun/next@16.5.3+a/node_modules/@x/dep", "@x+dep@1.0.0/node_modules/p");
   link("node_modules/.bun/next@16.3.3+b/node_modules/only-old", "only-old@1.0.0/node_modules/p");
-  link("apps/web/node_modules/ws", "ws@8.0.0/node_modules/p");
+  link("a/b/c/d/e/f/g/node_modules/ws", "ws@8.0.0/node_modules/p");
   sweep(repo);
   assert.ok(existsSync(join(store, "next@16.3.3+b")), "folders from the last hour stay");
   const later = join(mkdtempSync(join(tmpdir(), "later-")), "sweep.mjs");
   writeFileSync(later, readFileSync(script, "utf8").replaceAll("Date.now()", "(Date.now() + 7_200_000)"));
+  const tree = join(repo, ".worktrees/linked");
+  git(repo, "worktree", "add", "-q", tree);
+  symlinkSync(join(repo, "node_modules"), join(tree, "node_modules"));
+  spawnSync(process.execPath, [later, "--apply"], { cwd: tree });
+  assert.equal(readdirSync(store).length, 5, "a linked node_modules is another checkout's");
   const r = spawnSync(process.execPath, [later, "--apply"], { cwd: repo, encoding: "utf8" });
   assert.match(r.stdout, /deleted 2 old package versions/);
   assert.deepEqual(readdirSync(store).sort(), ["@x+dep@1.0.0", "next@16.5.3+a", "ws@8.0.0"]);

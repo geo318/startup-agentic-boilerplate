@@ -4,7 +4,7 @@
     "env.example": ".env.example"
   },
   "pieces": {
-    "agent-guard": ["scripts/checks/agent-guard.mjs", "scripts/checks/agent-stop.mjs", ".claude/settings.json", ".codex/hooks.json"],
+    "agent-guard": [".githooks/pre-commit", "scripts/checks/preserve-work.mjs", "scripts/checks/agent-guard.mjs", "scripts/checks/agent-stop.mjs", ".claude/settings.json", ".codex/hooks.json"],
     "test-proof": ["scripts/checks/test-proof.mjs", "scripts/checks/pin-check.mjs", ".agents/skills/pin"],
     "evidence": ["scripts/checks/evidence.mjs", ".github/workflows/evidence.yml"],
     "merge-gate": [".github/workflows/merge-gate.yml"],

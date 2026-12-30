@@ -6,15 +6,31 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 ## Unreleased
 
 - **Idle worktrees no longer keep their dependencies.** Every worktree installs its own
-  dependencies and builds, and nothing removed them. A new `scripts/git/sweep.mjs --auto`, run by the `prepare` script,
-  deletes `node_modules`, `.venv`, `.next`, `.turbo` and `Pods` from worktrees untouched for 24
-  hours on every install, in the background. Code, `.env` files, branches and uncommitted work
-  stay; locked worktrees and ones with a process inside are skipped. In the primary checkout only
-  a `.next` untouched for 72 hours goes. With Bun it also deletes package versions nothing links to
-  from `node_modules/.bun`; Bun keeps every old one, which had grown one project to 27 GB. It was not yet run on a Mac outside its tests. Without `--apply` it only
-  lists. `/sweep` and `delivery.md` explain it, and new Turborepo setups limit the task cache.
-  Existing projects: after `sync`, add `&& <runtime> scripts/git/sweep.mjs --auto` to `prepare`,
+  dependencies and builds, and nothing removed them. A new `scripts/git/sweep.mjs --auto`, run in
+  the background by the `prepare` script, deletes `node_modules`, `.venv`, `.next`, `.turbo` and
+  `Pods` from worktrees untouched for 24 hours, and a `.next` untouched for 72 hours from the
+  primary checkout. Code, `.env` files, branches and uncommitted work stay; locked worktrees and
+  ones with a process inside are skipped. Without `--apply` it only lists.
+- **Old packages leave Bun's store.** Bun keeps every old version in `node_modules/.bun`, which had
+  grown one project to 27 GB. The same script deletes the ones nothing links to.
+- **New Turborepo setups limit the local task cache**, which otherwise only grows.
+- Existing projects: after `sync`, add `&& <runtime> scripts/git/sweep.mjs --auto` to `prepare`,
   and `"cacheMaxAge": "7d"`, `"cacheMaxSize": "2GB"` to `turbo.json` (Turborepo 2.11 or later).
+
+## 0.1.19 — 2026-12-31
+
+- **Protect existing work.** Claude Code asks before common destructive commands and edits.
+  Codex denies those calls for a person to handle. At Stop, the guard compares tracked files
+  with their state at the first guarded call, including changes committed during the session.
+  Claude Code also checks each subagent against its own starting point.
+- **Check staged changes in Git.** The new pre-commit hook flags deleted files, large reductions,
+  weakened tests and changes to safeguards, including changes made during a rename. Approval
+  applies only to the reviewed staged tree. This check works with any editor or agent. If you
+  manage your own hooks, add `node scripts/checks/preserve-work.mjs --staged` to pre-commit.
+- **Review security findings against the source.** The security audit skill checks delegated
+  findings, reports gaps and avoids database-backed tests when settings can reach production.
+- **Clean up merged branches on request.** A plain `/sweep` only reports candidates. Branch
+  cleanup verifies merge status and keeps branches with open PRs or active worktrees.
 
 ## 0.1.18 — 2026-12-26
 

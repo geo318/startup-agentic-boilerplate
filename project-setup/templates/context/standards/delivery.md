@@ -43,6 +43,10 @@ in CI on every PR{{/if}}.
   colon marks a breaking change, explained in the body.
 - Check before pushing: `{{RUNTIME}} scripts/git/conventions.mjs current`.
 
+When the pre-commit guard flags a deletion, a large reduction, weaker tests or a change to
+the hooks, inspect `git diff --cached`. Preserve unrelated edits. Leave approval of intentional
+removals to the user. Never supply the approval yourself or bypass the hook.
+
 ## Worktrees
 
 For independent tasks or parallel work, use one branch and worktree per task/PR:

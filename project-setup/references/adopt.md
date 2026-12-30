@@ -133,8 +133,11 @@ under `"accepted"`.
 ## Git hooks (`OWN_HOOKS`)
 
 Never run `conventions.mjs install-hooks` and do not add the `prepare` script: it repoints
-`core.hooksPath`. Add these lines to the existing hooks instead. The disk sweep does not touch
-hooks: add `<runtime> scripts/git/sweep.mjs --auto` to the project's own `prepare` or `postinstall`.
+`core.hooksPath`. Add these lines to the existing hooks instead.
+For any agent client, also run `<runtime> scripts/checks/preserve-work.mjs --staged` from
+the existing pre-commit hook and propagate failures unless the user opted out of agent-guard.
+The disk sweep does not touch hooks: add `<runtime> scripts/git/sweep.mjs --auto` to the project's
+own `prepare` or `postinstall`.
 
 | Tool | pre-push | commit-msg |
 | --- | --- | --- |

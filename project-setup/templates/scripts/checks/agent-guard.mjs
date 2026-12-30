@@ -41,6 +41,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { bareCommand, gitCall, protectWork, segments, shellRisks } from "./preserve-work.mjs";
 
 // Run from .codex/hooks.json: see --codex above.
 const CODEX = process.argv.includes("--codex");
@@ -110,12 +111,9 @@ const DEPLOYERS = {
   docker: (args) => args[0] === "push",
 };
 const PACKAGE_MANAGERS = new Set(["npm", "pnpm", "yarn", "bun"]);
-const RUNNERS = new Set(["sudo", "env", "exec", "time", "npx", "bunx"]);
 const DB_CLIENTS = new Set(["psql", "mysql", "sqlite3", "mongosh", "mongo", "turso"]);
 const DESTRUCTIVE_SQL =
   /\b(?:drop\s+(?:table|database|schema|collection)|truncate\b|delete\s+from\s+[\w."]+\s*(?:;|$)|dropDatabase\(|\.drop\(\))/i;
-const SCRATCH =
-  /^(?:\.\/)?(?:[\w.-]+\/)*(?:node_modules|dist|build|out|coverage|\.next|\.turbo|\.cache|tmp|temp)\/?$|^\/tmp\/|^\$\{?TMPDIR/;
 const HTTP_CLIENTS = new Set(["curl", "wget", "http", "https", "xh"]);
 const SEND_URL =
   /^(?:https?:\/\/)?(?:api\.sendgrid\.com|api\.resend\.com|api\.mailgun\.net|api\.postmarkapp\.com|api\.twilio\.com|hooks\.slack\.com|slack\.com\/api\/chat\.|discord(?:app)?\.com\/api\/webhooks|api\.telegram\.org)/;
@@ -137,24 +135,6 @@ const MCP_VERBS = new Set([
   "transfer",
 ]);
 const MCP_FIRST_VERBS = new Set(["post", "reply", "forward", "share", "invite", "email"]);
-
-// `FOO=1 npx -y vercel --prod` is `vercel --prod`.
-function bareCommand(tokens) {
-  let rest = tokens;
-  while (rest.length > 0) {
-    if (/^\w+=/.test(rest[0]) || RUNNERS.has(rest[0])) {
-      rest = rest.slice(1);
-      while (rest[0]?.startsWith("-")) {
-        rest = rest.slice(1);
-      }
-    } else if ((rest[0] === "pnpm" || rest[0] === "yarn") && rest[1] === "dlx") {
-      rest = rest.slice(2);
-    } else {
-      return rest;
-    }
-  }
-  return rest;
-}
 
 function oneWayDoors(tokens) {
   const [name = "", ...args] = bareCommand(tokens);
@@ -183,13 +163,6 @@ function oneWayDoors(tokens) {
   }
   if (name === "gh" && args[0] === "repo" && args[1] === "delete") {
     door("delete", "Deleting a repository");
-  }
-  if (
-    name === "rm" &&
-    args.some((arg) => /^-[a-zA-Z]*[rR]/.test(arg) || arg === "--recursive") &&
-    args.some((arg) => !arg.startsWith("-") && !SCRATCH.test(arg))
-  ) {
-    door("delete", "Deleting a directory tree");
   }
   if (DB_CLIENTS.has(name) && DESTRUCTIVE_SQL.test(args.join(" "))) {
     door("delete", "Dropping or wiping data");
@@ -302,79 +275,6 @@ function readText(path) {
   } catch {
     return "";
   }
-}
-
-// ponytail: heuristic shell parsing (heredocs dropped, a quoted string kept as one unquoted token,
-// split on operators outside quotes, `cd` followed). It catches ordinary commands, not obfuscation;
-// git hooks and CI are the backstop.
-function segments(command) {
-  const text = command.replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\s*\1\b/g, "");
-  const found = [];
-  let tokens = [];
-  let token = null;
-  let quote = "";
-  let quoteAt = -1;
-  const endToken = () => {
-    if (token !== null) {
-      tokens.push(token);
-    }
-    token = null;
-  };
-  const endSegment = () => {
-    endToken();
-    if (tokens.length > 0) {
-      found.push(tokens);
-    }
-    tokens = [];
-  };
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (quote !== "") {
-      if (char === quote) {
-        quote = "";
-      } else {
-        token += char === "\\" && quote === '"' ? (text[++index] ?? "") : char;
-      }
-    } else if (char === "'" || char === '"') {
-      quote = char;
-      quoteAt = index;
-      token ??= "";
-    } else if (char === "#" && token === null) {
-      // A comment runs to the end of the line; its apostrophes open no quote.
-      index = text.includes("\n", index) ? text.indexOf("\n", index) - 1 : text.length;
-    } else if (char === "\\") {
-      token = (token ?? "") + (text[++index] ?? "");
-    } else if (char === ";" || char === "|" || char === "\n" || text.startsWith("&&", index)) {
-      endSegment();
-      index += char === "&" ? 1 : 0;
-    } else if (/\s/.test(char)) {
-      endToken();
-    } else {
-      token = (token ?? "") + char;
-    }
-  }
-  // An unclosed quote would hide the rest of the command: read that quote as a plain character.
-  if (quote !== "") {
-    return segments(text.slice(0, quoteAt) + text.slice(quoteAt + 1));
-  }
-  endSegment();
-  return found;
-}
-
-function gitCall(tokens, cwd) {
-  const at = tokens.indexOf("git");
-  if (at === -1) {
-    return null;
-  }
-  let dir = cwd;
-  let index = at + 1;
-  while (index < tokens.length && tokens[index].startsWith("-")) {
-    if (tokens[index] === "-C") {
-      dir = resolve(dir, tokens[index + 1] ?? ".");
-    }
-    index += tokens[index] === "-C" || tokens[index] === "-c" ? 2 : 1;
-  }
-  return { sub: tokens[index], args: tokens.slice(index + 1), dir };
 }
 
 function pushTargetsDefault(args, cwd) {
@@ -585,7 +485,7 @@ function checkBash(command, cwd) {
       dir = resolve(dir, tokens[1]);
       continue;
     }
-    found.push(...oneWayDoors(tokens));
+    found.push(...oneWayDoors(tokens), ...shellRisks(tokens, dir));
     if (tokens.some((token) => MARK_FILE.test(token))) {
       found.push([
         "deny",
@@ -851,6 +751,7 @@ function main() {
   // Windows sends `C:\repo\src\app.ts`; every path rule is written with forward slashes.
   const path = typeof input.file_path === "string" ? input.file_path.replaceAll("\\", "/") : "";
   let found = projectRules(config, "tool", tool);
+  found.push(...protectWork(payload, cwd));
   // Codex sends an edit as one patch, under `apply_patch` or as the text of a shell call.
   const patch =
     typeof input.command === "string" &&

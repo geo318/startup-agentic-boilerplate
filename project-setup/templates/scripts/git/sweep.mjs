@@ -39,6 +39,7 @@ import { fileURLToPath } from "node:url";
 const REBUILDABLE = new Set(["node_modules", ".venv", ".next", ".turbo", "Pods"]);
 const PRIMARY_IDLE_HOURS = 72;
 const MAX_DEPTH = 5;
+const BATCH = 200;
 const HOUR = 3_600_000;
 
 const args = process.argv.slice(2);
@@ -123,17 +124,17 @@ function inside(path, parent) {
 }
 
 /** Rebuildable directories under a checkout. Symlinks are not followed. */
-function findRebuildable(names, path, depth = 0) {
+function findRebuildable(names, path, maxDepth = MAX_DEPTH) {
   return subdirectories(path).flatMap((entry) => {
     const child = join(path, entry.name);
     if (names.has(entry.name)) {
       return [child];
     }
     // A nested checkout, such as .worktrees/<task>, is judged on its own.
-    if (entry.name === ".git" || depth >= MAX_DEPTH || existsSync(join(child, ".git"))) {
+    if (entry.name === ".git" || maxDepth === 0 || existsSync(join(child, ".git"))) {
       return [];
     }
-    return findRebuildable(names, child, depth + 1);
+    return findRebuildable(names, child, maxDepth - 1);
   });
 }
 
@@ -230,7 +231,11 @@ function storeFolder(store, link) {
 /** Package folders in `node_modules/.bun` that no installed package links to any more. */
 function unlinkedPackages(root) {
   const store = join(root, "node_modules", ".bun");
-  const installs = findRebuildable(new Set(["node_modules"]), root);
+  // A linked node_modules belongs to another checkout, whose own links are not seen from here.
+  if (!existsSync(store) || realpathSync.native(store) !== store) {
+    return [];
+  }
+  const installs = findRebuildable(new Set(["node_modules"]), root, Number.POSITIVE_INFINITY);
   const pending = [...installs, join(store, "node_modules")].flatMap(links);
   const linked = new Set(["node_modules"]);
   while (pending.length > 0) {
@@ -319,17 +324,28 @@ function startInBackground(current) {
 }
 
 function sweepPackages(current, report) {
-  const unlinked = unlinkedPackages(current);
-  if (unlinked.length === 0) {
+  const store = join(current, "node_modules", ".bun");
+  const first = unlinkedPackages(current);
+  if (first.length === 0) {
     return;
   }
-  const what = `${unlinked.length} old package versions in ${join(current, "node_modules", ".bun")}`;
   if (!apply) {
-    report(`would delete ${what}`);
+    report(`would delete ${first.length} old package versions in ${store}`);
     return;
   }
-  const failed = unlinked.map(remove).filter((line) => line.startsWith("failed"));
-  report(`deleted ${what}${failed.length > 0 ? `, except ${failed.length}: ${failed[0]}` : ""}`);
+  const failed = [];
+  let deleted = 0;
+  // Looked up again for every batch: another install may link an old version while this runs.
+  for (let batch = first.slice(0, BATCH); batch.length > 0; ) {
+    const lines = batch.map(remove);
+    failed.push(...batch.filter((_, index) => lines[index].startsWith("failed")));
+    deleted += lines.filter((line) => line.startsWith("deleted")).length;
+    batch = unlinkedPackages(current)
+      .filter((path) => !failed.includes(path))
+      .slice(0, BATCH);
+  }
+  const rest = failed.length > 0 ? `; ${failed.length} could not be deleted` : "";
+  report(`deleted ${deleted} old package versions in ${store}${rest}`);
 }
 
 function sweep(current, report) {
