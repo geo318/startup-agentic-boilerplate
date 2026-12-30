@@ -371,7 +371,7 @@ function lossesBetween(cwd, base, tree) {
       "--",
     );
   const deleted = diff("--name-only", "--diff-filter=DT");
-  const modified = diff("--numstat", "--diff-filter=M");
+  const modified = diff("--numstat", "--diff-filter=MR");
   if (deleted === null || modified === null) {
     return ["Could not verify tracked work against its baseline."];
   }
@@ -379,22 +379,30 @@ function lossesBetween(cwd, base, tree) {
     .split("\0")
     .filter(Boolean)
     .map((path) => `deleted ${JSON.stringify(path)} (or changed file type)`);
-  for (const entry of modified.split("\0")) {
-    const match = /^(\d+|-)\t(\d+|-)\t([\s\S]+)$/.exec(entry);
-    if (!match) {
+  // With --numstat -z, a rename has an empty path followed by two NUL-delimited names.
+  const fields = modified.split("\0").values();
+  for (const entry of fields) {
+    if (!entry) {
       continue;
     }
-    const [, added, removed, path] = match;
+    const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(entry);
+    const [, added, removed, name] = match ?? [];
+    const original = name === "" ? fields.next().value : name;
+    const path = name === "" ? fields.next().value : name;
+    if (!original || !path) {
+      return ["Could not parse the Git changes."];
+    }
     const net = Number(removed) - Number(added);
-    const test = tree && TEST.test(path) && added !== "-";
-    if (tree && CONTROL.test(path)) {
+    const testPath = TEST.test(original) ? original : path;
+    const test = tree && TEST.test(testPath) && added !== "-";
+    if (tree && (CONTROL.test(original) || CONTROL.test(path))) {
       losses.push(`changed safeguards in ${JSON.stringify(path)}`);
       continue;
     }
     if (!test && !(net >= 20 || (net > 0 && added === "0"))) {
       continue;
     }
-    const before = git(cwd, "cat-file", "blob", `${base}:${path}`);
+    const before = git(cwd, "cat-file", "blob", `${base}:${original}`);
     if (before === null) {
       losses.push(`Could not inspect ${JSON.stringify(path)}`);
       continue;
@@ -405,7 +413,7 @@ function lossesBetween(cwd, base, tree) {
     } else if (test) {
       const after = git(cwd, "cat-file", "blob", `${tree}:${path}`);
       const risk =
-        after === null ? ask("Could not inspect staged tests") : editRisk(path, before, after);
+        after === null ? ask("Could not inspect staged tests") : editRisk(testPath, before, after);
       if (risk) {
         losses.push(`${JSON.stringify(path)} ${risk[2]}`);
       }

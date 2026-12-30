@@ -577,4 +577,25 @@ test("Git protects staged work with both agent clients disabled and binds approv
   writeFileSync(testFile, "test('feature', () => expect(feature()).toBe(2));\n");
   git("add", "feature.test.js");
   git(...commit);
+
+  const shared = "// unchanged fixture line\n".repeat(25);
+  const assertion = "test('feature', () => expect(feature()).toBe(2));\n";
+  writeFileSync(testFile, shared + assertion);
+  git("add", "feature.test.js", ".githooks/pre-commit");
+  git(...commit);
+  git("mv", "feature.test.js", "moved test.test.js");
+  git(...commit); // unchanged test renamed
+  git("mv", "moved test.test.js", "moved again.js");
+  writeFileSync(join(t, "moved again.js"), shared + "test.skip('feature', () => {});\n");
+  git("add", "moved again.js");
+  assert.match(git("diff", "--cached", "-M", "--name-status"), /^R\d+/);
+  assert.match(runGit(...commit).stderr, /moved again.js.*skips or focuses tests/);
+  writeFileSync(join(t, "moved again.js"), shared + "test('feature', () => {});\n");
+  git("add", "moved again.js");
+  assert.match(runGit(...commit).stderr, /moved again.js.*removes test assertions/);
+  git("mv", ".githooks/pre-commit", "old-hook");
+  // Exercise the script directly because the renamed Git hook is no longer executable by Git.
+  const check = spawnSync(process.execPath, ["scripts/checks/preserve-work.mjs", "--staged"], { cwd: t, encoding: "utf8" });
+  assert.equal(check.status, 1);
+  assert.match(check.stderr, /changed safeguards.*old-hook/);
 });
