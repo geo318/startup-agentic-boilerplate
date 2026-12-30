@@ -138,13 +138,18 @@ app `AGENTS.md` files → `build-plan.md` → decisions → the rest. Keep `AGEN
   the commands in the answers. Run the install so the hooks activate.
 
   ```json
-  "prepare": "<runtime> scripts/git/conventions.mjs install-hooks",
+  "prepare": "<runtime> scripts/git/conventions.mjs install-hooks && <runtime> scripts/git/sweep.mjs --auto",
   "lint": "biome check . && oxlint",
   "fallow": "fallow --quiet",
   "docs:check": "<runtime> scripts/checks/docs-check.mjs",
   "skills:index": "<runtime> scripts/skills/index.mjs",
   "git:check-current-branch": "<runtime> scripts/git/conventions.mjs current"
   ```
+
+  `sweep.mjs --auto` keeps idle worktrees from holding disk space: an install deletes dependencies
+  and builds from worktrees untouched for 24 hours, and an old `.next` from the primary checkout. With Turborepo, also set `"cacheMaxAge": "7d"` and
+  `"cacheMaxSize": "2GB"` in `turbo.json` (off by default, so the cache only grows), and keep
+  `"!.next/cache/**"` and `"!.next/dev/**"` in the build outputs of a Next.js app.
 
   For lean setup, omit `fallow` and use the confirmed linter command instead of the full-preset lint default.
 

@@ -1,0 +1,340 @@
+#!/usr/bin/env node
+// Keeps idle Git worktrees from holding on to disk space. Each worktree installs its own
+// dependencies and build output; this deletes those from worktrees nobody is using.
+//
+//   sweep.mjs            list what would be deleted, with sizes; deletes nothing
+//   sweep.mjs --apply    delete it
+//   sweep.mjs --auto     the same in the background, logged to <git dir>/sweep.log; run from
+//                        package.json "prepare", so making a new worktree cleans the old ones
+//   --idle-hours <n>     how long a worktree must be untouched (default 24)
+//
+// Never touches source, .env files, branches, commits or uncommitted work, and never removes a
+// worktree. Skips the worktree it runs in, locked ones, and any with a process working inside. In
+// the primary checkout only `.next` goes, after 72 idle hours. If it cannot tell which processes
+// are running, it deletes nothing. It cannot see work that leaves no trace in Git, such as edits
+// inside a submodule that already had changes; `git worktree lock` keeps such a worktree out.
+//
+// To get the directories back: install (node_modules), sync the Python project (.venv), build or
+// start the app (.next), or run the native prebuild (Pods).
+//
+// Runs under both Node and Bun; no dependencies. Turborepo's cache is limited in turbo.json.
+
+import { spawn, spawnSync } from "node:child_process";
+import {
+  appendFileSync,
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REBUILDABLE = new Set(["node_modules", ".venv", ".next", ".turbo", "Pods"]);
+const PRIMARY_IDLE_HOURS = 72;
+const MAX_DEPTH = 5;
+const HOUR = 3_600_000;
+
+const args = process.argv.slice(2);
+const auto = args.includes("--auto");
+const apply = auto || args.includes("--apply");
+const inBackground = args.includes("--log");
+const idleFlag = args.indexOf("--idle-hours");
+const idleHours = idleFlag === -1 ? 24 : Number(args[idleFlag + 1]);
+if (!Number.isFinite(idleHours) || idleHours < 1) {
+  console.error("sweep: --idle-hours needs a number of at least 1");
+  process.exit(1);
+}
+
+// An install started from a Git hook inherits these, and they would override `git -C`.
+const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_COMMON_DIR, ...environment } = process.env;
+
+function git(cwd, ...rest) {
+  // GIT_OPTIONAL_LOCKS=0: a plain `git status` rewrites the index, which would look like activity.
+  const result = spawnSync("git", ["-C", cwd, ...rest], {
+    encoding: "utf8",
+    env: { ...environment, GIT_OPTIONAL_LOCKS: "0" },
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return result.status === 0 ? result.stdout : null;
+}
+
+function mtime(path) {
+  try {
+    return lstatSync(path).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+function subdirectories(path) {
+  try {
+    return readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  } catch {
+    return [];
+  }
+}
+
+/** Working directories of running processes, or null when they cannot be read. */
+function processDirectories() {
+  if (existsSync("/proc/self/cwd")) {
+    return readdirSync("/proc").flatMap((pid) => {
+      try {
+        return [readlinkSync(`/proc/${pid}/cwd`)];
+      } catch {
+        return [];
+      }
+    });
+  }
+  return fromLsof();
+}
+
+/** macOS. Null unless lsof saw most of the user's processes: a sandbox can hide them. */
+function fromLsof() {
+  const env = { ...environment, LC_ALL: "en_US.UTF-8" };
+  const options = { encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 };
+  const lines = (command, ...rest) =>
+    (spawnSync(command, rest, options).stdout ?? "").split("\n").filter((line) => line.trim());
+  const expected = lines("ps", "-xo", "pid=").length;
+  const found = lines("lsof", "-w", "-d", "cwd", "-Fn")
+    .filter((line) => line.startsWith("n/"))
+    .map((line) => decodeLsof(line.slice(1)));
+  return expected === 0 || found.length < expected / 2 ? null : found;
+}
+
+/** lsof writes bytes it cannot print as \xNN. */
+function decodeLsof(path) {
+  const encoded = encodeURI(path).replace(/%5Cx([0-9a-f]{2})/gi, "%$1");
+  try {
+    return decodeURI(encoded);
+  } catch {
+    return path;
+  }
+}
+
+function inside(path, parent) {
+  return path === parent || path.startsWith(parent + sep);
+}
+
+/** Rebuildable directories under a checkout. Symlinks are not followed. */
+function findRebuildable(names, path, depth = 0) {
+  return subdirectories(path).flatMap((entry) => {
+    const child = join(path, entry.name);
+    if (names.has(entry.name)) {
+      return [child];
+    }
+    // A nested checkout, such as .worktrees/<task>, is judged on its own.
+    if (entry.name === ".git" || depth >= MAX_DEPTH || existsSync(join(child, ".git"))) {
+      return [];
+    }
+    return findRebuildable(names, child, depth + 1);
+  });
+}
+
+function newest(times) {
+  return times.reduce((latest, time) => Math.max(latest, time), 0);
+}
+
+function newestIn(path, depth) {
+  const inside = depth > 0 ? subdirectories(path) : [];
+  return newest([
+    mtime(path),
+    ...inside.map((entry) => newestIn(join(path, entry.name), depth - 1)),
+  ]);
+}
+
+/** The last sign of work in a linked worktree: Git, changed and root .env files, installs, builds. */
+function lastActivity(root) {
+  const gitDir = git(root, "rev-parse", "--absolute-git-dir")?.trim();
+  const status = git(root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all");
+  if (!gitDir || status === null) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const changed = status
+    .split("\0")
+    .filter(Boolean)
+    .map((line) => line.slice(3));
+  const environmentFiles = readdirSync(root).filter((name) => name.startsWith(".env"));
+  return newest([
+    newest(["HEAD", "index", "logs/HEAD"].map((name) => mtime(join(gitDir, name)))),
+    newest(changed.concat(environmentFiles).map((name) => mtime(join(root, name)))),
+    newest(
+      findRebuildable(REBUILDABLE, root).map((path) =>
+        newestIn(path, path.endsWith(".next") ? 3 : 0),
+      ),
+    ),
+  ]);
+}
+
+function isDisposable(root, path) {
+  return git(root, "check-ignore", "-q", path) !== null && git(root, "ls-files", "--", path) === "";
+}
+
+function worktrees(cwd) {
+  const listed = git(cwd, "worktree", "list", "--porcelain") ?? "";
+  return listed
+    .split("\n\n")
+    .filter(Boolean)
+    .map((block, index) => {
+      const lines = block.split("\n");
+      return {
+        path: lines[0].slice("worktree ".length),
+        primary: index === 0,
+        locked: lines.some((line) => line === "locked" || line.startsWith("locked ")),
+      };
+    });
+}
+
+function size(path) {
+  const kilobytes = Number.parseInt(
+    spawnSync("du", ["-sk", path], { encoding: "utf8" }).stdout,
+    10,
+  );
+  return Number.isNaN(kilobytes) ? "size unknown" : `${Math.round(kilobytes / 1024)} MB`;
+}
+
+function idleFor(time, hours) {
+  return Date.now() - time > hours * HOUR;
+}
+
+function rootOf(tree) {
+  return existsSync(tree.path) ? realpathSync.native(tree.path) : null;
+}
+
+/** Whether nobody is using a linked worktree. */
+function isIdle(root, running) {
+  return !running.some((cwd) => inside(cwd, root)) && idleFor(lastActivity(root), idleHours);
+}
+
+/** Whether nobody is using a `.next` in the primary checkout. */
+function isIdleBuild(path, running) {
+  const app = resolve(path, "..");
+  return !running.some((cwd) => inside(cwd, app)) && idleFor(newestIn(path, 3), PRIMARY_IDLE_HOURS);
+}
+
+/** Directories that can go from one checkout. */
+function candidates(tree, current, running) {
+  const root = rootOf(tree);
+  if (root === null || tree.locked) {
+    return [];
+  }
+  if (tree.primary) {
+    return findRebuildable(new Set([".next"]), root)
+      .filter((path) => isIdleBuild(path, running) && isDisposable(root, path))
+      .map((path) => ({ path, stillIdle: (now) => isIdleBuild(path, now) }));
+  }
+  if (root === current || !isIdle(root, running)) {
+    return [];
+  }
+  const stillIdle = (now) =>
+    worktrees(current).some((one) => rootOf(one) === root && !one.locked) && isIdle(root, now);
+  return findRebuildable(REBUILDABLE, root)
+    .filter((path) => isDisposable(root, path))
+    .map((path) => ({ path, stillIdle }));
+}
+
+/** Asked right before each deletion: work may have resumed while the last one ran. */
+function isStillFree({ stillIdle }) {
+  const running = processDirectories();
+  return running !== null && stillIdle(running);
+}
+
+/** Deletes one directory and says what happened. */
+function remove(path) {
+  try {
+    rmSync(path, { recursive: true, force: true, maxRetries: 2 });
+    return `deleted ${path}`;
+  } catch (error) {
+    process.exitCode = 1;
+    return `failed ${path}: ${error.message}`;
+  }
+}
+
+/** Where a background run writes, since nobody sees its output. */
+function logTo(common) {
+  return (line) =>
+    appendFileSync(join(common, "sweep.log"), `${new Date().toISOString()} ${line}\n`);
+}
+
+/** Runs this script again without waiting for it: an install should not wait for the deleting. */
+function startInBackground(current) {
+  const again = [fileURLToPath(import.meta.url), "--apply", "--log"];
+  const child = spawn(process.execPath, [...again, "--idle-hours", String(idleHours)], {
+    cwd: current,
+    detached: true,
+    stdio: "ignore",
+  });
+  // A sweep that cannot start must not fail the install.
+  child.on("error", () => undefined);
+  child.unref();
+}
+
+function sweep(current, report) {
+  const running = processDirectories();
+  if (running === null) {
+    report("cannot see the running processes, so nothing is deleted");
+    return;
+  }
+  const found = worktrees(current).flatMap((tree) => candidates(tree, current, running));
+  for (const candidate of found) {
+    const { path } = candidate;
+    if (!apply) {
+      report(`would delete ${path} (${size(path)})`);
+    } else if (isStillFree(candidate)) {
+      report(remove(path));
+    }
+  }
+  if (found.length === 0 && !inBackground) {
+    report("sweep: nothing to delete");
+  }
+}
+
+/** Several installs at once need one sweep. A lock older than an hour was left by a crash. */
+function sweepOnce(current, common) {
+  const lock = join(common, "sweep.lock");
+  if (Date.now() - mtime(lock) < HOUR) {
+    return;
+  }
+  const report = logTo(common);
+  writeFileSync(lock, "");
+  try {
+    sweep(current, report);
+  } catch (error) {
+    report(`stopped: ${error.message}`);
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+function run(current) {
+  const common = git(current, "rev-parse", "--path-format=absolute", "--git-common-dir")?.trim();
+  if (auto) {
+    startInBackground(current);
+  } else if (inBackground && common) {
+    sweepOnce(current, common);
+  } else {
+    sweep(current, console.log);
+  }
+}
+
+function main() {
+  // Build machines start clean, and have no old worktrees.
+  if (auto && (process.env.CI || process.env.VERCEL)) {
+    return;
+  }
+  const checkout = git(process.cwd(), "rev-parse", "--show-toplevel")?.trim();
+  if (checkout) {
+    run(realpathSync.native(checkout));
+  }
+}
+
+try {
+  main();
+} catch (error) {
+  // Freeing disk space is never a reason to fail an install.
+  console.error(`sweep: ${error.message}`);
+  process.exitCode = auto ? 0 : 1;
+}

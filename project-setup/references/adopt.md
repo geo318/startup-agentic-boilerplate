@@ -133,7 +133,8 @@ under `"accepted"`.
 ## Git hooks (`OWN_HOOKS`)
 
 Never run `conventions.mjs install-hooks` and do not add the `prepare` script: it repoints
-`core.hooksPath`. Add these lines to the existing hooks instead.
+`core.hooksPath`. Add these lines to the existing hooks instead. The disk sweep does not touch
+hooks: add `<runtime> scripts/git/sweep.mjs --auto` to the project's own `prepare` or `postinstall`.
 
 | Tool | pre-push | commit-msg |
 | --- | --- | --- |

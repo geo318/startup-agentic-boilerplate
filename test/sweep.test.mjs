@@ -1,0 +1,210 @@
+// The worktree sweep deletes only rebuildable, ignored directories in worktrees nobody is using.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  chmodSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const script = fileURLToPath(new URL("../project-setup/templates/scripts/git/sweep.mjs", import.meta.url));
+const OLD = new Date(Date.now() - 100 * 3_600_000);
+
+function git(cwd, ...args) {
+  const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-C", cwd, ...args], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+}
+function put(root, path, text = "x") {
+  mkdirSync(join(root, path, ".."), { recursive: true });
+  writeFileSync(join(root, path), text);
+}
+/** Makes everything under a path look 100 hours old. */
+function age(path) {
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    const child = join(path, entry.name);
+    if (entry.isDirectory()) age(child);
+    else if (!entry.isSymbolicLink()) utimesSync(child, OLD, OLD);
+  }
+  utimesSync(path, OLD, OLD);
+}
+const ageTree = (repo, name) => {
+  age(join(repo, ".worktrees", name));
+  age(join(repo, ".git/worktrees", name));
+};
+function setup(...names) {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), "sweep-")));
+  git(repo, "init", "-q", "-b", "main");
+  put(repo, ".gitignore", "node_modules\n.venv\n.next/\n.worktrees/\n.env\n");
+  put(repo, "src/a.js");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "chore: start");
+  for (const name of names) {
+    const tree = join(repo, ".worktrees", name);
+    git(repo, "worktree", "add", "-q", tree, "-b", `feat/${name}`);
+    for (const f of ["node_modules/p/i.js", "apps/api/.venv/lib/x.py", "apps/web/.next/dev/c", ".env"]) put(tree, f);
+  }
+  return { repo, tree: (name) => join(repo, ".worktrees", name) };
+}
+function sweep(cwd, args = ["--apply"], env = {}) {
+  const r = spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env: { ...process.env, CI: "", VERCEL: "", ...env } });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+}
+const deps = (tree) => ["node_modules", "apps/api/.venv", "apps/web/.next"].map((p) => existsSync(join(tree, p)));
+const ALL = [true, true, true];
+const NONE = [false, false, false];
+
+test("an idle worktree loses its dependencies and builds, and keeps everything else", () => {
+  const { repo, tree } = setup("old", "fresh");
+  put(tree("old"), "src/a.js", "unfinished");
+  put(tree("old"), "notes.md");
+  ageTree(repo, "old");
+  const head = git(tree("old"), "rev-parse", "HEAD");
+  assert.match(sweep(repo, []), /would delete .*old\/node_modules/);
+  assert.deepEqual(deps(tree("old")), ALL, "without --apply nothing is deleted");
+  age(join(repo, ".git/worktrees/old"));
+  sweep(repo);
+  assert.deepEqual(deps(tree("old")), NONE);
+  assert.deepEqual(deps(tree("fresh")), ALL);
+  assert.equal(readFileSync(join(tree("old"), "src/a.js"), "utf8"), "unfinished");
+  assert.ok(existsSync(join(tree("old"), "notes.md")) && existsSync(join(tree("old"), ".env")));
+  assert.equal(git(tree("old"), "rev-parse", "HEAD"), head);
+});
+
+test("a worktree in use is left alone", async () => {
+  const { repo, tree } = setup("locked", "running", "edited", "building", "current");
+  for (const name of ["locked", "running", "edited", "building", "current"]) ageTree(repo, name);
+  git(repo, "worktree", "lock", tree("locked"));
+  put(tree("edited"), "src/a.js", "just now");
+  put(tree("building"), "apps/web/.next/dev/cache/new");
+  const child = spawn(process.execPath, ["-e", "console.log(1);setInterval(()=>{},1000)"], { cwd: join(tree("running"), "src") });
+  await new Promise((done) => child.stdout.once("data", done));
+  try {
+    sweep(tree("current"));
+  } finally {
+    child.kill();
+  }
+  for (const name of ["locked", "running", "edited", "building", "current"]) assert.deepEqual(deps(tree(name)), ALL, name);
+});
+
+test("tracked, unignored and linked directories stay", () => {
+  const { repo, tree } = setup("old");
+  put(tree("old"), "vendor/node_modules/kept.js");
+  git(tree("old"), "add", "-f", "vendor/node_modules/kept.js");
+  put(tree("old"), "ios/Pods/unignored");
+  const outside = mkdtempSync(join(tmpdir(), "shared-"));
+  put(outside, "p/i.js");
+  symlinkSync(outside, join(tree("old"), "apps/web/node_modules"));
+  ageTree(repo, "old");
+  sweep(repo);
+  assert.deepEqual(deps(tree("old")), NONE);
+  assert.ok(existsSync(join(tree("old"), "vendor/node_modules/kept.js")));
+  assert.ok(existsSync(join(tree("old"), "ios/Pods/unignored")));
+  assert.ok(existsSync(join(outside, "p/i.js")));
+});
+
+test("the primary checkout loses only a .next nobody has built for three days", () => {
+  const { repo } = setup();
+  put(repo, "node_modules/p/i.js");
+  put(repo, "apps/web/.next/dev/c");
+  put(repo, "apps/admin/.next/dev/c");
+  age(join(repo, "node_modules"));
+  age(join(repo, "apps/web/.next"));
+  sweep(repo);
+  assert.ok(existsSync(join(repo, "node_modules")));
+  assert.ok(!existsSync(join(repo, "apps/web/.next")));
+  assert.ok(existsSync(join(repo, "apps/admin/.next")));
+});
+
+test("--auto works in the background and logs, and does nothing on a build machine or outside Git", async () => {
+  const { repo, tree } = setup("old");
+  ageTree(repo, "old");
+  sweep(repo, ["--auto"], { CI: "true" });
+  await new Promise((done) => setTimeout(done, 700));
+  assert.deepEqual(deps(tree("old")), ALL);
+  sweep(repo, ["--auto"]);
+  for (let i = 0; i < 100 && deps(tree("old")).some(Boolean); i += 1) await new Promise((done) => setTimeout(done, 100));
+  assert.deepEqual(deps(tree("old")), NONE);
+  await new Promise((done) => setTimeout(done, 200));
+  assert.match(readFileSync(join(repo, ".git/sweep.log"), "utf8"), /deleted .*old\/node_modules/);
+  assert.equal(sweep(mkdtempSync(join(tmpdir(), "plain-")), ["--auto"]), "");
+});
+
+test("work that resumes during a sweep protects its worktree", async () => {
+  const { repo, tree } = setup("a", "z");
+  for (let i = 0; i < 20000; i += 1) {
+    if (i % 200 === 0) mkdirSync(join(tree("a"), "node_modules", `d${i / 200}`));
+    writeFileSync(join(tree("a"), "node_modules", `d${Math.floor(i / 200)}`, `${i}`), "");
+  }
+  ageTree(repo, "a");
+  ageTree(repo, "z");
+  const running = spawn(process.execPath, [script, "--apply"], { cwd: repo, env: { ...process.env, CI: "" } });
+  while (existsSync(join(tree("a"), "node_modules/d0"))) await new Promise((done) => setTimeout(done, 1));
+  put(tree("z"), "src/a.js", "resumed");
+  await new Promise((done) => running.on("close", done));
+  assert.deepEqual(deps(tree("z")), ALL);
+});
+
+test("Git variables from a hook do not point it at the wrong worktree", () => {
+  const { repo, tree } = setup("old", "live");
+  ageTree(repo, "old");
+  age(tree("live"));
+  sweep(repo, ["--apply"], { GIT_DIR: join(repo, ".git/worktrees/old") });
+  assert.deepEqual(deps(tree("live")), ALL);
+});
+
+// macOS has no /proc. The copy under test is told so, and lsof and ps are stand-ins.
+function macSweep(repo, { lsof, pids }) {
+  const bin = mkdtempSync(join(tmpdir(), "bin-"));
+  const copy = join(bin, "sweep.mjs");
+  writeFileSync(copy, readFileSync(script, "utf8").replace("/proc/self/cwd", "/nonexistent"));
+  writeFileSync(join(bin, "out"), lsof);
+  writeFileSync(join(bin, "lsof"), `#!/bin/sh\ncat ${bin}/out\nexit 1\n`);
+  writeFileSync(join(bin, "ps"), `#!/bin/sh\nprintf '${pids.join("\\n")}\\n'\n`);
+  for (const name of ["lsof", "ps"]) chmodSync(join(bin, name), 0o755);
+  const env = { ...process.env, CI: "", PATH: `${bin}:${process.env.PATH}` };
+  return spawnSync(process.execPath, [copy, "--apply"], { cwd: repo, encoding: "utf8", env }).stdout;
+}
+
+test("on macOS it trusts lsof only when lsof saw the processes", () => {
+  const { repo, tree } = setup("old");
+  ageTree(repo, "old");
+  assert.match(macSweep(repo, { lsof: `p1\nfcwd\nn${repo}\n`, pids: [1, 2, 3, 4] }), /cannot see/);
+  assert.match(macSweep(repo, { lsof: "", pids: [] }), /cannot see/);
+  assert.match(macSweep(repo, { lsof: "p1\nfcwd\nncwd info error\n", pids: [1] }), /cannot see/);
+  macSweep(repo, { lsof: `p1\nfcwd\nn${tree("old")}/src\np2\nfcwd\nn/\n`, pids: [1, 2] });
+  assert.deepEqual(deps(tree("old")), ALL, "a process works in it");
+  macSweep(repo, { lsof: "p1\nfcwd\nn/\np2\nfcwd\nn/\n", pids: [1, 2, 3] });
+  assert.deepEqual(deps(tree("old")), NONE);
+});
+
+test("on macOS it reads folder names lsof escapes", () => {
+  const { repo, tree } = setup("ლ");
+  ageTree(repo, "ლ");
+  macSweep(repo, { lsof: `p1\nfcwd\nn${repo}/.worktrees/\\xe1\\x83\\x9a/src\n`, pids: [1] });
+  assert.deepEqual(deps(tree("ლ")), ALL);
+});
+
+test("active worktrees are judged once, however many packages they have", () => {
+  const { repo, tree } = setup("a", "b", "c");
+  for (const name of ["a", "b", "c"]) for (let i = 0; i < 30; i += 1) put(tree(name), `packages/p${i}/node_modules/x`);
+  const bin = mkdtempSync(join(tmpdir(), "count-"));
+  const real = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(bin, "git"), `#!/bin/sh\necho x >> ${bin}/calls\nexec ${real} "$@"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  sweep(repo, ["--apply"], { PATH: `${bin}:${process.env.PATH}` });
+  const calls = readFileSync(join(bin, "calls"), "utf8").trim().split("\n").length;
+  assert.ok(calls <= 12, `${calls} git calls`);
+});

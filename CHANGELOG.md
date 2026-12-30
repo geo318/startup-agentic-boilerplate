@@ -3,6 +3,18 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- **Idle worktrees no longer keep their dependencies.** Every worktree installs its own
+  dependencies and builds, and nothing removed them. A new `scripts/git/sweep.mjs --auto`, run by the `prepare` script,
+  deletes `node_modules`, `.venv`, `.next`, `.turbo` and `Pods` from worktrees untouched for 24
+  hours on every install, in the background. Code, `.env` files, branches and uncommitted work
+  stay; locked worktrees and ones with a process inside are skipped. In the primary checkout only
+  a `.next` untouched for 72 hours goes. It was not yet run on a Mac outside its tests. Without `--apply` it only
+  lists. `/sweep` and `delivery.md` explain it, and new Turborepo setups limit the task cache.
+  Existing projects: after `sync`, add `&& <runtime> scripts/git/sweep.mjs --auto` to `prepare`,
+  and `"cacheMaxAge": "7d"`, `"cacheMaxSize": "2GB"` to `turbo.json` (Turborepo 2.11 or later).
+
 ## 0.1.18 — 2026-12-26
 
 - **Checks taken out of a test are sent back.** `weakened-tests` (the Stop hook, project and

@@ -9,6 +9,25 @@ Inspect the current project, identify disposable resources, then clean up verifi
 A sweep request authorizes the safe cleanup below; report uncertain candidates without deleting
 or stopping them. This skill uses existing OS, Git, and project tools directly.
 
+## Keeping the disk free
+
+Each worktree installs its own dependencies and build output, up to several GB, and nothing
+else removes them. These keep that in check without anyone running this skill:
+
+- The `prepare` script in `package.json` runs `scripts/git/sweep.mjs --auto`, so an install, including the one in a
+  new worktree, deletes `node_modules`, `.venv`, `.next`, `.turbo` and `Pods` from worktrees
+  untouched for 24 hours, and `.next` from the primary checkout after 72. Code, `.env` files,
+  branches and uncommitted work stay, and it never removes a worktree. It does nothing when `CI` is
+  set. What it deleted, or why it could not, is in `sweep.log` in the main `.git` directory.
+- With Turborepo, `cacheMaxAge` and `cacheMaxSize` in `turbo.json` limit the local task cache.
+
+When asked to free space, first run `{{RUNTIME}} scripts/git/sweep.mjs` to list what qualifies, then again
+with `--apply`. It skips worktrees that are locked or in use; `git worktree lock`
+one that must keep its dependencies. The listed sizes are upper limits: package managers on macOS
+share file copies, so deleting may free less. Then go through the sections below for
+what it leaves: merged worktrees, processes and other caches. To work in a swept worktree again,
+set it up like a new one.
+
 ## Inspect first
 
 - Establish the repository root, current checkout, and `git worktree list --porcelain`.
