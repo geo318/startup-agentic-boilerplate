@@ -62,6 +62,15 @@ test("the skill reports before it fixes and keeps fixes out of the default read"
   assert.match(body, /Never print a value/);
 });
 
+test("the skill does not wait on a question, trust a pass it did not open, or read a URL builder", () => {
+  const body = readFileSync(join(root, "project-setup/templates", skill, "SKILL.md"), "utf8");
+  assert.match(body, /Do not stop to ask about scope/);
+  assert.match(body, /Run the expression, do not read it/);
+  assert.match(body, /Delegated passes are leads/);
+  assert.match(body, /### Reported, not verified/);
+  assert.match(body, /^\| 18 \| Public actions \|/m);
+});
+
 test("the lean preset does not ship the security audit", () => {
   const target = render(true);
   assert.ok(!existsSync(join(target, skill)));
