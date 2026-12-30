@@ -491,3 +491,18 @@ test("plugin stop reports checks taken out of a test that is still there", () =>
   write("test_b.py", "def test_b():\n    assert True\n");
   assert.match(stop().stderr, /test_b\.py {2}2 of 2 assertions gone/);
 });
+
+test("plugin preserves a session baseline across models and respects mode at Stop", () => {
+  const { dir, call, decide } = project();
+  const session_id = "shared";
+  assert.equal(decide("git clean -fd"), "ask");
+  assert.equal(call("guard", { session_id, model: "first", tool_name: "Bash", tool_input: { command: "git status" } }).status, 0);
+  rmSync(join(dir, "lint.mjs"));
+  const payload = { session_id, model: "second" };
+  const observed = call("stop", payload);
+  assert.equal(observed.status, 0);
+  assert.match(observed.stdout, /preserve-work/);
+  const blocked = call("stop", payload, { CLAUDE_PLUGIN_OPTION_MODE: "strict" });
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, /deleted "lint.mjs"/);
+});

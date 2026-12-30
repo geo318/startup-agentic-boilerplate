@@ -134,6 +134,8 @@ under `"accepted"`.
 
 Never run `conventions.mjs install-hooks` and do not add the `prepare` script: it repoints
 `core.hooksPath`. Add these lines to the existing hooks instead.
+For any agent client, also run `<runtime> scripts/checks/preserve-work.mjs --staged` from
+the existing pre-commit hook and propagate failures unless the user opted out of agent-guard.
 
 | Tool | pre-push | commit-msg |
 | --- | --- | --- |

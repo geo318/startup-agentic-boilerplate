@@ -1,0 +1,2 @@
+#!/bin/sh
+exec {{RUNTIME}} scripts/checks/preserve-work.mjs --staged

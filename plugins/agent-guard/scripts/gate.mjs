@@ -46,6 +46,7 @@
 // up with project-setup carry their own copy in scripts/checks/; this plugin then stays out of
 // the way.
 
+import { bareCommand, gitCall, segments, protectWork, shellRisks, checkLoss } from "./preserve-work.mjs";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -93,10 +94,8 @@ const DEPLOYERS = {
   docker: (args) => args[0] === "push",
 };
 const PACKAGE_MANAGERS = new Set(["npm", "pnpm", "yarn", "bun"]);
-const RUNNERS = new Set(["sudo", "env", "exec", "time", "npx", "bunx"]);
 const DB_CLIENTS = new Set(["psql", "mysql", "sqlite3", "mongosh", "mongo", "turso"]);
 const DESTRUCTIVE_SQL = /\b(?:drop\s+(?:table|database|schema|collection)|truncate\b|delete\s+from\s+[\w."]+\s*(?:;|$)|dropDatabase\(|\.drop\(\))/i;
-const SCRATCH = /^(?:\.\/)?(?:[\w.-]+\/)*(?:node_modules|dist|build|out|coverage|\.next|\.turbo|\.cache|tmp|temp)\/?$|^\/tmp\/|^\$\{?TMPDIR/;
 const HTTP_CLIENTS = new Set(["curl", "wget", "http", "https", "xh"]);
 const SEND_URL = /^(?:https?:\/\/)?(?:api\.sendgrid\.com|api\.resend\.com|api\.mailgun\.net|api\.postmarkapp\.com|api\.twilio\.com|hooks\.slack\.com|slack\.com\/api\/chat\.|discord(?:app)?\.com\/api\/webhooks|api\.telegram\.org)/;
 const PAY_URL = /^(?:https?:\/\/)?(?:api\.stripe\.com|api-m\.paypal\.com|api\.paypal\.com)/;
@@ -218,79 +217,6 @@ function readPayload() {
 // ---------------------------------------------------------------------------------------------
 // guard
 
-// ponytail: heuristic shell parsing (heredocs dropped, a quoted string kept as one unquoted token,
-// split on operators outside quotes, `cd` followed). It catches ordinary commands, not obfuscation;
-// git hooks and CI are the backstop.
-function segments(command) {
-  const text = command.replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\s*\1\b/g, "");
-  const found = [];
-  let tokens = [];
-  let token = null;
-  let quote = "";
-  let quoteAt = -1;
-  const endToken = () => {
-    if (token !== null) {
-      tokens.push(token);
-    }
-    token = null;
-  };
-  const endSegment = () => {
-    endToken();
-    if (tokens.length > 0) {
-      found.push(tokens);
-    }
-    tokens = [];
-  };
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (quote !== "") {
-      if (char === quote) {
-        quote = "";
-      } else {
-        token += char === "\\" && quote === '"' ? (text[++index] ?? "") : char;
-      }
-    } else if (char === "'" || char === '"') {
-      quote = char;
-      quoteAt = index;
-      token ??= "";
-    } else if (char === "#" && token === null) {
-      // A comment runs to the end of the line; its apostrophes open no quote.
-      index = text.includes("\n", index) ? text.indexOf("\n", index) - 1 : text.length;
-    } else if (char === "\\") {
-      token = (token ?? "") + (text[++index] ?? "");
-    } else if (char === ";" || char === "|" || char === "\n" || text.startsWith("&&", index)) {
-      endSegment();
-      index += char === "&" ? 1 : 0;
-    } else if (/\s/.test(char)) {
-      endToken();
-    } else {
-      token = (token ?? "") + char;
-    }
-  }
-  // An unclosed quote would hide the rest of the command: read that quote as a plain character.
-  if (quote !== "") {
-    return segments(text.slice(0, quoteAt) + text.slice(quoteAt + 1));
-  }
-  endSegment();
-  return found;
-}
-
-function gitCall(tokens, cwd) {
-  const at = tokens.indexOf("git");
-  if (at === -1) {
-    return null;
-  }
-  let dir = cwd;
-  let index = at + 1;
-  while (index < tokens.length && tokens[index].startsWith("-")) {
-    if (tokens[index] === "-C") {
-      dir = resolve(dir, tokens[index + 1] ?? ".");
-    }
-    index += tokens[index] === "-C" || tokens[index] === "-c" ? 2 : 1;
-  }
-  return { sub: tokens[index], args: tokens.slice(index + 1), dir };
-}
-
 function currentBranch(cwd) {
   return git(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd);
 }
@@ -315,22 +241,6 @@ function isForce(args) {
   );
 }
 
-// `FOO=1 npx -y vercel --prod` is `vercel --prod`.
-function bareCommand(tokens) {
-  let rest = tokens;
-  while (rest.length > 0) {
-    if (/^\w+=/.test(rest[0]) || RUNNERS.has(rest[0])) {
-      rest = rest.slice(1);
-      while (rest[0]?.startsWith("-")) rest = rest.slice(1);
-    } else if ((rest[0] === "pnpm" || rest[0] === "yarn") && rest[1] === "dlx") {
-      rest = rest.slice(2);
-    } else {
-      return rest;
-    }
-  }
-  return rest;
-}
-
 function oneWayDoors(tokens) {
   const [name = "", ...args] = bareCommand(tokens);
   const doors = [];
@@ -342,13 +252,6 @@ function oneWayDoors(tokens) {
     door("merge", "Merging a pull request");
   }
   if (name === "gh" && args[0] === "repo" && args[1] === "delete") door("delete", "Deleting a repository");
-  if (
-    name === "rm" &&
-    args.some((arg) => /^-[a-zA-Z]*[rR]/.test(arg) || arg === "--recursive") &&
-    args.some((arg) => !arg.startsWith("-") && !SCRATCH.test(arg))
-  ) {
-    door("delete", "Deleting a directory tree");
-  }
   if (DB_CLIENTS.has(name) && DESTRUCTIVE_SQL.test(args.join(" "))) door("delete", "Dropping or wiping data");
   if (
     (name === "prisma" &&
@@ -477,7 +380,7 @@ function checkBash(command, cwd, base, fromSubagent, replay = false) {
       dir = resolve(dir, tokens[1]);
       continue;
     }
-    found.push(...oneWayDoors(tokens));
+    found.push(...oneWayDoors(tokens), ...shellRisks(tokens, dir));
     if (!replay && tokens.some((token) => MARK_FILE.test(token))) {
       found.push(["deny", "forged-mark", "Marks are written by the checks that earn them: the fresh review and the test proof."]);
     }
@@ -548,6 +451,7 @@ function guard() {
   // Windows sends `C:\repo\src\app.ts`; every path rule is written with forward slashes.
   const path = typeof input.file_path === "string" ? input.file_path.replaceAll("\\", "/") : "";
   let found = projectRules(settings.rules, "tool", tool);
+  found.push(...protectWork(payload, cwd));
   if (tool === "Bash" && typeof input.command === "string") {
     found.push(...checkBash(input.command, cwd, settings.defaultBranch, () => typeof payload.agent_id === "string" || !editedInSession(payload.transcript_path)));
     found.push(...projectRules(settings.rules, "command", input.command));
@@ -873,6 +777,19 @@ function stop() {
   if (git(["rev-parse", "--git-dir"], cwd) === "" || hasOwnCopy(cwd, "agent-stop.mjs")) {
     return;
   }
+  if (payload.hook_event_name === "SubagentStop") {
+    const settings = config(cwd);
+    if (settings.off.has("preserve-work") || payload.stop_hook_active) return;
+    const loss = checkLoss(cwd, payload);
+    if (!loss) return;
+    log([["block", "preserve-work"]], cwd, settings.mode);
+    if (settings.mode === "observe") {
+      process.stdout.write(JSON.stringify({ systemMessage: loss }));
+      return;
+    }
+    console.error(loss);
+    process.exit(2);
+  }
   // Sent back at this session's previous stop: let the agent stop instead of looping. The flag
   // alone is not enough: another Stop hook that keeps the session going (/goal is one) sets it
   // too, and every check after a goal's first turn would be skipped.
@@ -897,16 +814,18 @@ function stop() {
   const status = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd, encoding: "utf8" });
   const statusLines = (status.stdout ?? "").split("\n").filter((line) => line.length > 3);
   const changed = statusLines.map((line) => line.slice(3)).concat(branchChanges(cwd, settings.defaultBranch));
-  if (changed.length === 0) {
+  const loss = settings.off.has("preserve-work") ? null : checkLoss(cwd, payload);
+  if (!loss && changed.length === 0) {
     return;
   }
   const tree = snapshot(cwd);
   const green = gitPath("agent-guard-stop.green", cwd);
-  if (tree !== "" && readText(green).split("\n")[0] === tree) {
+  if (!loss && tree !== "" && readText(green).split("\n")[0] === tree) {
     return;
   }
 
   const failures = [];
+  if (loss) failures.push(["preserve-work", loss]);
   if (changed.some((path) => !DOC_FILE.test(path))) {
     for (const [rule, command] of [["lint", settings.lint], ["typecheck", settings.typecheck]]) {
       const failure = command ? run(command, cwd) : null;

@@ -155,3 +155,35 @@ test("the Stop hook under Codex answers in JSON and reads a Codex session for a 
   // An edit sent as the text of a shell call, as older versions did.
   assert.equal(check([shell("e", { command: ["apply_patch", "*** Begin Patch\n*** Add File: src/b.ts\n+x\n*** End Patch\n"] }, "shell")]), 2);
 });
+
+test("Codex blocks destructive patches and detects committed loss even on clean main", () => {
+  const { hook, guard, git, dir } = project();
+  git("checkout", "main");
+  const patch = "*** Begin Patch\n*** Update File: a.ts\n+x\n*** Delete File: b.ts\n*** End Patch";
+  assert.equal(guard("apply_patch", { command: patch })[0], "deny");
+  assert.equal(guard("Bash", { command: "git reset --hard" })[0], "deny");
+  const session = { session_id: "session-1" };
+  const file = join(dir, "feature.ts");
+  writeFileSync(file, "old\n".repeat(50));
+  git("add", ".");
+  git("commit", "-qm", "feature");
+  writeFileSync(file, "local\n".repeat(30));
+  git("add", "feature.ts");
+  writeFileSync(file, "local\n".repeat(25));
+  const before = git("diff", "--cached");
+  const start = () => hook("agent-guard.mjs", { ...session, tool_name: "Bash", tool_input: { command: "git status" } });
+  assert.equal(start().status, 0);
+  assert.equal(git("diff", "--cached"), before);
+  assert.equal(git("stash", "list"), "");
+  const stop = (extra) => hook("agent-stop.mjs", { ...session, ...extra });
+  assert.equal(stop().status, 0, "existing losses are outside the session");
+  writeFileSync(file, "stub\n");
+  assert.equal(start().status, 0);
+  git("add", ".");
+  git("commit", "-qm", "stub");
+  assert.equal(git("status", "--porcelain"), "");
+  const result = stop();
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /feature.ts.*lost 24 of 25/);
+  assert.equal(stop({ stop_hook_active: true }).status, 0);
+});

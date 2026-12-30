@@ -199,7 +199,7 @@ for (const flags of [{ LEAN: true }, { GITHUB: false }, { TYPESCRIPT: false }]) 
 test("settings register the guard and keep real env files out of the session", () => {
   const { dir } = project();
   const settings = JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8"));
-  assert.equal(settings.hooks.PreToolUse[0].matcher, "Bash|Edit|Write|mcp__.*");
+  assert.equal(settings.hooks.PreToolUse[0].matcher, "Bash|Edit|Write|MultiEdit|NotebookEdit|mcp__.*");
   assert.match(settings.hooks.PreToolUse[0].hooks[0].command, /agent-guard\.mjs/);
   assert.ok(settings.permissions.deny.includes("Read(./.env)"));
   assert.ok(!settings.permissions.deny.some((rule) => rule.includes(".env.example") || rule === "Read(./.env.*)"));
@@ -252,4 +252,59 @@ test("the weekly summary shows once a week from the log, counts Stop-hook send-b
   assert.equal(settings.hooks.SessionStart[0].matcher, "startup");
   assert.match(settings.hooks.SessionStart[0].hooks[0].command, /agent-guard\.mjs" --weekly$/);
   assert.ok(settings.permissions.allow.some((rule) => rule.endsWith("agent-guard.mjs --summary)")));
+});
+
+test("preserve-work asks before discards, including delegated edits, but allows inspection", () => {
+  const { bash, decide, dir, git } = project({ ADOPT: true });
+  for (const command of [
+    "rtk git reset --hard HEAD", "git -C . clean -fdx", "git restore src/app.ts",
+    "git checkout -- .", "git switch --discard-changes main", "git stash drop",
+    "git rm app.ts", "rtk proxy /bin/rm -f notes.txt", "find src -delete",
+    "bash -lc 'git reset --hard'", "git status && rm app.ts",
+  ]) assert.equal(bash(command), "ask", command);
+  for (const command of ["git diff", "git restore --staged app.ts", "git clean -ndx",
+    "git checkout -b feat/test", "echo 'rm app.ts'", "rm -rf dist"]) {
+    assert.equal(bash(command), "allow", command);
+  }
+  mkdirSync(join(dir, "dist"), { recursive: true });
+  writeFileSync(join(dir, "dist/source.js"), "important");
+  git("add", "-f", "dist/source.js");
+  assert.equal(bash("rm -rf dist"), "ask");
+  assert.equal(decide({ tool_name: "Write", tool_input: { file_path: "dist/source.js", content: "" } }), "ask");
+  const edit = (file_path, old_string, new_string) => decide({
+    agent_id: "worker", tool_name: "Edit", tool_input: { file_path, old_string, new_string },
+  });
+  assert.equal(edit("app.ts", "a()", "b()"), "allow");
+  assert.equal(edit("app.ts", "a()", ""), "ask");
+  assert.equal(edit("app.test.ts", "expect(value).toBe(1)", "// fine"), "ask");
+  assert.equal(edit(".claude/settings.json", "a", "b"), "ask");
+});
+
+test("repo hooks protect the main session and check each worker against its own starting point", () => {
+  const { dir, git } = project();
+  const hook = (config, event, extra) => {
+    const { hooks } = JSON.parse(readFileSync(join(root, config), "utf8"));
+    const command = hooks[event][0].hooks[0].command;
+    return spawnSync("sh", ["-c", command], {
+      cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root }, encoding: "utf8",
+      input: JSON.stringify({ hook_event_name: event, session_id: "s", cwd: dir, ...extra }),
+    });
+  };
+  const claude = ".claude/settings.json";
+  const codex = ".codex/hooks.json";
+  const bash = (command) => ({ tool_name: "Bash", tool_input: { command } });
+  const decision = (config, command) => JSON.parse(hook(config, "PreToolUse", bash(command)).stdout).hookSpecificOutput.permissionDecision;
+  assert.equal(decision(claude, "git reset --hard"), "ask");
+  assert.equal(decision(codex, "rtk rm README.md"), "deny");
+  assert.equal(decision(codex, "cat /dev/null > README.md"), "deny");
+  git("rm", "README.md");
+  const worker = { agent_id: "worker" };
+  assert.equal(hook(claude, "PreToolUse", { ...worker, ...bash("git diff") }).status, 0);
+  assert.equal(hook(claude, "SubagentStop", worker).status, 0);
+  git("rm", "AGENTS.md");
+  const loss = hook(claude, "SubagentStop", worker);
+  assert.equal(loss.status, 2);
+  assert.match(loss.stderr, /AGENTS.md/);
+  assert.doesNotMatch(loss.stderr, /README.md/);
+  assert.match(hook(codex, "Stop").stderr, /README.md/);
 });

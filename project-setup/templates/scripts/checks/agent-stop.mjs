@@ -17,6 +17,7 @@ import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 
 import { join } from "node:path";
 {{/unless}}
 {{/if}}
+import { checkLoss } from "./preserve-work.mjs";
 
 const MAX_LINES = 30;
 {{#if TYPESCRIPT}}
@@ -484,16 +485,20 @@ function main() {
   const committed = branchChanges();
   const statusLines = (status.stdout ?? "").split("\n").filter((line) => line.length > 3);
   const changed = statusLines.map((line) => line.slice(3)).concat(committed);
-  if (changed.length === 0) {
+  const loss = checkLoss(process.cwd(), payload);
+  if (!loss && changed.length === 0) {
     return;
   }
   const tree = snapshot();
   const green = gitPath("agent-stop.green");
-  if (tree !== "" && readLines(green)[0] === tree) {
+  if (!loss && tree !== "" && readLines(green)[0] === tree) {
     return;
   }
 
   const failures = [["docs-check", run("docs-check", process.execPath, DOCS_CHECK)]];
+  if (loss) {
+    failures.push(["preserve-work", loss]);
+  }
   const changedCode = changed.filter((path) => !DOC_FILE.test(path));
   if (changedCode.length > 0 && existsSync(DESIGN_CHECK) && existsSync("design-check.json")) {
     // Only findings that touch what this turn changed; the whole tree is CI's job.

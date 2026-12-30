@@ -250,6 +250,11 @@ function expected() {
     readFileSync(join(root, "project-setup/templates/scripts/checks/evidence.mjs"), "utf8"),
   );
 
+  files.set(
+    `plugins/${GUARD.name}/scripts/preserve-work.mjs`,
+    readFileSync(join(root, "project-setup/templates/scripts/checks/preserve-work.mjs"), "utf8"),
+  );
+
   // The test proof too: the plugin passes its own test command (--js-command) and base.
   files.set(
     `plugins/${GUARD.name}/scripts/test-proof.mjs`,
