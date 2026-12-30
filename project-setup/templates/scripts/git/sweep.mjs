@@ -8,6 +8,9 @@
 //                        package.json "prepare", so making a new worktree cleans the old ones
 //   --idle-hours <n>     how long a worktree must be untouched (default 24)
 //
+// It also deletes old package versions that Bun leaves in `node_modules/.bun` of the checkout it
+// runs in: Bun adds a folder for each new version and never removes one nothing links to.
+//
 // Never touches source, .env files, branches, commits or uncommitted work, and never removes a
 // worktree. Skips the worktree it runs in, locked ones, and any with a process working inside. In
 // the primary checkout only `.next` goes, after 72 idle hours. If it cannot tell which processes
@@ -204,6 +207,49 @@ function rootOf(tree) {
   return existsSync(tree.path) ? realpathSync.native(tree.path) : null;
 }
 
+function links(path) {
+  try {
+    return readdirSync(path, { withFileTypes: true }).flatMap((entry) => {
+      const child = join(path, entry.name);
+      if (entry.isSymbolicLink()) {
+        return [child];
+      }
+      return entry.isDirectory() && entry.name.startsWith("@") ? links(child) : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** The package folder in Bun's store that a link leads to, or null. */
+function storeFolder(store, link) {
+  const target = resolve(link, "..", readlinkSync(link));
+  return inside(target, store) ? target.slice(store.length + 1).split(sep)[0] : null;
+}
+
+/** Package folders in `node_modules/.bun` that no installed package links to any more. */
+function unlinkedPackages(root) {
+  const store = join(root, "node_modules", ".bun");
+  const installs = findRebuildable(new Set(["node_modules"]), root);
+  const pending = [...installs, join(store, "node_modules")].flatMap(links);
+  const linked = new Set(["node_modules"]);
+  while (pending.length > 0) {
+    const name = storeFolder(store, pending.pop());
+    if (name && !linked.has(name)) {
+      linked.add(name);
+      pending.push(...links(join(store, name, "node_modules")));
+    }
+  }
+  // With nothing linked this is not a layout it understands. A new folder may belong to an install
+  // that has not linked it yet.
+  return linked.size === 1
+    ? []
+    : subdirectories(store)
+        .filter(({ name }) => name.includes("@") && !linked.has(name))
+        .map(({ name }) => join(store, name))
+        .filter((path) => Date.now() - lstatSync(path).ctimeMs > HOUR);
+}
+
 /** Whether nobody is using a linked worktree. */
 function isIdle(root, running) {
   return !running.some((cwd) => inside(cwd, root)) && idleFor(lastActivity(root), idleHours);
@@ -272,7 +318,22 @@ function startInBackground(current) {
   child.unref();
 }
 
+function sweepPackages(current, report) {
+  const unlinked = unlinkedPackages(current);
+  if (unlinked.length === 0) {
+    return;
+  }
+  const what = `${unlinked.length} old package versions in ${join(current, "node_modules", ".bun")}`;
+  if (!apply) {
+    report(`would delete ${what}`);
+    return;
+  }
+  const failed = unlinked.map(remove).filter((line) => line.startsWith("failed"));
+  report(`deleted ${what}${failed.length > 0 ? `, except ${failed.length}: ${failed[0]}` : ""}`);
+}
+
 function sweep(current, report) {
+  sweepPackages(current, report);
   const running = processDirectories();
   if (running === null) {
     report("cannot see the running processes, so nothing is deleted");

@@ -208,3 +208,24 @@ test("active worktrees are judged once, however many packages they have", () => 
   const calls = readFileSync(join(bin, "calls"), "utf8").trim().split("\n").length;
   assert.ok(calls <= 12, `${calls} git calls`);
 });
+
+test("old versions in Bun's store go, and everything still linked stays", () => {
+  const { repo } = setup();
+  const store = join(repo, "node_modules/.bun");
+  const link = (from, name) => {
+    mkdirSync(join(repo, from, ".."), { recursive: true });
+    symlinkSync(join(store, name), join(repo, from));
+  };
+  for (const name of ["next@16.5.3+a", "next@16.3.3+b", "@x+dep@1.0.0", "only-old@1.0.0", "ws@8.0.0"]) put(store, `${name}/node_modules/p/i.js`);
+  link("node_modules/next", "next@16.5.3+a/node_modules/p");
+  link("node_modules/.bun/next@16.5.3+a/node_modules/@x/dep", "@x+dep@1.0.0/node_modules/p");
+  link("node_modules/.bun/next@16.3.3+b/node_modules/only-old", "only-old@1.0.0/node_modules/p");
+  link("apps/web/node_modules/ws", "ws@8.0.0/node_modules/p");
+  sweep(repo);
+  assert.ok(existsSync(join(store, "next@16.3.3+b")), "folders from the last hour stay");
+  const later = join(mkdtempSync(join(tmpdir(), "later-")), "sweep.mjs");
+  writeFileSync(later, readFileSync(script, "utf8").replaceAll("Date.now()", "(Date.now() + 7_200_000)"));
+  const r = spawnSync(process.execPath, [later, "--apply"], { cwd: repo, encoding: "utf8" });
+  assert.match(r.stdout, /deleted 2 old package versions/);
+  assert.deepEqual(readdirSync(store).sort(), ["@x+dep@1.0.0", "next@16.5.3+a", "ws@8.0.0"]);
+});

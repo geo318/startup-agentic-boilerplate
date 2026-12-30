@@ -10,7 +10,8 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   deletes `node_modules`, `.venv`, `.next`, `.turbo` and `Pods` from worktrees untouched for 24
   hours on every install, in the background. Code, `.env` files, branches and uncommitted work
   stay; locked worktrees and ones with a process inside are skipped. In the primary checkout only
-  a `.next` untouched for 72 hours goes. It was not yet run on a Mac outside its tests. Without `--apply` it only
+  a `.next` untouched for 72 hours goes. With Bun it also deletes package versions nothing links to
+  from `node_modules/.bun`; Bun keeps every old one, which had grown one project to 27 GB. It was not yet run on a Mac outside its tests. Without `--apply` it only
   lists. `/sweep` and `delivery.md` explain it, and new Turborepo setups limit the task cache.
   Existing projects: after `sync`, add `&& <runtime> scripts/git/sweep.mjs --auto` to `prepare`,
   and `"cacheMaxAge": "7d"`, `"cacheMaxSize": "2GB"` to `turbo.json` (Turborepo 2.11 or later).

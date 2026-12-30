@@ -17,8 +17,9 @@ else removes them. These keep that in check without anyone running this skill:
 - The `prepare` script in `package.json` runs `scripts/git/sweep.mjs --auto`, so an install, including the one in a
   new worktree, deletes `node_modules`, `.venv`, `.next`, `.turbo` and `Pods` from worktrees
   untouched for 24 hours, and `.next` from the primary checkout after 72. Code, `.env` files,
-  branches and uncommitted work stay, and it never removes a worktree. It does nothing when `CI` is
-  set. What it deleted, or why it could not, is in `sweep.log` in the main `.git` directory.
+  branches and uncommitted work stay, and it never removes a worktree. With Bun it
+  also deletes package versions nothing links to from `node_modules/.bun`, which Bun never
+  removes. It does nothing when `CI` is set. What it deleted, or why it could not, is in `sweep.log` in the main `.git` directory.
 - With Turborepo, `cacheMaxAge` and `cacheMaxSize` in `turbo.json` limit the local task cache.
 
 When asked to free space, first run `{{RUNTIME}} scripts/git/sweep.mjs` to list what qualifies, then again
