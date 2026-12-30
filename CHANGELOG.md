@@ -3,6 +3,21 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## 0.1.19 — 2026-12-31
+
+- **Protect existing work.** Claude Code asks before common destructive commands and edits.
+  Codex denies those calls for a person to handle. At Stop, the guard compares tracked files
+  with their state at the first guarded call, including changes committed during the session.
+  Claude Code also checks each subagent against its own starting point.
+- **Check staged changes in Git.** The new pre-commit hook flags deleted files, large reductions,
+  weakened tests and changes to safeguards, including changes made during a rename. Approval
+  applies only to the reviewed staged tree. This check works with any editor or agent. If you
+  manage your own hooks, add `node scripts/checks/preserve-work.mjs --staged` to pre-commit.
+- **Review security findings against the source.** The security audit skill checks delegated
+  findings, reports gaps and avoids database-backed tests when settings can reach production.
+- **Clean up merged branches on request.** A plain `/sweep` only reports candidates. Branch
+  cleanup verifies merge status and keeps branches with open PRs or active worktrees.
+
 ## 0.1.18 — 2026-12-26
 
 - **Checks taken out of a test are sent back.** `weakened-tests` (the Stop hook, project and
