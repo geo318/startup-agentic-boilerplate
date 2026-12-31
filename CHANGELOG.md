@@ -3,12 +3,14 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.23 — 2026-12-31
 
 - **New regexes go through a builder.** Both presets now strongly recommend a regex builder over a
   raw pattern: `ts-regex-builder` for TypeScript and JavaScript, `pregex` for Python, `rex` for Go,
   `RegexBuilder` for Swift, and the language's own maintained one elsewhere. Short obvious tokens
   may stay raw, and existing patterns are left alone. It is guidance, not a failing check.
+- **New `regex-builder` skill** in both presets: when a regex is the wrong tool, how to build and
+  test a pattern, and one reference per language with a working example and its traps.
 
 ## 0.1.22 — 2026-12-31
 

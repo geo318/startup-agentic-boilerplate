@@ -32,23 +32,12 @@ their scope.
 
 ## Regular expressions
 
-Strongly prefer a regex builder over a raw pattern for any new regex: named parts can be reviewed,
-reused and changed; a dense literal cannot.
+Strongly prefer a regex builder over a raw pattern for any new regex: `ts-regex-builder`
+(TypeScript, JavaScript), `pregex` (Python), `rex` (Go), `RegexBuilder` (Swift), else the language's
+maintained one. [regex-builder](../.agents/skills/regex-builder/SKILL.md) has the steps, examples
+and traps.
 
-| Language | Builder |
-| --- | --- |
-| TypeScript, JavaScript | [`ts-regex-builder`](https://callstack.github.io/ts-regex-builder/) |
-| Python | [`pregex`](https://github.com/manoss96/pregex) (PRegEx) |
-| Go | [`rex`](https://github.com/hedhyw/rex) |
-| Swift | [`RegexBuilder`](https://developer.apple.com/documentation/regexbuilder) (built in) |
-| Any other | The language's own or a maintained builder. None? Verbose mode or named, commented parts. |
-
-- A raw literal is fine for one short, obvious token (`/\s+/`), where a tool's config takes a
-  pattern string, or where the builder cannot express the pattern: say so in a comment.
-- Prefer a real parser or the standard library for URLs, dates, JSON, HTML and email addresses.
-- Build the pattern once at module level, name it for what it matches, and test a match and a
-  near miss. A builder does not prevent slow backtracking: avoid nested unbounded repeats on
-  untrusted input.
+- A short, obvious token (`/\s+/`) may stay raw.
 - Existing raw patterns stay as they are unless the task is to change them.
 
 ## Comments

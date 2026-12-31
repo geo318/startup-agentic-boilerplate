@@ -44,6 +44,7 @@ const OWN_SKILLS = new Set([
   "verify",
   "sweep",
   "docker-slim-image",
+  "regex-builder",
   "security-audit",
   "data-access-audit",
   "scorecard",

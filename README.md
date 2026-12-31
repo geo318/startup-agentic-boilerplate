@@ -180,7 +180,7 @@ npx skills add geo318/startup-agentic-boilerplate --skill navigation
 | **UI** | `ui-rules.md`, `ui-tokens.md`, `ui-registry.md`, `design-taste` skill | Visual rules and on-demand design guidance |
 | **Next.js** | `page-load` skill | Static shells, deferred third parties, LCP and bundle budgets |
 | **Planning** | `build-plan.md`, `progress-tracker.md`, `decisions/` | Milestones, dated progress, ADRs |
-| **Skills** | `architect`, `architecture`, `review`, `verify`, `lock-in`, `pin`, `security-audit`, `data-access-audit`, `scorecard`, `recover`, `remember`, `sweep`, `worktree`, `docker-slim-image`, `imprint`, `skeleton`, `navigation`, `add-library-skill` | Planning, architecture from the first implementation, and repeatable workflows |
+| **Skills** | `architect`, `architecture`, `review`, `verify`, `lock-in`, `pin`, `security-audit`, `data-access-audit`, `scorecard`, `recover`, `remember`, `sweep`, `worktree`, `docker-slim-image`, `regex-builder`, `imprint`, `skeleton`, `navigation`, `add-library-skill` | Planning, architecture from the first implementation, and repeatable workflows |
 | **Checks** | `scripts/checks/docs-check.mjs`, `test-proof.mjs`, `pin-check.mjs`, `scripts/verify/`, the Stop hook and guard for Claude Code (`.claude/settings.json`) and Codex (`.codex/hooks.json`) | Docs stay true, tests prove the change, the app is checked like a user would; in Claude Code and Codex, failures go back to the agent |
 | **Git & CI** | `.githooks/`, `scripts/git/worktree.mjs` with `.worktreeinclude`, `ci.yml`, `evidence.yml` with `scripts/checks/evidence.mjs`, `merge-gate.yml`, PR template, `REVIEW.md`, Dependabot | Branch, commit and PR rules, enforced; the reviewer sees what was proven |
 | **Code quality** | `biome.json`, strict `tsconfig`, `.fallowrc.json`, oxlint | Boundaries, dead code, duplication, complexity |
@@ -194,7 +194,7 @@ Files are gated by flags (UI, Next.js, DB, auth, multi-tenant, AI, jobs, GitHub,
 | Commands, invariants, code map, plan, tracker, library docs | ✅ | ✅ |
 | Hooks and CI | ✅ | ✅ |
 | Architecture and standards docs | ✅ | — |
-| Workflow skills | all | `remember`, `sweep`, `worktree`, `scorecard`, and the UI skills that apply |
+| Workflow skills | all | `remember`, `sweep`, `worktree`, `scorecard`, `regex-builder`, and the UI skills that apply |
 | fallow config | ✅ | — |
 
 ## 🔄 Staying up to date

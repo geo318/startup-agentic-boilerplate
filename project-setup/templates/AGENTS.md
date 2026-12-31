@@ -55,7 +55,7 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
 - A click paints the destination's own loading state at once: one loading step, no layout shift ([navigation](.agents/skills/navigation/SKILL.md)).
 {{/if}}
 <!-- FILL: 6–12 bullets from the invariants catalog plus brief-specific ones: the rule, then where it is enforced. Data/security first, style last. -->
-- New regex: strongly prefer a [builder](context/code-standards.md#regular-expressions).
+- New regex: strongly prefer a [builder](.agents/skills/regex-builder/SKILL.md).
 - Unfamiliar library API: read the [library docs](context/library-docs.md) or installed skill. Project rules override generic examples.
 - Going in circles: `/recover` before another attempt. A correction becomes a check
   (`/lock-in`), not another line here.

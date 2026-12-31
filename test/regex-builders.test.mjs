@@ -24,20 +24,24 @@ function render(flags) {
   return (path) => readFileSync(join(target, path), "utf8");
 }
 
-test("the full preset routes new regexes to the builder table, for any language", () => {
-  for (const TYPESCRIPT of [true, false]) {
-    const read = render({ TYPESCRIPT });
-    assert.match(read("AGENTS.md"), /code-standards\.md#regular-expressions/);
-    const standards = read("context/code-standards.md");
-    assert.match(standards, /^## Regular expressions$/m);
-    for (const row of [/TypeScript.*`ts-regex-builder`/, /Python.*`pregex`/, /^\| Any other \|/m]) {
-      assert.match(standards, row);
+const SKILL = ".agents/skills/regex-builder/SKILL.md";
+
+test("both presets steer new regexes to a builder and ship the skill, whatever the language", () => {
+  for (const flags of [{ TYPESCRIPT: true }, { TYPESCRIPT: false }, { LEAN: true }]) {
+    const read = render(flags);
+    assert.match(read("AGENTS.md"), /New regex: strongly prefer[^]*?regex-builder\/SKILL\.md/);
+    assert.match(read(".agents/skills-index.md"), /regex-builder/);
+    const skill = read(SKILL);
+    for (const file of ["typescript", "python", "other-languages"]) {
+      assert.ok(skill.includes(`references/${file}.md`), file);
+      assert.ok(read(`.agents/skills/regex-builder/references/${file}.md`).length > 0);
     }
-    assert.match(standards, /Existing raw patterns stay as they are/);
   }
 });
 
-test("the lean preset names the builders in AGENTS.md itself", () => {
-  const agents = render({ LEAN: true })("AGENTS.md");
-  assert.match(agents, /`ts-regex-builder`[\s\S]*`pregex`/);
+test("the full preset states the rule in the code standards and leaves existing patterns alone", () => {
+  const standards = render({ LEAN: false })("context/code-standards.md");
+  assert.match(standards, /^## Regular expressions$/m);
+  assert.match(standards, /`ts-regex-builder`[^]*`pregex`/);
+  assert.match(standards, /Existing raw patterns stay as they are/);
 });
