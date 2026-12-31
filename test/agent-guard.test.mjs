@@ -294,7 +294,10 @@ test("routine local steps caution the agent once, and never hide something that 
   }
   assert.equal(run("git checkout -- .", { agent_id: "worker" })?.permissionDecision, "deny", "each agent gets its own caution");
   assert.equal(run("git checkout main"), null);
-  for (const command of ["git reset --hard > AGENTS.md", "git checkout -- . && git push origin main"]) {
+  const described = (description) => run("git restore .", { tool_input: { command: "git restore .", description } });
+  assert.equal(described("Discard")?.permissionDecision, "deny");
+  assert.equal(described("Discard again"), null, "a new description is still the same command");
+  for (const command of ["git restore .claude/settings.json", "git reset --hard > AGENTS.md", "git checkout -- . && git push origin main"]) {
     assert.equal(bash(command), "ask", command);
     assert.equal(bash(command), "ask", `${command} asks every time`);
   }

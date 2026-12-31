@@ -216,6 +216,9 @@ export function shellRisks(tokens, cwd, depth = 0) {
     (sub === "branch" && (has("-D") || (force && has("-d", "--delete")))) ||
     (sub === "rm" && !has("--dry-run", "-n"))
   ) {
+    if (flags.some((arg) => CONTROL.test(arg))) {
+      return [ask("This can change the safeguards themselves")];
+    }
     warnings.push(warn(`git ${sub} can discard existing work`, CHECK_WORK));
   }
   return warnings;
@@ -278,7 +281,9 @@ function sessionFile(cwd, id) {
 // command once per agent and lets the repeat through. True when this is the first time.
 export function cautionOnce(payload, cwd) {
   const file = sessionFile(cwd, JSON.stringify(["caution", payload.session_id, payload.agent_id]));
-  const call = JSON.stringify([payload.tool_name, payload.tool_input]);
+  // The command alone: a retry may carry a new description.
+  const input = payload.tool_input;
+  const call = JSON.stringify([payload.tool_name, input?.command ?? input]);
   const key = createHash("sha256").update(call).digest("hex");
   if (!file || read(file).split("\n").includes(key)) {
     return false;
