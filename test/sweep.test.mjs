@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test as nodeTest } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -71,7 +71,7 @@ function fakeDocker(body = "exit 1") {
   chmodSync(join(bin, "docker"), 0o755);
   return bin;
 }
-process.env.PATH = `${fakeDocker()}:${process.env.PATH}`;
+process.env.PATH = `${fakeDocker()}${delimiter}${process.env.PATH}`;
 function sweep(cwd, args = ["--apply"], env = {}) {
   const r = spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env: { ...process.env, CI: "", VERCEL: "", ...env } });
   assert.equal(r.status, 0, r.stderr);
