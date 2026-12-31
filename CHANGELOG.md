@@ -3,6 +3,12 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## 0.1.21 — 2026-12-31
+
+- **The sweep leaves deploy bundles whole.** A `.next` or `node_modules` inside other build output,
+  such as `.open-next` or `cdk.out`, stays. 0.1.20 could delete it, and CDK then uploads the bundle it
+  finds in `cdk.out` as it is, without those files.
+
 ## 0.1.20 — 2026-12-31
 
 - **Idle worktrees no longer keep their dependencies.** Every worktree installs its own

@@ -143,6 +143,25 @@ test("the primary checkout loses only a .next nobody has built for three days", 
   assert.ok(existsSync(join(repo, "apps/admin/.next")));
 });
 
+test("a build inside other build output stays, so a deploy bundle is never left half empty", () => {
+  const { repo, tree } = setup("old");
+  for (const root of [repo, tree("old")]) {
+    put(root, "infra/cdk.out/asset.1/.next/c");
+    put(root, "infra/cdk.out/asset.1/node_modules/p/i.js");
+    put(root, "ios/Pods/p");
+  }
+  writeFileSync(join(repo, ".git/info/exclude"), "cdk.out/\nios/\n");
+  age(join(repo, "infra/cdk.out/asset.1/.next"));
+  ageTree(repo, "old");
+  sweep(repo);
+  for (const root of [repo, tree("old")]) {
+    assert.ok(existsSync(join(root, "infra/cdk.out/asset.1/.next/c")));
+    assert.ok(existsSync(join(root, "infra/cdk.out/asset.1/node_modules/p/i.js")));
+  }
+  assert.deepEqual(deps(tree("old")), NONE);
+  assert.ok(!existsSync(join(tree("old"), "ios/Pods")), "an ignored ios folder still loses Pods");
+});
+
 test("--auto works in the background and logs, and does nothing on a build machine or outside Git", async () => {
   const { repo, tree } = setup("old");
   ageTree(repo, "old");
