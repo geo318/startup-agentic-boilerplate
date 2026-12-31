@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.20 — 2026-12-31
 
 - **Idle worktrees no longer keep their dependencies.** Every worktree installs its own
   dependencies and builds, and nothing removed them. A new `scripts/git/sweep.mjs --auto`, run in
