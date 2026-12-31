@@ -15,7 +15,7 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   grown one project to 27 GB. The same script deletes the ones nothing links to.
 - **Old Docker images go too.** Each release or rebuild can leave an image of over 1 GB behind. The
   same script deletes this repository's own: images tagged with one of its commits, except the
-  newest of each name, and untagged ones its builds left. Images under 24 hours old or used by any
+  newest of each name, and untagged ones labelled with one. Images under 24 hours old or used by any
   container stay. Containers, volumes, build cache and other projects' images are never touched,
   and nothing happens when Docker is not running.
 - **New `docker-slim-image` skill** in the full preset: shrinks a production image one measured step at

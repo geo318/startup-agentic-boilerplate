@@ -21,8 +21,9 @@ else removes them. These keep that in check without anyone running this skill:
 - With Bun it also deletes package versions nothing links to from `node_modules/.bun`, which Bun
   never removes. Restart a dev server that was running during an install.
 - It also deletes this repository's old Docker images: ones tagged with one of its commits
-  (`app:<sha>`), except the newest of each name, and untagged ones left by such a build or by the
-  root Compose file. An image under 24 hours old, or used by any container, even a stopped one,
+  (`app:<sha>`), except the newest of each name, and untagged ones whose
+  `org.opencontainers.image.revision` label is such a commit. Images without either stay, since
+  nothing proves whose they are. An image under 24 hours old, or used by any container, even a stopped one,
   stays. It never touches containers, volumes or build cache, and skips Docker when it is not
   running on this machine.
 - It does nothing when `CI` is set. `sweep.log` in the main `.git` directory says what it deleted

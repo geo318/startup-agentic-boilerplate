@@ -307,27 +307,22 @@ test("old Docker images of this repository's commits go, except the newest of ea
   assert.deepEqual(removed, [`image rm app:${a}`, `image rm app:${b}`]);
 });
 
-test("untagged Docker images go only when a build of this repository left them", () => {
+test("untagged Docker images go only when labelled with a commit of this repository", () => {
   const { repo } = setup();
   const [a] = commits(repo, 1);
-  put(repo, "docker-compose.yml", "name: shop # ours\nservices: {}\n");
-  const compose = (project) => ({ "com.docker.compose.project": project });
+  put(repo, "docker-compose.yml", "name: shop\nservices: {}\n");
+  const label = { "org.opencontainers.image.revision": a };
   const images = [
-    image("revision", 90, [], { "org.opencontainers.image.revision": a }),
-    image("compose", 90, [], compose("shop")),
-    image("elsewhere", 90, [], compose("shop-audit")),
+    image("ours", 90, [], label),
+    image("compose", 90, [], { "com.docker.compose.project": "shop", "org.opencontainers.image.revision": "" }),
+    image("foreign", 90, [], { "org.opencontainers.image.revision": "0123456789abcdef0123456789abcdef01234567" }),
     image("unknown", 90),
-    image("used", 90, [], compose("shop")),
-    image("fresh", 2, [], compose("shop")),
-    { ...image("pulled", 90, [], compose("shop")), RepoDigests: ["shop@sha256:1"] },
+    image("used", 90, [], label),
+    image("fresh", 2, [], label),
+    { ...image("pulled", 90, [], label), RepoDigests: ["shop@sha256:1"] },
   ];
-  const container = (folder) => ({
-    Image: "used",
-    Config: { Labels: { ...compose("shop"), "com.docker.compose.project.working_dir": folder } },
-  });
-  assert.deepEqual(dockerSweep(repo, { images, containers: [container(repo)] }).removed, ["image rm revision", "image rm compose"]);
-  const shared = dockerSweep(repo, { images, containers: [container("/another/shop")] });
-  assert.deepEqual(shared.removed, ["image rm revision"], "another folder uses the same project name");
+  const { removed } = dockerSweep(repo, { images, containers: [{ Image: "used", Config: { Labels: null } }] });
+  assert.deepEqual(removed, ["image rm ours"]);
 });
 
 test("Docker on another machine, or not running, is left alone without a word", () => {
@@ -336,6 +331,16 @@ test("Docker on another machine, or not running, is left alone without a word", 
   const images = [image("1", 200, [`app:${a}`]), image("2", 100, [`app:${b}`])];
   assert.deepEqual(dockerSweep(repo, { images, host: "ssh://server" }).removed, []);
   assert.equal(sweep(repo), "sweep: nothing to delete\n");
+});
+
+test("without sweep-images.mjs beside it, it still sweeps worktrees", () => {
+  const { repo, tree } = setup("old");
+  ageTree(repo, "old");
+  const alone = join(mkdtempSync(join(tmpdir(), "alone-")), "sweep.mjs");
+  copyFileSync(script, alone);
+  const r = spawnSync(process.execPath, [alone, "--apply"], { cwd: repo, encoding: "utf8", env: { ...process.env, CI: "" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(deps(tree("old")), NONE);
 });
 
 nodeTest("on Windows it does nothing, and says so when run by hand", { skip: !windows }, () => {

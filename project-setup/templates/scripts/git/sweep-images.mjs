@@ -1,17 +1,14 @@
 // Finds this repository's leftover Docker images for sweep.mjs, on a Docker running on this machine.
 //
 // Only images that provably come from here: ones tagged with a commit of this repository
-// (`app:<sha>`), except the newest of each name, and untagged ones that such a build or the root
-// Compose file left behind. An image used by any container, running or stopped, stays.
+// (`app:<sha>`), except the newest of each name, and untagged ones whose revision label is such a
+// commit. A Compose project name proves nothing: two folders can share one. An image used by any
+// container, running or stopped, stays.
 // Containers, volumes and build cache are never touched: build cache does not say whose it is.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { basename, join, sep } from "node:path";
 
 const TIMEOUT = 60_000;
-const COMPOSE_FILES = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
-const PROJECT = "com.docker.compose.project";
 const REVISION = "org.opencontainers.image.revision";
 
 /** Output of a docker command, or null when Docker is missing, stopped, stuck or refuses. */
@@ -38,31 +35,6 @@ function isCommit(git, hash) {
     return false;
   }
   return git("rev-list", "--max-count=1", hash, "--")?.startsWith(hash) ?? false;
-}
-
-/** The project name Compose gives this repository's root, or null when it cannot be read. */
-function projectName(root) {
-  const file = COMPOSE_FILES.map((name) => join(root, name)).find((path) => existsSync(path));
-  if (!file) {
-    return null;
-  }
-  const named = /^name:(.*)$/m.exec(readFileSync(file, "utf8"));
-  if (named) {
-    return /^\s*(["']?)([a-z0-9][a-z0-9_-]*)\1\s*(?:#.*)?$/.exec(named[1])?.[2] ?? null;
-  }
-  const folder = basename(root).toLowerCase();
-  return folder.replace(/[^a-z0-9_-]/g, "").replace(/^[_-]+/, "") || null;
-}
-
-/** That name, or null when a container shows another folder using it too. */
-function composeProject(roots, containers) {
-  const project = projectName(roots[0]);
-  const usedElsewhere = containers.some(({ Config }) => {
-    const folder = Config.Labels?.[`${PROJECT}.working_dir`] ?? "";
-    const isHere = roots.some((root) => folder === root || folder.startsWith(root + sep));
-    return Config.Labels?.[PROJECT] === project && !isHere;
-  });
-  return usedElsewhere ? null : project;
 }
 
 /** When an image was built or last tagged; an unreadable date counts as just now. */
@@ -93,7 +65,7 @@ function isPulled({ RepoDigests }) {
 }
 
 /** Images of the repository that nothing uses: `{ reference, megabytes, time }`. */
-export function leftoverImages({ roots, git, environment }) {
+export function leftoverImages({ git, environment }) {
   // Another machine's images are not this checkout's to delete.
   const host = docker(environment, "context", "inspect", "--format", "{{.Endpoints.docker.Host}}");
   if (!host?.startsWith("unix:")) {
@@ -106,11 +78,7 @@ export function leftoverImages({ roots, git, environment }) {
   }
   const used = new Set(containers.map(({ Image }) => Image));
   const newest = newestByName(images);
-  const project = composeProject(roots, containers);
-  const isBuiltHere = ({ Config }) =>
-    isCommit(git, Config?.Labels?.[REVISION]) ||
-    (project !== null && Config?.Labels?.[PROJECT] === project);
-
+  const isBuiltHere = ({ Config }) => isCommit(git, Config?.Labels?.[REVISION]);
   const references = (image) => {
     if (!image.RepoTags?.length) {
       return !isPulled(image) && isBuiltHere(image) ? [image.Id] : [];

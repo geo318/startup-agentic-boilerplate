@@ -37,7 +37,9 @@ import {
 } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { leftoverImages, removeImage } from "./sweep-images.mjs";
+
+// A project that took only this file must still install.
+const dockerImages = await import("./sweep-images.mjs").catch(() => null);
 
 const REBUILDABLE = new Set(["node_modules", ".venv", ".next", ".turbo", "Pods"]);
 const PRIMARY_IDLE_HOURS = 72;
@@ -365,9 +367,11 @@ function sweepPackages(current, report) {
 }
 
 function sweepImages(current, report) {
-  const roots = worktrees(current).map(({ path }) => path);
-  const repository = { roots, git: (...rest) => git(current, ...rest), environment };
-  for (const { reference, megabytes, time } of leftoverImages(repository)) {
+  if (dockerImages === null) {
+    return;
+  }
+  const repository = { git: (...rest) => git(current, ...rest), environment };
+  for (const { reference, megabytes, time } of dockerImages.leftoverImages(repository)) {
     const label = `Docker image ${reference} (up to ${megabytes} MB)`;
     if (!idleFor(time, idleHours)) {
       continue;
@@ -375,7 +379,8 @@ function sweepImages(current, report) {
     if (!apply) {
       report(`would delete ${label}`);
     } else {
-      report(`${removeImage(reference, environment) ? "deleted" : "Docker kept"} ${label}`);
+      const removed = dockerImages.removeImage(reference, environment);
+      report(`${removed ? "deleted" : "Docker kept"} ${label}`);
     }
   }
 }
