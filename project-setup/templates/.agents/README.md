@@ -39,6 +39,9 @@ layer boundaries, SOLID, repositories, and source ownership. It also supports au
 [Pin](skills/pin/SKILL.md) comes before a change to code that has no tests: it records what the
 code does today in `pinned` tests, and `scripts/checks/pin-check.mjs` measures how much they pin.
 
+[Worktree](skills/worktree/SKILL.md) makes and sets up a Git worktree for parallel work, so that it
+runs its own code; `scripts/git/worktree.mjs` does the steps.
+
 [Sweep](skills/sweep/SKILL.md) cleans up leftover processes, stale caches, and unused worktrees on request.
 
 [Security audit](skills/security-audit/SKILL.md) checks inputs, outputs, headers, exposed routes and

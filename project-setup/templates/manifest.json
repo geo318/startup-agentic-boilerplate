@@ -12,6 +12,7 @@
     "design-check": ["scripts/checks/design-check.mjs", "design-check.json", "context/design-baseline.json"],
     "verify": [".agents/skills/verify", "scripts/verify", "context/feature-map.md"],
     "update-workflow": [".github/workflows/agentic-update.yml"],
+    "worktree": [".agents/skills/worktree", "scripts/git/worktree.mjs", ".worktreeinclude"],
     "ci": [".github/workflows/ci.yml"],
     "biome": ["biome.json"],
     "git-hooks": [".githooks"],

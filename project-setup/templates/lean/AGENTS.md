@@ -61,6 +61,7 @@ the limitation; never silently open another window. Preserve unrelated tabs and 
 
 ## Read when relevant
 
+- [Worktree](.agents/skills/worktree/SKILL.md): parallel tasks, or a session in a worktree. Never link `node_modules` between checkouts.
 - [Sweep](.agents/skills/sweep/SKILL.md): leftover processes, stale caches, and unused worktrees.
 - [Scorecard](.agents/skills/scorecard/SKILL.md): score the repo 1–10 and plan the fewest fixes.
 
@@ -81,7 +82,7 @@ the limitation; never silently open another window. Preserve unrelated tabs and 
 Use a branch and PR. Add `do-not-merge` once right after opening if checks are unverified; re-add only if removed and a later push is unverified.
 Branches use `feat/short-name` (or fix/docs/refactor/perf/test/build/ci/chore/revert).
 Commit and PR titles use `type(scope): short summary`, lowercase, at most 72 characters.
-Stacking a PR onto another branch: use `gh stack` (extension: `gh extension install github/gh-stack`; ask first, else target the parent branch). For independent tasks, use a separate branch and `git worktree add .worktrees/<task>` (inside the repo, gitignored); preserve other worktrees, and occasionally `git worktree prune` and remove merged ones (clean and pushed only).
+Stacking a PR onto another branch: use `gh stack` (extension: `gh extension install github/gh-stack`; ask first, else target the parent branch). For independent tasks, use a separate branch and worktree: `{{RUNTIME}} scripts/git/worktree.mjs add feat/<task>` (in `.worktrees/`, gitignored); preserve other worktrees, and occasionally `git worktree prune` and remove merged ones (clean and pushed only).
 After addressing review comments and pushing fixes, post one PR comment requesting re-review
 from the configured review agent (Codex: `@codex review`; Claude Code Review: `@claude review`). Confirm its supported trigger from
 repository configuration or integration documentation; do not guess a handle or duplicate a

@@ -1,0 +1,5 @@
+# Ignored files that every new Git worktree gets a copy of. Claude Code, the Codex app and
+# scripts/git/worktree.mjs read this list. Same syntax as .gitignore, so a bare name matches in
+# every folder. Keep production credentials out of it.
+.env
+.env.local

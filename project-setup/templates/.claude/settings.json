@@ -62,6 +62,7 @@
 {{/unless}}
 {{/if}}
       "Bash({{RUNTIME}} scripts/git/conventions.mjs *)",
+      "Bash({{RUNTIME}} scripts/git/worktree.mjs *)",
       "Bash({{RUNTIME}} scripts/skills/index.mjs)",
       "Bash({{RUNTIME}} scripts/skills/index.mjs *)",
 {{#if TYPESCRIPT}}

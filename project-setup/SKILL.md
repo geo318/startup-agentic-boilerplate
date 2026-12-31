@@ -89,7 +89,7 @@ When `codeGraph.suggest` is true, add one line offering the optional code graph 
 
 ### Lean preset
 
-For small projects, recommend `flags.LEAN: true` in the existing confirmation summary. It renders concise commands, invariants, a code map, build plan, progress and library docs, plus applicable hooks/CI. It omits generic architecture prose, workflow skills other than `remember`, `sweep`, `scorecard` and the UI skills that apply, and fallow configuration. Existing projects keep their tooling. For lean setup:
+For small projects, recommend `flags.LEAN: true` in the existing confirmation summary. It renders concise commands, invariants, a code map, build plan, progress and library docs, plus applicable hooks/CI. It omits generic architecture prose, workflow skills other than `remember`, `sweep`, `worktree`, `scorecard` and the UI skills that apply, and fallow configuration. Existing projects keep their tooling. For lean setup:
 
 - Fill only the emitted files; do not create the omitted documents or domain skeleton.
 - Use framework generators only if requested, and keep their native structure.
@@ -150,6 +150,10 @@ app `AGENTS.md` files → `build-plan.md` → decisions → the rest. Keep `AGEN
   and builds from worktrees untouched for 24 hours, and an old `.next` from the primary checkout. With Turborepo, also set `"cacheMaxAge": "7d"` and
   `"cacheMaxSize": "2GB"` in `turbo.json` (off by default, so the cache only grows), and keep
   `"!.next/cache/**"` and `"!.next/dev/**"` in the build outputs of a Next.js app.
+
+  Worktrees live inside the repository, and some tools read ignored folders: exclude `.worktrees/`
+  and `.claude/worktrees/` in the configuration of Vitest, Jest or ESLint when the project uses
+  one, with the patterns in the generated `worktree` skill (section 4).
 
   For lean setup, omit `fallow` and use the confirmed linter command instead of the full-preset lint default.
 

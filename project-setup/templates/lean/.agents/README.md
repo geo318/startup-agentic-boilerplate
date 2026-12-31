@@ -3,6 +3,8 @@
 Installed skills are listed in [the generated index](skills-index.md). Read only guidance relevant to the task.
 Official library documentation is sufficient unless an installed skill adds useful project guidance.
 
+[Worktree](skills/worktree/SKILL.md) makes and sets up a Git worktree for parallel work, so that it runs its own code.
+
 [Sweep](skills/sweep/SKILL.md) cleans up leftover processes, stale caches, and unused worktrees on request.
 
 [Remember](skills/remember/SKILL.md) restores saved context at session start and saves a handoff on request.

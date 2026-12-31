@@ -222,6 +222,7 @@ function included(relPath, flags, manifest) {
       "REVIEW.md",
       ".agents/skills/remember/SKILL.md",
       ".agents/skills/sweep/SKILL.md",
+      ".agents/skills/worktree/SKILL.md",
       ".github/pull_request_template.md",
       "docs/archive/product-brief.md",
     ].includes(relPath) &&
