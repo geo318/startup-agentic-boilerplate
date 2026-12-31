@@ -178,8 +178,13 @@ function lastActivity(root) {
   ]);
 }
 
+const isIgnored = (root, path) => git(root, "check-ignore", "-q", path) !== null;
+
 function isDisposable(root, path) {
-  return git(root, "check-ignore", "-q", path) !== null && git(root, "ls-files", "--", path) === "";
+  // Inside other build output (`.open-next`, `cdk.out`) it is part of a bundle, and CDK uploads a
+  // bundle it already has as it is. Only Pods has an ignored parent of its own: Expo's `ios`.
+  const inBuildOutput = !path.endsWith(`${sep}Pods`) && isIgnored(root, resolve(path, ".."));
+  return isIgnored(root, path) && !inBuildOutput && git(root, "ls-files", "--", path) === "";
 }
 
 function worktrees(cwd) {

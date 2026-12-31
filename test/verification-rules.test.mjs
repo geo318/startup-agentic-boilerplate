@@ -202,6 +202,16 @@ test("test-proof passes a test that fails without the change, and records it", (
   assert.equal(git("worktree", "list").split("\n").length, 1, "the scratch worktree is removed");
 });
 
+test("test-proof runs a custom --command", () => {
+  const { write, commit, script } = testedProject();
+  write("src/price.mjs", "export const total = (items) => items.length;\n");
+  write("src/price.test.mjs", 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { total } from "./price.mjs";\ntest("counts", () => assert.equal(total([{ price: 10 }]), 1));\n');
+  commit("feat: count");
+  const result = script("scripts/checks/test-proof.mjs", ["--command", "node --test {files}"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Proven/);
+});
+
 test("test-proof rejects a test that passes with or without the change", () => {
   const { git, write, commit, script } = testedProject();
   write("src/price.mjs", "export const total = (items, discount = 0) => items.reduce((sum, item) => sum + item.price, 0) * (1 - discount);\n");

@@ -383,7 +383,7 @@ function runOne(run, worktree, root) {
     ...process.env,
     CI: "1",
     NO_COLOR: "1",
-    ...(run.env ? run.env(cwd, root, run.cwd, process.env) : {}),
+    ...(typeof run.env === "function" ? run.env(cwd, root, run.cwd, process.env) : run.env),
   };
   const prepare = run.prepare ? run.prepare(cwd) : "";
   if (prepare) {
