@@ -63,6 +63,11 @@ multiple dev servers. Do not modify or remove another person's worktree. After m
 for uncommitted and unpushed work before using `git worktree remove <path>` and `git branch -d <branch>`.
 Never force cleanup to bypass those checks.
 
+Dependencies and builds are the bulk of a worktree. An install also deletes them from worktrees
+untouched for 24 hours (`scripts/git/sweep.mjs --auto`, run by `prepare`), so set an old worktree
+up again before resuming it, or `git worktree lock` it to keep them. Remove your own worktree as soon as its PR is merged. Do not turn off that step or, with
+Turborepo, the `cacheMaxAge` and `cacheMaxSize` limits in `turbo.json`.
+
 Occasional cleanup: at the start of a task, or when `git worktree list` shows more than a few, run
 `git worktree prune` and remove worktrees whose branch is merged or deleted upstream (same checks as
 above). Leave unmerged or dirty ones alone and mention them.

@@ -22,6 +22,7 @@ jobs:
   # The hooks and the CLI run on developers' machines, and many of those are Windows.
   windows:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

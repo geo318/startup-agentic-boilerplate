@@ -50,7 +50,9 @@ packages/
   (`vitest run`), `bunx vitest run --changed origin/main`, `bun run test:e2e` (Playwright).
 - **Scaffold:**
   1. `bunx create-turbo@latest . --package-manager bun` (or `bun init` + workspaces by hand);
-     remove the generator's sample apps/packages you will not use.
+     remove the generator's sample apps/packages you will not use. In `turbo.json`, set
+     `"cacheMaxAge": "7d"` and `"cacheMaxSize": "2GB"`, and exclude `.next/cache/**` and
+     `.next/dev/**` from the build outputs.
   2. `bunx create-next-app@latest apps/web --ts --app --tailwind --biome --use-bun --no-src-dir`
      (adjust flags to the current CLI; say no to ESLint).
      Install the `next-dev-loop` skill (`vercel/next.js`, skills/) and make the web app's
@@ -70,7 +72,7 @@ packages/
      `web` = `apps/web`, `db` = `packages/db/src`, one zone per `packages/core/src/<module>`,
      reachable only through its `index.ts`) and `biome.json` overrides (no framework/ORM imports
      and no raw `fetch` in `packages/core`). Edit the paths if the skeleton differs.
-- **Root `package.json` scripts to add:** `"prepare": "bun scripts/git/conventions.mjs install-hooks"`,
+- **Root `package.json` scripts to add:** `"prepare": "bun scripts/git/conventions.mjs install-hooks && bun scripts/git/sweep.mjs --auto"`,
   `"docs:check": "bun scripts/checks/docs-check.mjs"`,
   `"git:check-current-branch": "bun scripts/git/conventions.mjs current"`, `lint`, `format`,
   `typecheck`, `test`, `test:e2e`.

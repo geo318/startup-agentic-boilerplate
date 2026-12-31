@@ -3,6 +3,20 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- **Idle worktrees no longer keep their dependencies.** Every worktree installs its own
+  dependencies and builds, and nothing removed them. A new `scripts/git/sweep.mjs --auto`, run in
+  the background by the `prepare` script, deletes `node_modules`, `.venv`, `.next`, `.turbo` and
+  `Pods` from worktrees untouched for 24 hours, and a `.next` untouched for 72 hours from the
+  primary checkout. Code, `.env` files, branches and uncommitted work stay; locked worktrees and
+  ones with a process inside are skipped. Without `--apply` it only lists.
+- **Old packages leave Bun's store.** Bun keeps every old version in `node_modules/.bun`, which had
+  grown one project to 27 GB. The same script deletes the ones nothing links to.
+- **New Turborepo setups limit the local task cache**, which otherwise only grows.
+- Existing projects: after `sync`, add `&& <runtime> scripts/git/sweep.mjs --auto` to `prepare`,
+  and `"cacheMaxAge": "7d"`, `"cacheMaxSize": "2GB"` to `turbo.json` (Turborepo 2.11 or later).
+
 ## 0.1.19 — 2026-12-31
 
 - **Protect existing work.** Claude Code asks before common destructive commands and edits.
