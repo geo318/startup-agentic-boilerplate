@@ -3,13 +3,20 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.22 — 2026-12-31
 
 - **The guard interrupts you less.** Merging a pull request, `git checkout`, `switch`, `restore`,
   `rm` and `branch -D`, and overwriting a file from the shell no longer ask you. The agent is
   refused once with what to check, and the same command then goes through. Publishing, deploying,
   force pushes, pushes to the default branch, deleting files or data, `git reset --hard`,
   `git clean` and edits to the safeguards still ask, and `.env` files stay blocked.
+- **No silent changes to existing code.** Agents are told to change only what was asked for, in
+  both presets. The Stop hook (project and plugin) now compares what the session edited with its
+  starting point: a deleted file, a function, class, type or top-level constant that is gone, or 20
+  or more existing lines removed or rewritten has to be named in the agent's final message. If not,
+  the agent is sent back once to undo what nobody asked for, or to say it. It never prompts you.
+- **Reviews treat unasked refactors and removals as blocking**, and the PR template has a section
+  that lists existing code removed or refactored.
 
 ## 0.1.21 — 2026-12-31
 

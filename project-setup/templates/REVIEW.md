@@ -11,6 +11,7 @@ Reserve Important for findings that would:
 
 - break behavior, or lose or corrupt data
 - leak data or secrets
+- remove, refactor or rename existing code that the PR description does not name
 {{#if HAS_AUTH}}
 - bypass authorization
 {{/if}}
@@ -22,7 +23,7 @@ Reserve Important for findings that would:
 {{/if}}
 
 An AGENTS.md invariant violation is Important when it has one of these effects, Nit otherwise.
-Style, naming, and refactoring suggestions are Nit at most.
+Suggestions about style, naming or refactoring are Nit at most.
 
 ## Cap the nits
 

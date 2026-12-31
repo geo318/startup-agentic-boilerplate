@@ -2,6 +2,10 @@
 
 <!-- One or two sentences. Link the build-plan item or plan file. -->
 
+## Existing code removed or refactored
+
+<!-- Each removal, rename or rewrite of code that was there before, and who asked for it. "None" if none. -->
+
 ## Checks run locally
 
 | Check | Result |

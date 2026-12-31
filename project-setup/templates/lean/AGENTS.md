@@ -26,6 +26,9 @@ Use `remember save -y` when asked to save without an overwrite question; saving 
 ## Rules
 
 <!-- FILL: up to six concrete product/security invariants and the checks that enforce them. -->
+- Change only what was asked for or agreed here. No unasked refactor, rename or removal, even of
+  code that looks dead or wrong: leave it and mention it. Never remove or rewrite code silently:
+  name it in your final message.
 - Read the affected code and its callers. Reuse an existing pattern before adding a layer.
 - Keep presentation thin, rules independent of I/O, and storage behind the existing data boundary.
   Group source by feature and component ownership from the first implementation.

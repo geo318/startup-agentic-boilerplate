@@ -57,7 +57,17 @@ fixing anything. It counts the checks left in each changed test file too: removi
 out assertions, or swapping them for `expect(true).toBe(true)`, is reported as "2 of 3 assertions
 gone", unless other tests in the change gained as many. An assertion made looser in place is not
 seen. Each one is reported once: the agent restores it or says why it stays. `"off": ["weakened-tests"]`
-turns that off. A tree that is unchanged since the last green run is skipped.
+turns that off.
+
+It also stops silent changes (`silent-change`). It compares the files this session's own tool calls
+touched with how they were at the session's start. A deleted or moved file, a function, class, type
+or top-level constant that is gone, or 20 or more existing lines removed or rewritten has to be
+named in the agent's final message. What is not named goes back to the agent once: put it back if
+nobody asked for it, or say it. You are never prompted. It cannot tell whether you asked, does not
+see files a script wrote, and stays quiet about small rewrites. `"off": ["silent-change"]` turns it
+off.
+
+A tree that is unchanged since the last green run is skipped.
 
 Commands come from `package.json` scripts (`lint`, `typecheck`, `test`, `test:changed`) with the
 package manager picked from the lockfile. A project without those scripts gets only the checks

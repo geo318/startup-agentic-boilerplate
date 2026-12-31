@@ -18,6 +18,7 @@ import { join } from "node:path";
 {{/unless}}
 {{/if}}
 import { checkLoss } from "./preserve-work.mjs";
+import { silentChanges } from "./silent-change.mjs";
 
 const MAX_LINES = 30;
 {{#if TYPESCRIPT}}
@@ -487,18 +488,23 @@ function main() {
   const statusLines = (status.stdout ?? "").split("\n").filter((line) => line.length > 3);
   const changed = statusLines.map((line) => line.slice(3)).concat(committed);
   const loss = checkLoss(process.cwd(), payload);
-  if (!loss && changed.length === 0) {
+  // Also before the shortcuts: a commit on the default branch leaves nothing in `changed`.
+  const silent = silentChanges(process.cwd(), payload);
+  if (!loss && !silent && changed.length === 0) {
     return;
   }
   const tree = snapshot();
   const green = gitPath("agent-stop.green");
-  if (!loss && tree !== "" && readLines(green)[0] === tree) {
+  if (!loss && !silent && tree !== "" && readLines(green)[0] === tree) {
     return;
   }
 
   const failures = [["docs-check", run("docs-check", process.execPath, DOCS_CHECK)]];
   if (loss) {
     failures.push(["preserve-work", loss]);
+  }
+  if (silent) {
+    failures.push(["silent-change", silent]);
   }
   const changedCode = changed.filter((path) => !DOC_FILE.test(path));
   if (changedCode.length > 0 && existsSync(DESIGN_CHECK) && existsSync("design-check.json")) {
