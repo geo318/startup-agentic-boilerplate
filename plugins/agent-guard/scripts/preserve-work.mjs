@@ -1,7 +1,7 @@
 // Shared by the project hooks and the standalone plugin. No model or transcript trust.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -109,6 +109,15 @@ const ask = (reason, rule = "preserve-work") => [
   `${reason}. Proceed only with explicit user approval for this change. Do not bypass the guard.`,
 ];
 
+// A caution for the agent, not a prompt for the person: see cautionOnce.
+export const warn = (reason, check, rule = "preserve-work") => [
+  "warn",
+  rule,
+  `${reason}. ${check} This is a caution for you, not a refusal, so do not ask the user about it. If the command is part of what they asked for, run exactly the same command again and it goes through.`,
+];
+const CHECK_WORK =
+  "Check first (`git status`) that no uncommitted work, yours or someone else's, is lost; commit or copy it if so.";
+
 function git(cwd, ...args) {
   const result = spawnSync("git", args, {
     cwd,
@@ -153,17 +162,18 @@ export function shellRisks(tokens, cwd, depth = 0) {
   ) {
     return [ask("This can delete or truncate existing files", "one-way-delete")];
   }
+  // Kept until the end, so a caution never hides something that must ask.
+  const warnings = [];
   // Common shell writes that bypass Edit and Write.
   for (const [i, token] of tokens.entries()) {
     const redirect = /^\d*>(?!>)(.*)$/.exec(token);
     const target = redirect && (redirect[1] || tokens[i + 1]);
-    if (target && (CONTROL.test(target) || regularFile(resolve(cwd, target)))) {
-      return [ask("Shell redirection can overwrite existing work")];
+    if (target && CONTROL.test(target)) {
+      return [ask("This can change the safeguards themselves")];
     }
-  }
-  const destination = args.at(-1);
-  if (["tee", "cp", "mv"].includes(name) && destination && regularFile(resolve(cwd, destination))) {
-    return [ask("This can overwrite an existing file")];
+    if (target && regularFile(resolve(cwd, target))) {
+      warnings.push(warn("Shell redirection can overwrite existing work", CHECK_WORK));
+    }
   }
   if (
     (["tee", "cp", "mv"].includes(name) ||
@@ -172,8 +182,12 @@ export function shellRisks(tokens, cwd, depth = 0) {
   ) {
     return [ask("This can change the safeguards themselves")];
   }
+  const destination = args.at(-1);
+  if (["tee", "cp", "mv"].includes(name) && destination && regularFile(resolve(cwd, destination))) {
+    warnings.push(warn("This can overwrite an existing file", CHECK_WORK));
+  }
   if (name !== "git") {
-    return [];
+    return warnings;
   }
   if (args.some((arg) => /^(?:agentguard\.approvedTree|core\.hooksPath)(?:=|$)/i.test(arg))) {
     return [ask("Only the user can approve a guarded commit or change the Git hooks")];
@@ -181,23 +195,30 @@ export function shellRisks(tokens, cwd, depth = 0) {
   const { sub, args: flags } = gitCall([name, ...args], cwd);
   const has = (...options) => options.some((option) => flags.includes(option));
   const force = has("--force") || flags.some((arg) => /^-[a-zA-Z]*f/.test(arg));
+  // What Git cannot bring back asks the person.
   if (
     (sub === "reset" && has("--hard", "--merge", "--keep")) ||
     (sub === "clean" && !has("--dry-run") && !flags.some((arg) => /^-[a-zA-Z]*n/.test(arg))) ||
+    (sub === "stash" && ["clear", "drop"].includes(flags[0])) ||
+    (sub === "worktree" && flags[0] === "remove" && force) ||
+    (sub === "rm" && force)
+  ) {
+    return [ask(`git ${sub} can discard existing work`)];
+  }
+  // Routine steps that lose work only when done carelessly caution the agent.
+  if (
     (sub === "restore" && (!has("-S", "--staged") || has("-W", "--worktree", "-SW", "-WS"))) ||
     (sub === "checkout" &&
       (force ||
         has("--", ".") ||
         flags.some((arg) => !arg.startsWith("-") && existsSync(resolve(cwd, arg))))) ||
     (sub === "switch" && (force || has("--discard-changes"))) ||
-    (sub === "stash" && ["clear", "drop"].includes(flags[0])) ||
     (sub === "branch" && (has("-D") || (force && has("-d", "--delete")))) ||
-    (sub === "worktree" && flags[0] === "remove" && force) ||
     (sub === "rm" && !has("--dry-run", "-n"))
   ) {
-    return [ask(`git ${sub} can discard existing work`)];
+    warnings.push(warn(`git ${sub} can discard existing work`, CHECK_WORK));
   }
-  return [];
+  return warnings;
 }
 
 function editRisk(path, before, after) {
@@ -251,6 +272,23 @@ function sessionFile(cwd, id) {
   return (
     dir && join(dir, `agent-preserve-${createHash("sha256").update(String(id)).digest("hex")}`)
   );
+}
+
+// The hook output that reaches the agent before a command runs is a deny. So a caution denies a
+// command once per agent and lets the repeat through. True when this is the first time.
+export function cautionOnce(payload, cwd) {
+  const file = sessionFile(cwd, JSON.stringify(["caution", payload.session_id, payload.agent_id]));
+  const call = JSON.stringify([payload.tool_name, payload.tool_input]);
+  const key = createHash("sha256").update(call).digest("hex");
+  if (!file || read(file).split("\n").includes(key)) {
+    return false;
+  }
+  try {
+    appendFileSync(file, `${key}\n`);
+    return true;
+  } catch {
+    return false; // Cannot remember it: let the command run instead of refusing it forever.
+  }
 }
 
 // stash create records tracked files (including uncommitted work) without updating
@@ -496,13 +534,15 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
         }
       }
     }
-    if (risks.length) {
+    const asks = risks.filter(([decision]) => decision === "ask");
+    const cautions = asks.length === 0 && risks.length > 0 && cautionOnce(payload, cwd);
+    if (asks.length > 0 || cautions) {
       process.stdout.write(
         JSON.stringify({
           hookSpecificOutput: {
             hookEventName: "PreToolUse",
-            permissionDecision: codex ? "deny" : "ask",
-            permissionDecisionReason: risks[0][2],
+            permissionDecision: codex || cautions ? "deny" : "ask",
+            permissionDecisionReason: (asks[0] ?? risks[0])[2],
           },
         }),
       );

@@ -257,9 +257,8 @@ test("the weekly summary shows once a week from the log, counts Stop-hook send-b
 test("preserve-work asks before discards, including delegated edits, but allows inspection", () => {
   const { bash, decide, dir, git } = project({ ADOPT: true });
   for (const command of [
-    "rtk git reset --hard HEAD", "git -C . clean -fdx", "git restore src/app.ts",
-    "git checkout -- .", "git switch --discard-changes main", "git stash drop",
-    "git rm app.ts", "rtk proxy /bin/rm -f notes.txt", "find src -delete",
+    "rtk git reset --hard HEAD", "git -C . clean -fdx", "git stash drop",
+    "git worktree remove --force ../x", "git rm -f app.ts", "echo {} > .claude/settings.json", "rtk proxy /bin/rm -f notes.txt", "find src -delete",
     "bash -lc 'git reset --hard'", "git status && rm app.ts",
   ]) assert.equal(bash(command), "ask", command);
   for (const command of ["git diff", "git restore --staged app.ts", "git clean -ndx",
@@ -278,6 +277,28 @@ test("preserve-work asks before discards, including delegated edits, but allows 
   assert.equal(edit("app.ts", "a()", ""), "ask");
   assert.equal(edit("app.test.ts", "expect(value).toBe(1)", "// fine"), "ask");
   assert.equal(edit(".claude/settings.json", "a", "b"), "ask");
+});
+
+test("routine local steps caution the agent once, and never hide something that must ask", () => {
+  const { bash, guard, git } = project({ ADOPT: true });
+  const run = (command, extra = {}) => {
+    const { stdout } = guard({ session_id: "s", tool_name: "Bash", tool_input: { command }, ...extra });
+    return stdout === "" ? null : JSON.parse(stdout).hookSpecificOutput;
+  };
+  for (const command of ["git checkout -- .", "git checkout -f main", "git switch --discard-changes main",
+    "git restore src/app.ts", "git branch -D old", "git rm app.ts", "echo x > AGENTS.md", "cp a AGENTS.md"]) {
+    const first = run(command);
+    assert.equal(first?.permissionDecision, "deny", command);
+    assert.match(first.permissionDecisionReason, /do not ask the user.*same command again/, command);
+    assert.equal(run(command), null, `${command} goes through the second time`);
+  }
+  assert.equal(run("git checkout -- .", { agent_id: "worker" })?.permissionDecision, "deny", "each agent gets its own caution");
+  assert.equal(run("git checkout main"), null);
+  for (const command of ["git reset --hard > AGENTS.md", "git checkout -- . && git push origin main"]) {
+    assert.equal(bash(command), "ask", command);
+    assert.equal(bash(command), "ask", `${command} asks every time`);
+  }
+  assert.equal(git("status", "--porcelain"), "", "the record stays out of the working tree");
 });
 
 test("repo hooks protect the main session and check each worker against its own starting point", () => {
