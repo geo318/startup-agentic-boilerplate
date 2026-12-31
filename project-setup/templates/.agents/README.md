@@ -47,6 +47,9 @@ runs its own code; `scripts/git/worktree.mjs` does the steps.
 [Docker slim image](skills/docker-slim-image/SKILL.md) makes a production image as small as it can be
 while the app still runs, measuring each step. Use it before writing or changing a Dockerfile.
 
+[Regex builder](skills/regex-builder/SKILL.md) writes a new pattern with a builder library instead of a raw
+regex: `ts-regex-builder`, `pregex`, or the language's own. Use it before adding or changing a regex.
+
 [Security audit](skills/security-audit/SKILL.md) checks inputs, outputs, headers, exposed routes and
 dependencies against the [security boundaries](../context/architecture/security.md): a checklist
 with evidence, then findings. Load its fixes reference only when asked to fix.

@@ -19,7 +19,8 @@ their scope.
 - Don't read the process environment outside the env module.
 - Don't add magic strings or numbers to implementation code — see [constants](#constants).
 - Don't nest ternaries; use `if`/`switch` or a named helper.
-- Don't add a new dependency when the platform or an existing dependency already does the job.
+- Don't add a new dependency when the platform or an existing dependency already does the job
+  (a [regex builder](#regular-expressions) is the exception).
 <!-- FILL: 0–4 project-specific "don't" bullets. Delete this marker if none. -->
 
 ## Constants
@@ -28,6 +29,16 @@ their scope.
 - Product/app configuration → <!-- FILL: path, e.g. `packages/config/src/constants.ts` -->.
 - Values private to one feature → a `constants.ts` beside that feature.
 - Test fixtures may use literals only when the literal is the subject of the assertion.
+
+## Regular expressions
+
+Strongly prefer a regex builder over a raw pattern for any new regex: `ts-regex-builder`
+(TypeScript, JavaScript), `pregex` (Python), `rex` (Go), `RegexBuilder` (Swift), else the language's
+maintained one. [regex-builder](../.agents/skills/regex-builder/SKILL.md) has the steps, examples
+and traps.
+
+- A short, obvious token (`/\s+/`) may stay raw.
+- Existing raw patterns stay as they are unless the task is to change them.
 
 ## Comments
 

@@ -230,7 +230,8 @@ function included(relPath, flags, manifest) {
     !relPath.startsWith(".agents/skills/page-load/") &&
     !relPath.startsWith(".agents/skills/skeleton/") &&
     !relPath.startsWith(".agents/skills/navigation/") &&
-    !relPath.startsWith(".agents/skills/scorecard/")
+    !relPath.startsWith(".agents/skills/scorecard/") &&
+    !relPath.startsWith(".agents/skills/regex-builder/")
   )
     return false;
   return manifest.when.every(

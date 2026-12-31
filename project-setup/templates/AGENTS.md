@@ -54,7 +54,8 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
 - Loading states are the page with its values missing, each region loading on its own ([skeleton](.agents/skills/skeleton/SKILL.md)).
 - A click paints the destination's own loading state at once: one loading step, no layout shift ([navigation](.agents/skills/navigation/SKILL.md)).
 {{/if}}
-<!-- FILL: 6–12 bullets from the invariants catalog plus brief-specific ones: rule in one sentence, then where it is enforced. Data/security first, style last. -->
+<!-- FILL: 6–12 bullets from the invariants catalog plus brief-specific ones: the rule, then where it is enforced. Data/security first, style last. -->
+- New regex: strongly prefer a [builder](.agents/skills/regex-builder/SKILL.md).
 - Unfamiliar library API: read the [library docs](context/library-docs.md) or installed skill. Project rules override generic examples.
 - Going in circles: `/recover` before another attempt. A correction becomes a check
   (`/lock-in`), not another line here.
@@ -62,10 +63,9 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
   block the session). Ask only when the answer changes the implementation and docs and code don't
   settle it, recommended option first; small choices: `Assumed: X (alternative: Y)`, continue.
   Irreversible actions (deleting data, force-push, publishing, spending) need an explicit yes.
-
 - One shared browser window, tabs grouped by task ([browser rules](docs/browser-use.md)).
-- In zsh (the macOS default), quote glob arguments (`--include='*.ts'`, `find -name '*.ts'`)
-  or use `rg -g '*.ts'` or Grep: an unquoted glob that matches nothing aborts the whole command.
+- In zsh (macOS), quote glob arguments (`--include='*.ts'`, `find -name '*.ts'`)
+  or use `rg -g '*.ts'` or Grep: an unquoted glob with no match aborts the command.
 
 ## Verification before handoff
 
@@ -170,4 +170,4 @@ Library/domain skills: [.agents/README.md](.agents/README.md).
 
 ## Token tools
 
-<!-- FILL: one or two lines naming installed token-saving tools and how agents use them. Subagents read this. Delete the section if none. -->
+<!-- FILL: 1–2 lines: installed token-saving tools and how to use them (subagents read this). Delete if none. -->
