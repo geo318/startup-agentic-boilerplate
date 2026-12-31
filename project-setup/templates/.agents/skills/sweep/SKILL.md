@@ -20,6 +20,11 @@ else removes them. These keep that in check without anyone running this skill:
   Code, `.env` files, branches and uncommitted work stay, and it never removes a worktree.
 - With Bun it also deletes package versions nothing links to from `node_modules/.bun`, which Bun
   never removes. Restart a dev server that was running during an install.
+- It also deletes this repository's old Docker images: ones tagged with one of its commits
+  (`app:<sha>`), except the newest of each name, and untagged ones left by such a build or by the
+  root Compose file. An image under 24 hours old, or used by any container, even a stopped one,
+  stays. It never touches containers, volumes or build cache, and skips Docker when it is not
+  running on this machine.
 - It does nothing when `CI` is set. `sweep.log` in the main `.git` directory says what it deleted
   or why it could not.
 - With Turborepo, `cacheMaxAge` and `cacheMaxSize` in `turbo.json` limit the local task cache.
@@ -58,8 +63,10 @@ Before deletion, verify the exact path stays inside the intended checkout, is no
 reached through one, contains no tracked files, and has no active users. Use explicit paths;
 never broad globs, `git clean -fdx`, or whole output-directory deletion as a cache shortcut.
 Gitignored does not mean disposable. Preserve dependencies, secrets, databases, uploads,
-volumes, logs needed for diagnosis, and user output. Shared/global package caches and Docker
-pruning require a separate explicit request. Report that cleared caches rebuild on next use.
+volumes, logs needed for diagnosis, and user output. Shared/global package caches and any Docker
+cleanup beyond what `sweep.mjs` deletes (containers, build cache, `docker system prune`) require a
+separate explicit request: they are shared with other projects. Report stopped containers that keep
+an old image of this repository. Report that cleared caches rebuild on next use.
 
 ## Stale worktrees
 

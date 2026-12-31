@@ -43,6 +43,7 @@ const OWN_SKILLS = new Set([
   "pin",
   "verify",
   "sweep",
+  "docker-slim-image",
   "security-audit",
   "data-access-audit",
   "scorecard",

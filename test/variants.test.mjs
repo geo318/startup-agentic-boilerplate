@@ -378,6 +378,15 @@ test("both presets ship standalone sweep without managed lifecycle", () => {
   }
 });
 
+test("the full preset ships the slim Docker image skill, and lean leaves it out", () => {
+  for (const lean of [false, true]) {
+    const { t, r } = render({ flags: { LEAN: lean } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(join(t, ".agents/skills/docker-slim-image/SKILL.md")), !lean);
+    assert.equal(/docker-slim-image/.test(readFileSync(join(t, ".agents/skills-index.md"), "utf8")), !lean);
+  }
+});
+
 test("full setups install architecture guidance and check its local references", () => {
   for (const typescript of [false, true]) {
     const { t, r } = render({ flags: { TYPESCRIPT: typescript, HAS_UI: typescript } });

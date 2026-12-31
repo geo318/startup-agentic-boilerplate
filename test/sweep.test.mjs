@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -16,9 +17,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const script = fileURLToPath(new URL("../project-setup/templates/scripts/git/sweep.mjs", import.meta.url));
+/** The image finder that sweep.mjs imports, for tests that run a changed copy of it. */
+const copyImages = (folder) => copyFileSync(new URL("sweep-images.mjs", pathToFileURL(script)), join(folder, "sweep-images.mjs"));
 const OLD = new Date(Date.now() - 100 * 3_600_000);
 
 const windows = process.platform === "win32";
@@ -61,6 +64,14 @@ function setup(...names) {
   }
   return { repo, tree: (name) => join(repo, ".worktrees", name) };
 }
+/** A folder with a stand-in `docker`. Without one, tests would reach the real Docker. */
+function fakeDocker(body = "exit 1") {
+  const bin = mkdtempSync(join(tmpdir(), "docker-"));
+  writeFileSync(join(bin, "docker"), `#!/bin/sh\n${body}\n`);
+  chmodSync(join(bin, "docker"), 0o755);
+  return bin;
+}
+process.env.PATH = `${fakeDocker()}:${process.env.PATH}`;
 function sweep(cwd, args = ["--apply"], env = {}) {
   const r = spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", env: { ...process.env, CI: "", VERCEL: "", ...env } });
   assert.equal(r.status, 0, r.stderr);
@@ -173,6 +184,7 @@ test("Git variables from a hook do not point it at the wrong worktree", () => {
 function macSweep(repo, { lsof, pids }) {
   const bin = mkdtempSync(join(tmpdir(), "bin-"));
   const copy = join(bin, "sweep.mjs");
+  copyImages(bin);
   writeFileSync(copy, readFileSync(script, "utf8").replace("/proc/self/cwd", "/nonexistent"));
   writeFileSync(join(bin, "out"), lsof);
   writeFileSync(join(bin, "lsof"), `#!/bin/sh\ncat ${bin}/out\nexit 1\n`);
@@ -228,6 +240,7 @@ test("old versions in Bun's store go, and everything still linked stays", () => 
   sweep(repo);
   assert.ok(existsSync(join(store, "next@16.3.3+b")), "folders from the last hour stay");
   const later = join(mkdtempSync(join(tmpdir(), "later-")), "sweep.mjs");
+  copyImages(join(later, ".."));
   writeFileSync(later, readFileSync(script, "utf8").replaceAll("Date.now()", "(Date.now() + 7_200_000)"));
   const tree = join(repo, ".worktrees/linked");
   git(repo, "worktree", "add", "-q", tree);
@@ -240,6 +253,89 @@ test("old versions in Bun's store go, and everything still linked stays", () => 
   const r = spawnSync(process.execPath, [later, "--apply"], { cwd: repo, encoding: "utf8" });
   assert.match(r.stdout, /deleted 2 old package versions/);
   assert.deepEqual(readdirSync(store).sort(), ["@x+dep@1.0.0", "next@16.5.3+a", "ws@8.0.0"]);
+});
+
+/** Runs the sweep against a Docker holding these images and containers; returns what it removed. */
+function dockerSweep(repo, { images, containers = [], host = "unix:///var/run/docker.sock", args }) {
+  const data = mkdtempSync(join(tmpdir(), "images-"));
+  put(data, "image", JSON.stringify(images));
+  put(data, "container", JSON.stringify(containers));
+  put(data, "removed", "");
+  const bin = fakeDocker(`case "$1 $2" in
+"context inspect") echo "${host}" ;;
+"image ls"|"container ls") echo id ;;
+"image inspect"|"container inspect") cat "${data}/$1" ;;
+*) echo "$*" >> "${data}/removed" ;;
+esac`);
+  const output = sweep(repo, args, { PATH: `${bin}:${process.env.PATH}` });
+  return { output, removed: readFileSync(join(data, "removed"), "utf8").split("\n").filter(Boolean) };
+}
+const image = (Id, hours, RepoTags = [], Labels = null) => ({
+  Id, RepoTags, Size: 1e9, Config: { Labels },
+  Created: new Date(Date.now() - hours * 3_600_000).toISOString(),
+});
+function commits(repo, count) {
+  return Array.from({ length: count }, (_, i) => {
+    git(repo, "commit", "-q", "--allow-empty", "-m", `chore: ${i}`);
+    return git(repo, "rev-parse", "HEAD");
+  });
+}
+
+test("old Docker images of this repository's commits go, except the newest of each name", () => {
+  const { repo } = setup();
+  const [a, b, c, d] = commits(repo, 4);
+  git(repo, "branch", "deadbeef");
+  const images = [
+    image("1", 300, [`app:${a}`]),
+    image("2", 200, [`app:${b}`, "app:keep"]),
+    image("3", 100, [`app:${c}`]),
+    image("4", 90, [`localhost:5000/api:${a}`]),
+    image("5", 300, [`used:${a}`]),
+    image("6", 90, [`used:${b}`]),
+    image("7", 10, [`fresh:${a}`]),
+    image("8", 1, [`fresh:${b}`]),
+    image("9", 900, ["other:0123456789abcdef0123456789abcdef01234567"]),
+    image("10", 80, ["other:latest", "postgres:17"]),
+    image("11", 900, ["app:v1", "app:deadbeef"], { "org.opencontainers.image.revision": d }),
+  ];
+  const containers = [{ Image: "5", Config: { Labels: null } }];
+  const list = dockerSweep(repo, { images, containers, args: [] });
+  assert.match(list.output, new RegExp(`would delete Docker image app:${a} `));
+  assert.doesNotMatch(list.output, /nothing to delete/);
+  assert.deepEqual(list.removed, []);
+  const { removed } = dockerSweep(repo, { images, containers });
+  assert.deepEqual(removed, [`image rm app:${a}`, `image rm app:${b}`]);
+});
+
+test("untagged Docker images go only when a build of this repository left them", () => {
+  const { repo } = setup();
+  const [a] = commits(repo, 1);
+  put(repo, "docker-compose.yml", "name: shop # ours\nservices: {}\n");
+  const compose = (project) => ({ "com.docker.compose.project": project });
+  const images = [
+    image("revision", 90, [], { "org.opencontainers.image.revision": a }),
+    image("compose", 90, [], compose("shop")),
+    image("elsewhere", 90, [], compose("shop-audit")),
+    image("unknown", 90),
+    image("used", 90, [], compose("shop")),
+    image("fresh", 2, [], compose("shop")),
+    { ...image("pulled", 90, [], compose("shop")), RepoDigests: ["shop@sha256:1"] },
+  ];
+  const container = (folder) => ({
+    Image: "used",
+    Config: { Labels: { ...compose("shop"), "com.docker.compose.project.working_dir": folder } },
+  });
+  assert.deepEqual(dockerSweep(repo, { images, containers: [container(repo)] }).removed, ["image rm revision", "image rm compose"]);
+  const shared = dockerSweep(repo, { images, containers: [container("/another/shop")] });
+  assert.deepEqual(shared.removed, ["image rm revision"], "another folder uses the same project name");
+});
+
+test("Docker on another machine, or not running, is left alone without a word", () => {
+  const { repo } = setup();
+  const [a, b] = commits(repo, 2);
+  const images = [image("1", 200, [`app:${a}`]), image("2", 100, [`app:${b}`])];
+  assert.deepEqual(dockerSweep(repo, { images, host: "ssh://server" }).removed, []);
+  assert.equal(sweep(repo), "sweep: nothing to delete\n");
 });
 
 nodeTest("on Windows it does nothing, and says so when run by hand", { skip: !windows }, () => {
