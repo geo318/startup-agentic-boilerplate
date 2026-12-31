@@ -250,7 +250,8 @@ test("plugin guard asks at one-way doors, honors project rules, and gates a PR o
   });
   assert.equal(decide("npm publish"), "ask");
   assert.equal(decide("npx vercel --prod"), "ask");
-  assert.equal(decide("gh pr merge 3"), "ask");
+  assert.equal(decide("gh pr merge 3"), "deny", "a merge cautions the agent");
+  assert.equal(decide("gh pr merge 3"), "allow", "and goes through when repeated");
   assert.equal(decide("rm -rf src"), "ask");
   assert.equal(decide("rm -rf node_modules"), "allow");
   assert.equal(decide("curl https://hooks.slack.com/services/x -d @m.json"), "allow", "one-way-send is off");
@@ -258,6 +259,8 @@ test("plugin guard asks at one-way doors, honors project rules, and gates a PR o
   const tool = (name) => JSON.parse(call("guard", { tool_name: name, tool_input: {} }).stdout || "{}").hookSpecificOutput?.permissionDecision ?? "allow";
   assert.equal(tool("mcp__gmail__send_message"), "ask");
   assert.equal(tool("mcp__gmail__list_labels"), "allow");
+  assert.equal(tool("mcp__github__merge_pull_request"), "deny");
+  assert.equal(tool("mcp__github__merge_pull_request"), "allow");
 
   // A code change needs a fresh review and the test proof before a PR.
   mkdirSync(join(dir, "src"));

@@ -102,7 +102,8 @@ installing it; without it, open the dependent PR against its parent branch.
    `{{RUNTIME}} scripts/verify/run.mjs` (`/verify`){{/if}}. The guard blocks `gh pr create` and
    `gh stack submit` until every mark matches `HEAD`. A docs-only branch needs none{{/if}}.
    Publishing, deploying, merging, deleting data, sending and paying are one-way doors: they
-   always need an explicit yes{{#if CLAUDE_CODE}}, and the guard asks before each{{/if}}.
+   always need an explicit yes{{#if CLAUDE_CODE}}, and the guard asks before each except a merge,
+   where it cautions the agent once{{/if}}.
 {{#unless LEAN}}
    **Evidence comment:** `{{RUNTIME}} scripts/checks/evidence.mjs publish` carries the marks on
    `HEAD` and the `/verify` screenshots to the **Evidence** workflow's comment on the PR.

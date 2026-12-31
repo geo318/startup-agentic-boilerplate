@@ -59,9 +59,10 @@ test("one-way doors always ask, in strict and in observe mode", () => {
       ["netlify deploy", "allow"],
       ["terraform apply", "ask"],
       ["terraform plan", "allow"],
-      ["gh pr merge 12 --squash", "ask"],
+      ["gh pr merge 12 --squash", "deny"],
+      ["gh pr merge 12 --squash", "allow"],
       ["gh pr view 12", "allow"],
-      ["gh api -X PUT repos/o/r/pulls/12/merge", "ask"],
+      ["gh api -X PUT repos/o/r/pulls/12/merge", "deny"],
       ["rm -rf src/legacy", "ask"],
       ["rm -rf node_modules dist .next", "allow"],
       ["rm -rf /tmp/scratch", "allow"],
@@ -90,7 +91,7 @@ test("MCP tools that send, delete or publish ask; reading ones pass", () => {
   assert.equal(tool("mcp__gmail__send_message"), "ask");
   assert.equal(tool("mcp__claude_ai_Google_Drive__trash_file"), "ask");
   assert.equal(tool("mcp__slack__postMessage"), "ask");
-  assert.equal(tool("mcp__github__merge_pull_request"), "ask");
+  assert.equal(tool("mcp__github__merge_pull_request"), "deny");
   assert.equal(tool("mcp__gmail__search_threads"), "allow");
   assert.equal(tool("mcp__gmail__create_draft"), "allow");
   assert.equal(tool("mcp__drive__get_post_count"), "allow", "post only counts as the leading verb");

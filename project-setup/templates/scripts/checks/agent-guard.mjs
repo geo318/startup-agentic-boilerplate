@@ -22,7 +22,9 @@
 {{/unless}}
 {{/if}}
 //
-// One-way doors (publish, deploy, merge, delete data, send, pay) always ask, in either mode.
+// One-way doors (publish, deploy, delete data, send, pay) always ask, in either mode. Merging a PR
+// and local steps such as `git checkout -- file` caution the agent instead: the command is refused
+// once with what to check, and the same command goes through the second time. Nobody is prompted.
 // .claude/agent-guard.json, read at run time, adds the project's own rules and turns rules off:
 //
 //   { "mode": "strict",
@@ -41,7 +43,15 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { bareCommand, gitCall, protectWork, segments, shellRisks } from "./preserve-work.mjs";
+import {
+  bareCommand,
+  cautionOnce,
+  gitCall,
+  protectWork,
+  segments,
+  shellRisks,
+  warn,
+} from "./preserve-work.mjs";
 
 // Run from .codex/hooks.json: see --codex above.
 const CODEX = process.argv.includes("--codex");
@@ -94,7 +104,8 @@ const READERS = new Set([
 // Marks are written by the checks that earn them, never by hand.
 const MARK_FILE = /(?:^|\/)agent-(?:review|security-audit|proof|verify)$/;
 
-// One-way doors: once run, they cannot be taken back. They always ask, so a person sees them.
+// One-way doors: once run, they cannot be taken back. They ask, so a person sees them; only a PR
+// merge cautions the agent instead.
 const DEPLOYERS = {
   vercel: (args) => args.includes("--prod") || args.includes("--production"),
   netlify: (args) => args[0] === "deploy" && args.includes("--prod"),
@@ -136,6 +147,12 @@ const MCP_VERBS = new Set([
 ]);
 const MCP_FIRST_VERBS = new Set(["post", "reply", "forward", "share", "invite", "email"]);
 
+const MERGE_CAUTION = warn(
+  "Merging a pull request cannot be taken back",
+  "Check that it is the right pull request, that its checks passed, and that the user wants it merged.",
+  "one-way-merge",
+);
+
 function oneWayDoors(tokens) {
   const [name = "", ...args] = bareCommand(tokens);
   const doors = [];
@@ -159,7 +176,7 @@ function oneWayDoors(tokens) {
     ((args[0] === "pr" && args[1] === "merge") ||
       (args[0] === "api" && args.some((arg) => /\/pulls\/\d+\/merge\b/.test(arg))))
   ) {
-    door("merge", "Merging a pull request");
+    doors.push(MERGE_CAUTION);
   }
   if (name === "gh" && args[0] === "repo" && args[1] === "delete") {
     door("delete", "Deleting a repository");
@@ -207,6 +224,9 @@ function mcpDoor(toolName) {
     .toLowerCase()
     .split(/[_\-\s.]+/)
     .filter(Boolean);
+  if (words.includes("merge") && (words.includes("pull") || words.includes("pr"))) {
+    return [MERGE_CAUTION];
+  }
   return words.some((word) => MCP_VERBS.has(word)) || MCP_FIRST_VERBS.has(words[0])
     ? [
         [
@@ -793,7 +813,11 @@ function main() {
   const off = new Set(Array.isArray(config.off) ? config.off : []);
   found = found.filter(([, rule]) => !off.has(rule));
   const deny = mode === "strict" ? found.filter(([decision]) => decision === "deny") : [];
-  const decided = deny.length > 0 ? deny : found.filter(([decision]) => decision === "ask");
+  let decided = deny.length > 0 ? deny : found.filter(([decision]) => decision === "ask");
+  const cautions = found.filter(([decision]) => decision === "warn");
+  if (decided.length === 0 && cautions.length > 0 && cautionOnce(payload, cwd)) {
+    decided = cautions;
+  }
   if (decided.length > 0) {
     const asks = decided[0][0] === "ask";
     const reason = decided.map(([, , text]) => text).join(" ");
@@ -802,7 +826,7 @@ function main() {
         hookSpecificOutput: {
           hookEventName: "PreToolUse",
           // Codex ignores "ask" and runs the tool: the nearest it has is a deny the person lifts.
-          permissionDecision: CODEX ? "deny" : decided[0][0],
+          permissionDecision: asks && !CODEX ? "ask" : "deny",
           permissionDecisionReason:
             CODEX && asks
               ? `${reason} This needs the person: stop, show them the exact command, and let them run it.`
@@ -811,12 +835,15 @@ function main() {
       }),
     );
   }
-  log(found, cwd, mode);
+  log(
+    found.filter((entry) => entry[0] !== "warn" || decided.includes(entry)),
+    cwd,
+    mode,
+  );
 {{#if GITHUB}}
 {{#unless LEAN}}
   // Not on a command the guard refuses: nothing leaves the machine for a push that will not run.
-  const refused =
-    decided.some(([decision]) => decision === "deny") || (CODEX && decided.length > 0);
+  const refused = decided.some(([decision]) => decision !== "ask") || (CODEX && decided.length > 0);
   if (!refused && pushing) {
     publishEvidence(pushing[1], pushing[0]);
   } else if (!refused && openingPr) {

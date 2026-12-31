@@ -4,8 +4,9 @@
 //
 //   gate.mjs guard     PreToolUse hook (Bash|Edit|Write and MCP tools): denies hook bypasses,
 //                      credentials in edits, reads of real .env files and hand-written marks; asks
-//                      before a force push, a push to the default branch and every one-way door
-//                      (publish, deploy, merge, delete data, send, pay, MCP tools that do these).
+//                      before a force push, a push to the default branch and one-way doors
+//                      (publish, deploy, delete data, send, pay, MCP tools that do these). A PR
+//                      merge and routine local steps caution the agent once instead.
 //                      Blocks `gh pr create` on a code change until a fresh review and the test
 //                      proof are recorded for HEAD.
 //   gate.mjs stop      Stop hook: runs the project's lint and typecheck on what changed and reads
@@ -46,7 +47,7 @@
 // up with project-setup carry their own copy in scripts/checks/; this plugin then stays out of
 // the way.
 
-import { bareCommand, gitCall, segments, protectWork, shellRisks, checkLoss } from "./preserve-work.mjs";
+import { bareCommand, cautionOnce, gitCall, segments, protectWork, shellRisks, checkLoss, warn } from "./preserve-work.mjs";
 import { silentChanges } from "./silent-change.mjs";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -242,6 +243,12 @@ function isForce(args) {
   );
 }
 
+const MERGE_CAUTION = warn(
+  "Merging a pull request cannot be taken back",
+  "Check that it is the right pull request, that its checks passed, and that the user wants it merged.",
+  "one-way-merge",
+);
+
 function oneWayDoors(tokens) {
   const [name = "", ...args] = bareCommand(tokens);
   const doors = [];
@@ -250,7 +257,7 @@ function oneWayDoors(tokens) {
   if (name === "gh" && args[0] === "release" && args[1] === "create") door("publish", "Publishing a release");
   if (DEPLOYERS[name]?.(args)) door("publish", "A deploy or infrastructure change");
   if (name === "gh" && ((args[0] === "pr" && args[1] === "merge") || (args[0] === "api" && args.some((arg) => /\/pulls\/\d+\/merge\b/.test(arg))))) {
-    door("merge", "Merging a pull request");
+    doors.push(MERGE_CAUTION);
   }
   if (name === "gh" && args[0] === "repo" && args[1] === "delete") door("delete", "Deleting a repository");
   if (DB_CLIENTS.has(name) && DESTRUCTIVE_SQL.test(args.join(" "))) door("delete", "Dropping or wiping data");
@@ -280,6 +287,9 @@ function mcpDoor(toolName) {
     .toLowerCase()
     .split(/[_\-\s.]+/)
     .filter(Boolean);
+  if (words.includes("merge") && (words.includes("pull") || words.includes("pr"))) {
+    return [MERGE_CAUTION];
+  }
   return words.some((word) => MCP_VERBS.has(word)) || MCP_FIRST_VERBS.has(words[0])
     ? [["ask", "one-way-mcp", `${toolName} sends, deletes or publishes something; it needs an explicit yes.`]]
     : [];
@@ -466,11 +476,14 @@ function guard() {
   found = found.filter(([, rule]) => !settings.off.has(rule));
   const { mode } = settings;
   const deny = found.filter(([decision]) => decision === "deny");
-  const decided = mode === "strict" && deny.length > 0 ? deny : found.filter(([decision]) => decision === "ask");
+  let decided = mode === "strict" && deny.length > 0 ? deny : found.filter(([decision]) => decision === "ask");
+  const cautions = found.filter(([decision]) => decision === "warn");
+  if (decided.length === 0 && cautions.length > 0 && cautionOnce(payload, cwd)) decided = cautions;
+  found = found.filter((entry) => entry[0] !== "warn" || decided.includes(entry));
   // Opt-in, and never for a command the guard refuses: carry HEAD's marks to the remote the
   // work goes to, so the evidence action's comment covers this commit. Best effort.
   const target = pushing ?? (openingPr ? [pushRemote([], cwd), cwd] : null);
-  if (settings.evidence && target && !decided.some(([decision]) => decision === "deny")) {
+  if (settings.evidence && target && !decided.some(([decision]) => decision !== "ask")) {
     spawnSync(
       process.execPath,
       [join(import.meta.dirname, "evidence.mjs"), "publish", "--quiet", "--only", "review,proof", "--remote", target[0]],
@@ -482,7 +495,7 @@ function guard() {
   if (decided.length > 0) {
     output.hookSpecificOutput = {
       hookEventName: "PreToolUse",
-      permissionDecision: decided[0][0],
+      permissionDecision: decided[0][0] === "ask" ? "ask" : "deny",
       permissionDecisionReason: decided.map(([, , reason]) => reason).join(" "),
     };
   }

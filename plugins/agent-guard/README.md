@@ -21,9 +21,10 @@ Hooks for Claude Code that check what a coding agent runs and what it calls done
 | `gh pr create` on a code change without a fresh review and the test proof for `HEAD` | deny |
 | A force push | ask |
 | A push to the default branch | ask |
-| One-way doors: package publish, deploys and infra applies, `gh pr merge`, file and directory deletes outside disposable build output, dropping or resetting a data store, deleting a remote branch, sending mail or chat messages, payment APIs | ask |
-| Destructive Git commands, edits to hook settings, removed blocks and lost assertions (`preserve-work`) | ask |
-| MCP tools that send, delete, publish, merge or pay (`send_message`, `trash_file`, …) | ask |
+| One-way doors: package publish, deploys and infra applies, file and directory deletes outside disposable build output, dropping or resetting a data store, deleting a remote branch, sending mail or chat messages, payment APIs | ask |
+| `git reset --hard`, `git clean`, `git stash drop`, edits to hook settings, removed blocks and lost assertions (`preserve-work`) | ask |
+| Merging a PR; `git checkout`, `switch`, `restore`, `rm` or `branch -D` that can discard work; overwriting an existing file from the shell | caution: refused once with what to check, then the same command goes through. You are not prompted |
+| MCP tools that send, delete, publish or pay (`send_message`, `trash_file`, …) | ask |
 
 **Before a PR** a fresh reviewer and the tests have to agree the change is done:
 
