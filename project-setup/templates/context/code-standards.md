@@ -19,7 +19,8 @@ their scope.
 - Don't read the process environment outside the env module.
 - Don't add magic strings or numbers to implementation code — see [constants](#constants).
 - Don't nest ternaries; use `if`/`switch` or a named helper.
-- Don't add a new dependency when the platform or an existing dependency already does the job.
+- Don't add a new dependency when the platform or an existing dependency already does the job
+  (a [regex builder](#regular-expressions) is the exception).
 <!-- FILL: 0–4 project-specific "don't" bullets. Delete this marker if none. -->
 
 ## Constants
@@ -28,6 +29,27 @@ their scope.
 - Product/app configuration → <!-- FILL: path, e.g. `packages/config/src/constants.ts` -->.
 - Values private to one feature → a `constants.ts` beside that feature.
 - Test fixtures may use literals only when the literal is the subject of the assertion.
+
+## Regular expressions
+
+Strongly prefer a regex builder over a raw pattern for any new regex: named parts can be reviewed,
+reused and changed; a dense literal cannot.
+
+| Language | Builder |
+| --- | --- |
+| TypeScript, JavaScript | [`ts-regex-builder`](https://callstack.github.io/ts-regex-builder/) |
+| Python | [`pregex`](https://github.com/manoss96/pregex) (PRegEx) |
+| Go | [`rex`](https://github.com/hedhyw/rex) |
+| Swift | [`RegexBuilder`](https://developer.apple.com/documentation/regexbuilder) (built in) |
+| Any other | The language's own or a maintained builder. None? Verbose mode or named, commented parts. |
+
+- A raw literal is fine for one short, obvious token (`/\s+/`), where a tool's config takes a
+  pattern string, or where the builder cannot express the pattern: say so in a comment.
+- Prefer a real parser or the standard library for URLs, dates, JSON, HTML and email addresses.
+- Build the pattern once at module level, name it for what it matches, and test a match and a
+  near miss. A builder does not prevent slow backtracking: avoid nested unbounded repeats on
+  untrusted input.
+- Existing raw patterns stay as they are unless the task is to change them.
 
 ## Comments
 

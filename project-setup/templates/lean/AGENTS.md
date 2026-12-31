@@ -32,6 +32,10 @@ Use `remember save -y` when asked to save without an overwrite question; saving 
 - Read the affected code and its callers. Reuse an existing pattern before adding a layer.
 - Keep presentation thin, rules independent of I/O, and storage behind the existing data boundary.
   Group source by feature and component ownership from the first implementation.
+- New regex: strongly prefer a builder over a raw pattern, even as a new dependency:
+  `ts-regex-builder` (TypeScript, JavaScript), `pregex` (Python), `rex` (Go), `RegexBuilder`
+  (Swift), else the language's maintained one. Short obvious tokens may stay raw; leave existing
+  patterns alone.
 - Validate external inputs; preserve authorization, error handling, and accessibility.
 {{#if HAS_DB}}
 - Request cost: one read transaction per request; no repository call in a loop (batch by ids);

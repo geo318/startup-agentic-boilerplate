@@ -47,7 +47,7 @@ agents will still load.
 | Env | `t3-env` | `t3-oss/t3-env` | T3 Env for the env module |
 | Strict TS | `strict-ts`, `new-js-skills` | local (project-adapted) | TypeScript |
 | Lint | `install-anti-slop` | `dmmulroy/anti-slop` | TypeScript (always: `lint` runs oxlint with it) |
-| Regex | `ts-regex-builder` | local | Invariant T3 chosen |
+| Regex | `ts-regex-builder` | local | TypeScript that builds regexes |
 | Next.js | `nextjs16-skills` | `gocallum/nextjs16-agent-skills` | Next.js |
 | Next.js | `next-dev-loop`, `next-cache-components-adoption`, `next-cache-components-optimizer`, `next-partial-prefetching-adoption` | `vercel/next.js` (skills/) | Next.js with Cache Components |
 | Next.js | `cache-components` | local | Next.js with Cache Components |

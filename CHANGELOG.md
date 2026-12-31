@@ -3,6 +3,13 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## Unreleased
+
+- **New regexes go through a builder.** Both presets now strongly recommend a regex builder over a
+  raw pattern: `ts-regex-builder` for TypeScript and JavaScript, `pregex` for Python, `rex` for Go,
+  `RegexBuilder` for Swift, and the language's own maintained one elsewhere. Short obvious tokens
+  may stay raw, and existing patterns are left alone. It is guidance, not a failing check.
+
 ## 0.1.22 — 2026-12-31
 
 - **The guard interrupts you less.** Merging a pull request, `git checkout`, `switch`, `restore`,

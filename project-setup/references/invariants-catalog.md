@@ -67,7 +67,7 @@ database, so intake does not offer them as a choice.
 | --- | --- | --- | --- | --- |
 | T1 | No `any`, unsafe `as`, or non-null `!`. `unknown` + schema/guards at boundaries; `tryCatch` for expected async failures. | TS | Biome + oxlint anti-slop | Assertions and `any` are where runtime type errors hide. |
 | T2 | No magic strings/numbers: env module, product constants file, or a feature-local constants file. | always | review | — |
-| T3 | No raw regex literals; build patterns with a builder library in one registry. | TS, optional | lint | Readable, tested, reusable patterns. Optional — a strong opinion. |
+| T3 | No raw regex literals at all; every pattern is built with a builder library in one registry. | optional | lint | Readable, tested, reusable patterns. The templates already strongly recommend a builder for new patterns (`ts-regex-builder`, `pregex`, …); choose this only to enforce it. |
 | T4 | No nested ternaries; block statements always. | TS | Biome | — |
 | T5 | Structured AI output only through one runner (schema-injected, validated, repair-retried). | AI | fallow `boundaries.calls` / review | Hand-parsed model output fails silently and unevenly. |
 | T6 | Split files on measured complexity (cognitive > 30, function > 60 LOC), not line counts. | TS | fallow health (`fallow audit` gate) | — |
