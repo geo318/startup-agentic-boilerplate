@@ -49,19 +49,24 @@ removals to the user. Never supply the approval yourself or bypass the hook.
 
 ## Worktrees
 
-For independent tasks or parallel work, use one branch and worktree per task/PR:
+For independent tasks or parallel work, use one branch and worktree per task/PR. The
+[worktree skill](../../.agents/skills/worktree/SKILL.md) has the procedure and the reasons.
 
 ```bash
-git fetch origin
-git worktree add .worktrees/<task> -b feat/<task> origin/{{DEFAULT_BRANCH}}
+{{RUNTIME}} scripts/git/worktree.mjs add feat/<task>   # new branch in .worktrees/<task>, installed
+{{RUNTIME}} scripts/git/worktree.mjs setup             # in a worktree made another way, or a swept one
 ```
 
-Keep worktrees inside the repo under `.worktrees/` (gitignored). Never create them outside the repo dir.
-
-Install dependencies per worktree; keep secrets out of Git. Use separate ports when running
-multiple dev servers. Do not modify or remove another person's worktree. After merge, check
-for uncommitted and unpushed work before using `git worktree remove <path>` and `git branch -d <branch>`.
-Never force cleanup to bypass those checks.
+- Keep worktrees inside the repo under `.worktrees/` (gitignored). Never create them outside the repo dir.
+- Each worktree has its own dependencies. Never link `node_modules` or `.venv` to another checkout,
+  and run nothing before setup: both run the main checkout's code, so test results prove nothing.
+- A new branch does not track `origin/{{DEFAULT_BRANCH}}`, or `git push` suggests pushing to it.
+- Commit unfinished work instead of using `git stash`: all worktrees share one stash list.
+- Use separate ports when running multiple dev servers{{#if HAS_DB}}, and a separate database for a new migration{{/if}}.
+- `.worktreeinclude` names the ignored files a new worktree gets a copy of. Keep secrets out of Git.
+- Do not modify or remove another person's worktree. After merge, check for uncommitted and unpushed
+  work, and for ignored files worth keeping, before using `git worktree remove <path>` and
+  `git branch -d <branch>`. Never force cleanup to bypass those checks.
 
 Dependencies and builds are the bulk of a worktree. An install also deletes them from worktrees
 untouched for 24 hours (`scripts/git/sweep.mjs --auto`, run by `prepare`), so set an old worktree

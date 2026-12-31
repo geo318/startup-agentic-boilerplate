@@ -27,6 +27,7 @@ const CODE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
 {{/if}}
 const DOC_FILE = /\.(?:md|mdx|txt)$/i;
 const DESIGN_CHECK = "scripts/checks/design-check.mjs";
+const WORKTREE = "scripts/git/worktree.mjs";
 const EDIT_TOOLS = new Set(["Edit", "Write", "NotebookEdit"]);
 const TEST_COMMANDS = ["{{CMD_TEST_CHANGED}}", "{{CMD_TEST}}"];
 const PIPE = /(^|[^|])\|(?!\|)/;
@@ -504,6 +505,10 @@ function main() {
     // Only findings that touch what this turn changed; the whole tree is CI's job.
     const args = [DESIGN_CHECK, "--files", ...changedCode];
     failures.push(["design-check", run("design-check", process.execPath, args)]);
+  }
+  if (changedCode.length > 0 && existsSync(WORKTREE)) {
+    // Before the checks below: they mean nothing when this checkout runs another one's packages.
+    failures.push(["worktree", run("worktree check", process.execPath, [WORKTREE, "check"])]);
   }
   if (changedCode.length > 0) {
     failures.push(["lint", runLine("{{CMD_LINT}}")]);

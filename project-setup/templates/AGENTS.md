@@ -136,7 +136,7 @@ Read only the rows your task touches. [context/README.md](context/README.md) map
 | Priorities, open gaps, blockers | [build plan](context/build-plan.md) |
 | Resuming earlier work | [progress tracker](context/progress-tracker.md), `memory.md` |
 | Commit, push, finish a feature | [delivery](context/standards/delivery.md) |
-| Parallel work, worktrees | [delivery → worktrees](context/standards/delivery.md#worktrees) |
+| Parallel work, or a session in a worktree | [worktree](.agents/skills/worktree/SKILL.md) |
 
 ## Session continuity
 

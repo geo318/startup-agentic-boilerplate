@@ -14,8 +14,19 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 - **Old packages leave Bun's store.** Bun keeps every old version in `node_modules/.bun`, which had
   grown one project to 27 GB. The same script deletes the ones nothing links to.
 - **New Turborepo setups limit the local task cache**, which otherwise only grows.
+- **A worktree runs its own code.** The new `worktree` skill and `scripts/git/worktree.mjs` create a
+  worktree (`add <type>/<task>`), or repair one that Claude Code, Codex or a sweep left without
+  dependencies (`setup`). A linked `node_modules`, or none at all, makes a worktree run the main
+  checkout's packages without an error, so the Stop hook now sends that back. With npm and Yarn, and
+  a disk that can clone files (APFS, Btrfs, XFS), `setup` clones the main checkout's `node_modules`
+  instead of writing a second copy; Bun and pnpm already share theirs.
+- **New worktrees get your ignored env files.** `.worktreeinclude`, which Claude Code and the Codex
+  app also read, lists `.env` and `.env.local`. They are copied, never linked or overwritten. Remove
+  a line to keep that file out of worktrees.
 - Existing projects: after `sync`, add `&& <runtime> scripts/git/sweep.mjs --auto` to `prepare`,
   and `"cacheMaxAge": "7d"`, `"cacheMaxSize": "2GB"` to `turbo.json` (Turborepo 2.11 or later).
+  Exclude `.worktrees/` and `.claude/worktrees/` in the Vitest, Jest and ESLint configuration: run
+  from the main checkout, they also read the worktrees inside it. The skill has the exact patterns.
 
 ## 0.1.19 — 2026-12-31
 
