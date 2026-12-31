@@ -334,6 +334,13 @@ function workerKey(payload) {
   return JSON.stringify([payload.session_id, payload.agent_id]);
 }
 
+// The commit that holds the tracked files as they were at the session's first guarded call.
+export function sessionBase(cwd, id) {
+  const file = sessionFile(cwd, id);
+  const base = file ? read(file).trim() : "";
+  return /^[0-9a-f]{40,64}$/.test(base) ? base : "";
+}
+
 // Check before the green cache and the clean-tree shortcut. A commit on the
 // default branch can leave both unchanged from a previous successful stop.
 export function checkLoss(cwd, payload) {

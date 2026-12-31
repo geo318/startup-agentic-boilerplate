@@ -34,6 +34,9 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
 
 ## Invariants (never violate)
 
+- Change only what was asked for or agreed here. No unasked refactor, rename or removal, even of
+  code that looks dead or wrong: leave it and mention it. Never remove or rewrite code silently:
+  name it in your final message.
 - Keep presentation thin, domain rules pure, repositories behind ports, and wiring at composition.
   Group source by feature and component ownership.
 {{#if REQUEST_PATH_SET}}

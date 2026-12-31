@@ -21,7 +21,8 @@ in full. Read the project's `AGENTS.md` or `CLAUDE.md` rules that touch the diff
 ## 2. Check
 
 1. **Does it do what was asked?** Trace the request through the code, end to end. Missing
-   pieces and unasked extras are both findings.
+   pieces and unasked extras are both findings. Read the removed lines too: existing code removed,
+   refactored, renamed or reformatted without the request calling for it is Critical.
 2. **Correctness:** inputs at the boundaries, error paths, empty and partial states, retries and
    double submits, time zones and money.
 3. **Safety:** no secrets in code or logs, authorization on every new route and row, no

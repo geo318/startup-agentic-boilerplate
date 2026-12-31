@@ -47,6 +47,7 @@
 // the way.
 
 import { bareCommand, gitCall, segments, protectWork, shellRisks, checkLoss } from "./preserve-work.mjs";
+import { silentChanges } from "./silent-change.mjs";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -815,17 +816,19 @@ function stop() {
   const statusLines = (status.stdout ?? "").split("\n").filter((line) => line.length > 3);
   const changed = statusLines.map((line) => line.slice(3)).concat(branchChanges(cwd, settings.defaultBranch));
   const loss = settings.off.has("preserve-work") ? null : checkLoss(cwd, payload);
-  if (!loss && changed.length === 0) {
+  const silent = settings.off.has("silent-change") ? null : silentChanges(cwd, payload);
+  if (!loss && !silent && changed.length === 0) {
     return;
   }
   const tree = snapshot(cwd);
   const green = gitPath("agent-guard-stop.green", cwd);
-  if (!loss && tree !== "" && readText(green).split("\n")[0] === tree) {
+  if (!loss && !silent && tree !== "" && readText(green).split("\n")[0] === tree) {
     return;
   }
 
   const failures = [];
   if (loss) failures.push(["preserve-work", loss]);
+  if (silent) failures.push(["silent-change", silent]);
   if (changed.some((path) => !DOC_FILE.test(path))) {
     for (const [rule, command] of [["lint", settings.lint], ["typecheck", settings.typecheck]]) {
       const failure = command ? run(command, cwd) : null;

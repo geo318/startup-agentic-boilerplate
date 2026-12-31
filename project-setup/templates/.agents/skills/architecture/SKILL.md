@@ -104,6 +104,9 @@ Enforce the boundaries where they exist:
 
 ## Refactor without changing behavior
 
+Refactor only when the user asked for it or agreed to it. A boundary problem you meet during other
+work is a finding to report, not an edit to make.
+
 Separate mechanical moves from policy changes so reviewers can verify each. Map old paths to
 new owners, then update every import, public entry, mock/patch target, discovery pattern, alias,
 package export, script, and documentation reference. Remove obsolete paths after consumers move;

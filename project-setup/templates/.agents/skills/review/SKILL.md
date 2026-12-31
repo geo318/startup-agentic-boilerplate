@@ -27,8 +27,9 @@ safe, and necessary; report a flawed requirement or rule with concrete evidence.
 
 ## 2. Check what the diff touches
 
-1. **Plan fidelity** — everything planned exists; nothing unplanned slipped in; agreed terms are
-   used in code and UI.
+1. **Plan fidelity** — everything planned exists; agreed terms are used in code and UI. Read the
+   removed lines too: existing code removed, refactored, renamed or reformatted without the request
+   or plan calling for it is Critical, however good it looks. The fix is to put it back.
 2. **Invariants** — each `AGENTS.md` invariant against the diff. Rank violations by practical
    impact; a style violation does not have the severity of data loss or an authorization bypass.
 3. **Layering** — every change sits in the layer that owns it; no shortcuts across the request

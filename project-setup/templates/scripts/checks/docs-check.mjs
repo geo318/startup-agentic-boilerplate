@@ -58,7 +58,7 @@ const OWN_SKILLS = new Set([
 // for the loading-state one, +70 for the navigation hard default and its routing row, +110 for
 // the verification rules (test-proof row, /verify, /lock-in, the feature map), +10 for the
 // /pin line; README +20 for the feature map row.
-const TOKEN_BUDGETS = { "AGENTS.md": 1770, "context/README.md": 820 };
+const TOKEN_BUDGETS = { "AGENTS.md": 1830, "context/README.md": 820 };
 const LINE_BUDGETS = {
   "AGENTS.md": 200,
   "context/README.md": 80,
