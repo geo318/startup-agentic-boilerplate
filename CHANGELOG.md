@@ -8,6 +8,7 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
 - **The sweep leaves deploy bundles whole.** A `.next` or `node_modules` inside other build output,
   such as `.open-next` or `cdk.out`, stays. 0.1.20 could delete it, and CDK then uploads the bundle it
   finds in `cdk.out` as it is, without those files.
+- **`test-proof.mjs --command` works.** It crashed before running any test.
 
 ## 0.1.20 — 2026-12-31
 
