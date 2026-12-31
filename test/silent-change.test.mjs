@@ -88,6 +88,26 @@ test("a function moved to another file is not gone; a renamed one is", () => {
   assert.match(stop("Done."), /`discount` is gone/);
 });
 
+test("an unrelated function of the same name in another changed file hides nothing", () => {
+  const { edit, write, start, stop } = session();
+  write("src/cart.js", OLD);
+  write("src/other.js", OLD);
+  start();
+  edit("src/cart.js", OLD.split("\n\n")[0]);
+  edit("src/other.js", OLD.replace("0.9", "0.8"));
+  assert.match(stop("Done."), /src\/cart\.js {2}`discount` is gone/);
+});
+
+test("a Codex shell call edits relative to its own workdir", () => {
+  const { dir, write, start, stop, transcript } = session();
+  write("src/cart.js", OLD);
+  start();
+  write("src/cart.js", OLD.split("\n\n")[0]);
+  const args = JSON.stringify({ cmd: "sed -i /discount/d cart.js", workdir: join(dir, "src") });
+  writeFileSync(transcript, `${JSON.stringify({ type: "response_item", payload: { type: "function_call", name: "exec_command", call_id: "1", arguments: args } })}\n`);
+  assert.match(stop("Done."), /`discount` is gone/);
+});
+
 test("a rewrite and shell deletions have to name their files", () => {
   const { dir, edit, used, write, start, stop } = session();
   write("src/list.js", `export const list = [\n${long("a")}\n];\n`);

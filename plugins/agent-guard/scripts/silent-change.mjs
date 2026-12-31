@@ -113,9 +113,11 @@ function touchedBy(entry, cwd) {
   }
   const raw = typeof args === "string" ? args : (args?.command ?? args?.cmd ?? args?.input ?? "");
   const command = Array.isArray(raw) ? String(raw.at(-1) ?? "") : String(raw);
+  const workdir = args?.workdir ?? args?.working_directory;
+  const at = typeof workdir === "string" ? resolve(dir, workdir) : dir;
   return command.includes("*** Begin Patch")
-    ? patchTargets(command, dir)
-    : shellTargets(command, dir);
+    ? patchTargets(command, at)
+    : shellTargets(command, at);
 }
 
 // The session's transcript and those of its subagents, which Claude Code keeps beside it.
@@ -177,13 +179,18 @@ function changesSince(root, base, touched) {
     .filter(Boolean)
     .map((row) => row.split("\t"));
   const untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0");
-  // A name that is declared in another changed file only moved.
-  const present = new Set();
-  for (const path of [...rows.map((row) => row[2]), ...untracked].filter(
-    (name) => name && !NOT_CODE.test(name),
-  )) {
-    for (const name of declarations(read(join(root, path)))) {
-      present.add(name);
+  const before = (path) => declarations(git(root, "cat-file", "blob", `${base}:${path}`));
+  const now = (path) => declarations(read(join(root, path)));
+  // A name another changed file did not declare before only moved there.
+  const arrived = new Set();
+  for (const path of [...rows.map((row) => row[2]), ...untracked]) {
+    if (path && !NOT_CODE.test(path)) {
+      const old = before(path);
+      for (const name of now(path)) {
+        if (!old.has(name)) {
+          arrived.add(name);
+        }
+      }
     }
   }
   const deleted = new Set(
@@ -201,8 +208,9 @@ function changesSince(root, base, touched) {
       found.push({ path, what: "deleted or moved", says: file });
       continue;
     }
-    for (const name of declarations(git(root, "cat-file", "blob", `${base}:${path}`))) {
-      if (!present.has(name)) {
+    const kept = now(path);
+    for (const name of before(path)) {
+      if (!kept.has(name) && !arrived.has(name)) {
         found.push({ path, what: `\`${name}\` is gone`, says: [name] });
       }
     }
