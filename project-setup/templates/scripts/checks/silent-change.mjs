@@ -41,10 +41,11 @@ function read(path) {
   }
 }
 
-// The real path, also of a file that is gone: macOS reaches /private/var through /var.
+// The real path, also of a file that is gone: macOS reaches /private/var through /var,
+// and Windows a long folder name through its short one (RUNNER~1), which only `native` expands.
 function real(path) {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     const parent = dirname(path);
     return parent === path ? path : join(real(parent), basename(path));
