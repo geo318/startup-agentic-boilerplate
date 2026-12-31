@@ -4,13 +4,26 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const base = JSON.parse(readFileSync(join(root, "test/fixtures/answers.json"), "utf8"));
-const tmp = () => realpathSync.native(mkdtempSync(join(tmpdir(), "worktree-")));
 const windows = process.platform === "win32";
+const made = [];
+function tmp() {
+  made.push(realpathSync.native(mkdtempSync(join(tmpdir(), "worktree-"))));
+  return made.at(-1);
+}
+after(() => {
+  for (const dir of made) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      // Windows can still hold a file. A leftover folder is no reason to fail.
+    }
+  }
+});
 
 function put(dir, path, text) {
   mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -180,13 +193,15 @@ test("npm starts from a clone where the disk can share blocks, and from nothing 
   try {
     copyFileSync(join(dir, "package.json"), join(dir, "probe"), constants.COPYFILE_FICLONE_FORCE);
   } catch {
-    clones = false;
+    // Node has no forced clone on macOS, so its failure there says nothing about the disk.
+    clones = process.platform === "darwin";
   }
   rmSync(join(dir, "probe"), { force: true });
   const added = run(dir, "scripts/git/worktree.mjs", ["add", "feat/task"], { PATH: `${bin}${delimiter}${process.env.PATH}` });
   assert.equal(added.status, 0, added.stderr);
   const tree = join(dir, ".worktrees/task");
   assert.equal(readFileSync(join(tree, "seen.txt"), "utf8").trim(), clones ? "@acme pkg" : "");
+  assert.match(added.stdout, clones ? /worktree: cloned / : /this disk cannot clone files/);
   assert.ok(!existsSync(join(tree, ".worktree-probe")));
   if (clones) {
     writeFileSync(join(tree, "node_modules/pkg/index.js"), "changed");

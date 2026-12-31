@@ -249,6 +249,11 @@ function copyIncluded(main, root) {
 
 /** Whether a copy between these folders can share its blocks instead of using disk space. */
 function sharesBlocks(from, to) {
+  // Node cannot answer this on macOS: the forced clone below always fails there (ENOSYS). `cp -c`
+  // clones on APFS, the disk format of current Macs, and falls back to a normal copy on others.
+  if (process.platform === "darwin") {
+    return true;
+  }
   const probe = join(to, ".worktree-probe");
   try {
     copyFileSync(join(from, "package.json"), probe, constants.COPYFILE_FICLONE_FORCE);
@@ -269,7 +274,11 @@ function cloneFolder(from, to) {
 
 /** Gives npm and Yarn a node_modules to start from. Whatever cannot be cloned gets installed. */
 function cloneModules(main, root) {
-  if (!WRITES_COPIES.test(INSTALL) || !sharesBlocks(main, root)) {
+  if (!WRITES_COPIES.test(INSTALL)) {
+    return;
+  }
+  if (!sharesBlocks(main, root)) {
+    console.log("worktree: this disk cannot clone files, so the install writes a full copy");
     return;
   }
   for (const folder of packageFolders(root)) {
