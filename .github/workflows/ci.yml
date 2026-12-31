@@ -31,6 +31,18 @@ jobs:
         with:
           node-version: 22
       - run: node --test "test/*.test.mjs"
+  # Cloning node_modules for a worktree takes its own path on macOS, and Linux runners cannot clone.
+  macos-worktree:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test test/worktree.test.mjs
   # Rendered scripts must pass a project's own Biome rules, or a sync turns its lint red.
   rendered-biome:
     runs-on: ubuntu-latest
