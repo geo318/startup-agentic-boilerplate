@@ -147,7 +147,8 @@ app `AGENTS.md` files → `build-plan.md` → decisions → the rest. Keep `AGEN
   ```
 
   `sweep.mjs --auto` keeps idle worktrees from holding disk space: an install deletes dependencies
-  and builds from worktrees untouched for 24 hours, and an old `.next` from the primary checkout. With Turborepo, also set `"cacheMaxAge": "7d"` and
+  and builds from worktrees untouched for 24 hours, an old `.next` from the primary checkout, and this
+  repository's old Docker images. With Turborepo, also set `"cacheMaxAge": "7d"` and
   `"cacheMaxSize": "2GB"` in `turbo.json` (off by default, so the cache only grows), and keep
   `"!.next/cache/**"` and `"!.next/dev/**"` in the build outputs of a Next.js app.
 

@@ -13,6 +13,13 @@ Update a project with `npm update @geo318/agentic-boilerplate`, then
   ones with a process inside are skipped. Without `--apply` it only lists.
 - **Old packages leave Bun's store.** Bun keeps every old version in `node_modules/.bun`, which had
   grown one project to 27 GB. The same script deletes the ones nothing links to.
+- **Old Docker images go too.** Each release or rebuild can leave an image of over 1 GB behind. The
+  same script deletes this repository's own: images tagged with one of its commits, except the
+  newest of each name, and untagged ones labelled with one. Images under 24 hours old or used by any
+  container stay. Containers, volumes, build cache and other projects' images are never touched,
+  and nothing happens when Docker is not running.
+- **New `docker-slim-image` skill** in the full preset: shrinks a production image one measured step at
+  a time, checks that no `.env` file was shipped, and proves the app still runs.
 - **New Turborepo setups limit the local task cache**, which otherwise only grows.
 - **A worktree runs its own code.** The new `worktree` skill and `scripts/git/worktree.mjs` create a
   worktree (`add <type>/<task>`), or repair one that Claude Code, Codex or a sweep left without

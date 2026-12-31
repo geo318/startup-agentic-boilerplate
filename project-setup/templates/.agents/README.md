@@ -44,6 +44,9 @@ runs its own code; `scripts/git/worktree.mjs` does the steps.
 
 [Sweep](skills/sweep/SKILL.md) cleans up leftover processes, stale caches, and unused worktrees on request.
 
+[Docker slim image](skills/docker-slim-image/SKILL.md) makes a production image as small as it can be
+while the app still runs, measuring each step. Use it before writing or changing a Dockerfile.
+
 [Security audit](skills/security-audit/SKILL.md) checks inputs, outputs, headers, exposed routes and
 dependencies against the [security boundaries](../context/architecture/security.md): a checklist
 with evidence, then findings. Load its fixes reference only when asked to fix.

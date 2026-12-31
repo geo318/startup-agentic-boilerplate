@@ -70,7 +70,9 @@ For independent tasks or parallel work, use one branch and worktree per task/PR.
 
 Dependencies and builds are the bulk of a worktree. An install also deletes them from worktrees
 untouched for 24 hours (`scripts/git/sweep.mjs --auto`, run by `prepare`), so set an old worktree
-up again before resuming it, or `git worktree lock` it to keep them. Remove your own worktree as soon as its PR is merged. Do not turn off that step or, with
+up again before resuming it, or `git worktree lock` it to keep them. The same step deletes old Docker
+images tagged or labelled with a commit of this repository; tag images built here `<name>:<commit>`
+and label them `org.opencontainers.image.revision=<commit>`, so it can tell they are ours, and give one you must keep a name of its own. Remove your own worktree as soon as its PR is merged. Do not turn off that step or, with
 Turborepo, the `cacheMaxAge` and `cacheMaxSize` limits in `turbo.json`.
 
 Occasional cleanup: at the start of a task, or when `git worktree list` shows more than a few, run

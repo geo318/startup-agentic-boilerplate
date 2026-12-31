@@ -11,6 +11,8 @@
 // It also deletes old package versions that Bun leaves in `node_modules/.bun` of the checkout it
 // runs in: Bun adds a folder for each new version and never removes one nothing links to.
 //
+// And it deletes this repository's leftover Docker images: see sweep-images.mjs.
+//
 // Never touches source, .env files, branches, commits or uncommitted work, and never removes a
 // worktree. Skips the worktree it runs in, locked ones, and any with a process working inside. In
 // the primary checkout only `.next` goes, after 72 idle hours. If it cannot tell which processes
@@ -35,6 +37,9 @@ import {
 } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
+// A project that took only this file must still install.
+const dockerImages = await import("./sweep-images.mjs").catch(() => null);
 
 const REBUILDABLE = new Set(["node_modules", ".venv", ".next", ".turbo", "Pods"]);
 const PRIMARY_IDLE_HOURS = 72;
@@ -361,8 +366,41 @@ function sweepPackages(current, report) {
   report(`deleted ${deleted} old package versions in ${store}${rest}`);
 }
 
-function sweep(current, report) {
+function sweepImages(current, report) {
+  if (dockerImages === null) {
+    return;
+  }
+  const repository = { git: (...rest) => git(current, ...rest), environment };
+  for (const { reference, megabytes, time } of dockerImages.leftoverImages(repository)) {
+    const label = `Docker image ${reference} (up to ${megabytes} MB)`;
+    if (!idleFor(time, idleHours)) {
+      continue;
+    }
+    if (!apply) {
+      report(`would delete ${label}`);
+    } else {
+      const removed = dockerImages.removeImage(reference, environment);
+      report(`${removed ? "deleted" : "Docker kept"} ${label}`);
+    }
+  }
+}
+
+function sweep(current, log) {
+  let reported = false;
+  const report = (line) => {
+    reported = true;
+    log(line);
+  };
   sweepPackages(current, report);
+  sweepWorktrees(current, report);
+  // Last, so a slow or broken Docker holds up nothing else.
+  sweepImages(current, report);
+  if (!reported && !inBackground) {
+    log("sweep: nothing to delete");
+  }
+}
+
+function sweepWorktrees(current, report) {
   const running = processDirectories();
   if (running === null) {
     report("cannot see the running processes, so nothing is deleted");
@@ -376,9 +414,6 @@ function sweep(current, report) {
     } else if (isStillFree(candidate)) {
       report(remove(path));
     }
-  }
-  if (found.length === 0 && !inBackground) {
-    report("sweep: nothing to delete");
   }
 }
 
