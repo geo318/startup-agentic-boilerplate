@@ -47,6 +47,8 @@ const REBUILT = new Set(
 );
 // Caches inside node_modules that belong to the checkout they were written in.
 const CACHES = [".cache", ".vite"];
+// Missing packages named in a message. With nothing installed it is all of them.
+const SHOWN = 3;
 
 function fail(message) {
   console.error(`worktree: ${message}`);
@@ -144,6 +146,36 @@ function linkedFolders(root, all) {
     .filter((path) => isLink(path) && isElsewhere(realPath(path) ?? all[0], root, all));
 }
 
+/** The packages a folder's package.json says it needs. */
+function dependencies(folder) {
+  try {
+    const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
+    return Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
+  } catch {
+    return [];
+  }
+}
+
+/** Where Node finds a package: in `node_modules` of this folder or of the nearest one above it. */
+function installedAt(folder, name) {
+  const path = join(folder, "node_modules", name);
+  if (existsSync(path)) {
+    return path;
+  }
+  return dirname(folder) === folder ? null : installedAt(dirname(folder), name);
+}
+
+/** Needed packages that Node takes from another checkout, since a worktree is inside the main one. */
+function borrowed(root, all) {
+  const found = packageFolders(root)
+    .map((folder) => join(root, folder))
+    .flatMap((folder) => dependencies(folder).map((name) => [name, installedAt(folder, name)]))
+    .filter(([, path]) => path !== null && isElsewhere(path, root, all));
+  const lines = [...new Map(found)].map(([name, path]) => `${name} is not installed here: ${path}`);
+  const more = lines.length - SHOWN;
+  return more > 0 ? [...lines.slice(0, SHOWN), `and ${more} more packages`] : lines;
+}
+
 /** What would make code in this checkout run another checkout's files. */
 function problems(root, all) {
   const found = linkedFolders(root, all).map(
@@ -163,12 +195,7 @@ function problems(root, all) {
       found.push(`${venv} was copied from ${home}: delete it and sync again`);
     }
   }
-  const missing = (path) =>
-    existsSync(join(path, "package.json")) && !stats(join(path, "node_modules"));
-  if (root !== all[0] && missing(root) && !missing(all[0])) {
-    found.push(`${root} has no node_modules, so packages come from ${all[0]}`);
-  }
-  return found;
+  return [...found, ...borrowed(root, all)];
 }
 
 function check(root, all) {

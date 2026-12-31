@@ -38,7 +38,7 @@ function project({ install = "node install.mjs", flags = {} } = {}) {
   writeFileSync(answers, JSON.stringify({ ...base, vars: { ...base.vars, CMD_INSTALL: install, CMD_LINT: "node -e 0", CMD_TYPECHECK: "node -e 0" }, flags: { ...base.flags, ...flags } }));
   const r = spawnSync(process.execPath, [join(root, "project-setup/scripts/scaffold.mjs"), "--answers", answers, "--target", dir], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  put(dir, "package.json", '{ "private": true }');
+  put(dir, "package.json", '{ "private": true, "dependencies": { "@acme/core": "*" } }');
   put(dir, "packages/core/package.json", '{ "name": "@acme/core", "main": "index.js" }');
   put(dir, "packages/core/index.js", 'module.exports = "main";');
   put(dir, "apps/api/index.js", 'console.log(require("@acme/core"));');
@@ -64,7 +64,13 @@ test("a worktree that would run the main checkout's packages is caught, and setu
   assert.equal(coreUsedIn(tree), "main", "with no install, Node finds the main checkout's packages");
   const missing = worktree(tree, "check");
   assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /has no node_modules, so packages come from/);
+  assert.match(missing.stderr, /@acme\/core is not installed here/);
+
+  // Turborepo and Vite make a node_modules for their cache before anything is installed.
+  put(tree, "node_modules/.cache/turbo/log", "");
+  assert.equal(coreUsedIn(tree), "main");
+  assert.match(worktree(tree, "check").stderr, /core is not installed here/);
+  rmSync(join(tree, "node_modules"), { recursive: true });
 
   symlinkSync(join(dir, "node_modules"), join(tree, "node_modules"), "junction");
   assert.equal(coreUsedIn(tree), "main", "a linked node_modules leads to the same code");
@@ -82,6 +88,29 @@ test("a worktree that would run the main checkout's packages is caught, and setu
   rmSync(join(tree, "node_modules/@acme/core"), { recursive: true });
   symlinkSync(join(dir, "packages/core"), join(tree, "node_modules/@acme/core"), "junction");
   assert.match(worktree(tree, "check").stderr, /core is the package in/);
+});
+
+test("a package this branch needs and only the main checkout has is caught", () => {
+  const dir = project();
+  const tree = join(dir, ".worktrees/task");
+  git(dir, "worktree", "add", "-q", tree, "-b", "feat/task");
+  assert.equal(worktree(tree, "setup").status, 0);
+  put(tree, "apps/api/package.json", '{ "dependencies": { "@acme/core": "*", "only-main": "1", "nowhere": "1" } }');
+  git(tree, "add", "apps/api/package.json");
+  assert.equal(worktree(tree, "check").status, 0, "a package that is nowhere fails by itself");
+
+  put(dir, "node_modules/only-main/index.js", "");
+  const { status, stderr } = worktree(tree, "check");
+  assert.equal(status, 1);
+  assert.match(stderr, /only-main is not installed here/);
+  assert.doesNotMatch(stderr, /core|nowhere/);
+  put(tree, "node_modules/only-main/index.js", "");
+  assert.equal(worktree(tree, "check").status, 0);
+
+  // Outside the main checkout Node cannot reach its packages, so nothing runs the wrong code.
+  const outside = join(tmp(), "task");
+  git(dir, "worktree", "add", "-q", outside, "-b", "feat/outside");
+  assert.equal(worktree(outside, "check").status, 0);
 });
 
 test("the Stop hook sends the agent back from a worktree that is not set up", () => {
@@ -145,7 +174,7 @@ test("npm starts from a clone where the disk can share blocks, and from nothing 
   put(dir, "node_modules/pkg/index.js", "installed");
   put(dir, "node_modules/.cache/tool", "main's");
   const bin = tmp();
-  writeFileSync(join(bin, "npm"), '#!/bin/sh\nls -A node_modules 2>/dev/null | tr "\\n" " " > seen.txt\nmkdir -p node_modules\n');
+  writeFileSync(join(bin, "npm"), '#!/bin/sh\nls -A node_modules 2>/dev/null | tr "\\n" " " > seen.txt\nmkdir -p node_modules/@acme\n[ -e node_modules/@acme/core ] || ln -s ../../packages/core node_modules/@acme/core\n');
   chmodSync(join(bin, "npm"), 0o755);
   let clones = true;
   try {
