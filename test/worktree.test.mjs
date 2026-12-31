@@ -148,7 +148,7 @@ test("add branches from the remote without tracking it and copies only the files
   // Setup again: the worktree's own values stay, and a file its branch would commit is not copied.
   put(tree, ".env", "KEY=mine");
   rmSync(join(tree, "apps/api/.env.local"));
-  put(tree, ".gitignore", readFileSync(join(tree, ".gitignore"), "utf8").replace(".env.*\n", ""));
+  put(tree, ".gitignore", readFileSync(join(tree, ".gitignore"), "utf8").replace(/^\.env\.\*\r?\n/m, ""));
   assert.equal(worktree(tree, "setup").status, 0);
   assert.equal(readFileSync(join(tree, ".env"), "utf8"), "KEY=mine");
   assert.ok(!existsSync(join(tree, "apps/api/.env.local")));
