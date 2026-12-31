@@ -20,7 +20,7 @@
 // To get the directories back: install (node_modules), sync the Python project (.venv), build or
 // start the app (.next), or run the native prebuild (Pods).
 //
-// Runs under both Node and Bun; no dependencies. Turborepo's cache is limited in turbo.json.
+// For macOS and Linux; on Windows it does nothing. Runs under both Node and Bun; no dependencies. Turborepo's cache is limited in turbo.json.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -228,11 +228,24 @@ function storeFolder(store, link) {
   return inside(target, store) ? target.slice(store.length + 1).split(sep)[0] : null;
 }
 
+/** Whether another worktree links to this checkout's node_modules: its needs are not seen here. */
+function isShared(root) {
+  const modules = join(root, "node_modules");
+  return worktrees(root).some(({ path }) => {
+    const other = join(path, "node_modules");
+    return (
+      existsSync(other) &&
+      realpathSync.native(path) !== root &&
+      realpathSync.native(other) === modules
+    );
+  });
+}
+
 /** Package folders in `node_modules/.bun` that no installed package links to any more. */
 function unlinkedPackages(root) {
   const store = join(root, "node_modules", ".bun");
   // A linked node_modules belongs to another checkout, whose own links are not seen from here.
-  if (!existsSync(store) || realpathSync.native(store) !== store) {
+  if (!existsSync(store) || realpathSync.native(store) !== store || isShared(root)) {
     return [];
   }
   const installs = findRebuildable(new Set(["node_modules"]), root, Number.POSITIVE_INFINITY);
@@ -398,6 +411,12 @@ function run(current) {
 }
 
 function main() {
+  if (process.platform === "win32") {
+    if (!auto) {
+      console.log("sweep: does nothing on Windows");
+    }
+    return;
+  }
   // Build machines start clean, and have no old worktrees.
   if (auto && (process.env.CI || process.env.VERCEL)) {
     return;

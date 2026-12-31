@@ -15,11 +15,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../project-setup/templates/scripts/git/sweep.mjs", import.meta.url));
 const OLD = new Date(Date.now() - 100 * 3_600_000);
+
+const windows = process.platform === "win32";
+/** The sweep is for macOS and Linux. The limit keeps a hang from holding a CI runner. */
+const test = (name, run) => nodeTest(name, { skip: windows, timeout: 120_000 }, run);
 
 function git(cwd, ...args) {
   const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-C", cwd, ...args], { encoding: "utf8" });
@@ -151,9 +155,9 @@ test("work that resumes during a sweep protects its worktree", async () => {
   ageTree(repo, "a");
   ageTree(repo, "z");
   const running = spawn(process.execPath, [script, "--apply"], { cwd: repo, env: { ...process.env, CI: "" } });
-  while (existsSync(join(tree("a"), "node_modules/d0"))) await new Promise((done) => setTimeout(done, 1));
+  while (running.exitCode === null && existsSync(join(tree("a"), "node_modules/d0"))) await new Promise((done) => setTimeout(done, 1));
   put(tree("z"), "src/a.js", "resumed");
-  await new Promise((done) => running.on("close", done));
+  if (running.exitCode === null) await new Promise((done) => running.on("close", done));
   assert.deepEqual(deps(tree("z")), ALL);
 });
 
@@ -230,7 +234,18 @@ test("old versions in Bun's store go, and everything still linked stays", () => 
   symlinkSync(join(repo, "node_modules"), join(tree, "node_modules"));
   spawnSync(process.execPath, [later, "--apply"], { cwd: tree });
   assert.equal(readdirSync(store).length, 5, "a linked node_modules is another checkout's");
+  spawnSync(process.execPath, [later, "--apply"], { cwd: repo });
+  assert.equal(readdirSync(store).length, 5, "a worktree may need what this checkout does not");
+  git(repo, "worktree", "remove", "--force", tree);
   const r = spawnSync(process.execPath, [later, "--apply"], { cwd: repo, encoding: "utf8" });
   assert.match(r.stdout, /deleted 2 old package versions/);
   assert.deepEqual(readdirSync(store).sort(), ["@x+dep@1.0.0", "next@16.5.3+a", "ws@8.0.0"]);
+});
+
+nodeTest("on Windows it does nothing, and says so when run by hand", { skip: !windows }, () => {
+  const { repo, tree } = setup("old");
+  ageTree(repo, "old");
+  assert.equal(sweep(repo, ["--auto"]), "");
+  assert.match(sweep(repo), /does nothing on Windows/);
+  assert.deepEqual(deps(tree("old")), ALL);
 });
