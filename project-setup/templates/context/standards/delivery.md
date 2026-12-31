@@ -10,6 +10,12 @@ Read before committing, pushing, opening a PR, or marking work complete.
 - Keep commits atomic: one independently reviewable concern with its tests. Split contracts,
   transport wiring, UI behavior, and background work when they can be reviewed separately.
   Documentation travels with the behavior it documents.
+- Leave code the task did not ask about as it is. A cleanup you think is worth doing is a
+  suggestion in your final message, then its own commit once the user agrees.
+{{#if AGENT_HOOKS}}
+  The Stop hook compares the session's edits with its starting point and sends the agent back when
+  existing code was removed or rewritten and the final message does not name it.
+{{/if}}
 - Never bypass hooks with `--no-verify`. Fix the name or the history instead.
 {{#if CLAUDE_CODE}}
 - In Claude Code, `scripts/checks/agent-guard.mjs` enforces these rules: it blocks `--no-verify`,
@@ -141,7 +147,7 @@ When work lands or a milestone completes, update the docs in the same change set
   while it is stale.
 
 Before calling a feature done, scan the touched area for stale "TODO", "mock", "placeholder", or
-outdated blocker notes; fix them or say why they remain true. Then run
+outdated blocker notes; fix the ones this change made stale and list the others. Then run
 `{{RUNTIME}} scripts/checks/docs-check.mjs`. It fails on a doc that names a file or package script
 git knows was removed (`scripts/checks/stale-context.mjs`): fix the doc, or put
 `<!-- stale-ok -->` on the line when the mention is meant.
