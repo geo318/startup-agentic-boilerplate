@@ -546,6 +546,7 @@ async function checkBranch(options) {
   // reviewer to judge. Counting them here would ask for a test of every line.
   const untested = new Set();
   for (const bug of queue) {
+    const misses = results.filter(({ path }) => path === bug.path).length;
     const tried = results.filter(({ path }) => !untested.has(path)).length;
     if (
       tried >= count ||
@@ -554,7 +555,8 @@ async function checkBranch(options) {
     ) {
       break;
     }
-    if (untested.has(bug.path)) {
+    // A test may reach the file through another and still miss a bug or two.
+    if (untested.has(bug.path) && misses >= ENOUGH) {
       continue;
     }
     const others = await olderOf(bug.path);
@@ -565,7 +567,9 @@ async function checkBranch(options) {
     );
     results.push({ ...bug, caught });
     const here = results.filter(({ path }) => path === bug.path);
-    if (!here.some((one) => one.caught) && !(await tested(bug.path))) {
+    if (here.some((one) => one.caught)) {
+      untested.delete(bug.path);
+    } else if (!(await tested(bug.path))) {
       untested.add(bug.path);
     }
   }

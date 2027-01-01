@@ -121,6 +121,15 @@ test("a bug that only an older test catches needs no new test", () => {
   assert.match(result.stdout, /Planted bugs: 4 of 4 caught/);
 });
 
+test("code tested through a re-export is judged by all its bugs, not by the first one missed", () => {
+  const math = "export const banner = (on) => on === true;\nexport function compute(a, b) {\n  const sum = a + b;\n  const twice = sum * 2;\n  const less = twice - 3;\n  return less / 5;\n}\n";
+  const p = branch({});
+  p.commit({ "src/math.mjs": math, "src/api.mjs": 'export { compute } from "./math.mjs";\n', "src/api.test.mjs": `${IMPORTS}import { compute } from "./api.mjs";\ntest("computes", () => assert.equal(compute(3, 1), 1));\n` });
+  const result = p.proof();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Planted bugs: 4 of 5 caught \(80%\)/);
+});
+
 test("test-proof-ignore needs a reason, and the reason is printed", () => {
   const code = (comment) => `export const size = (items) => items.length;\nexport const wide = (px) => px > 640;${comment}\n`;
   const tests = `${IMPORTS}import { size } from "./ui.mjs";\ntest("size", () => assert.equal(size([1, 2]), 2));\n`;
