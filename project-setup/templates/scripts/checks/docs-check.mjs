@@ -41,6 +41,7 @@ const OWN_SKILLS = new Set([
   "remember",
   "lock-in",
   "pin",
+  "strict-tests",
   "verify",
   "sweep",
   "docker-slim-image",

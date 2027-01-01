@@ -153,7 +153,7 @@ test("the rendered project's own Stop hook does the same", () => {
   const render = spawnSync(process.execPath, [join(root, "project-setup/scripts/scaffold.mjs"), "--answers", join(root, "test/fixtures/answers.json"), "--target", rendered], { encoding: "utf8" });
   assert.equal(render.status, 0, render.stderr);
   const { dir, edit, write, start, stop } = session((name) => [`scripts/checks/agent-${name}.mjs`]);
-  for (const name of ["agent-guard", "agent-stop", "preserve-work", "silent-change"]) {
+  for (const name of ["agent-guard", "agent-stop", "preserve-work", "silent-change", "weak-tests"]) {
     mkdirSync(join(dir, "scripts/checks"), { recursive: true });
     cpSync(join(rendered, `scripts/checks/${name}.mjs`), join(dir, `scripts/checks/${name}.mjs`));
   }

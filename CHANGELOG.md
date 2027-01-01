@@ -3,6 +3,22 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## 0.1.24 — 2027-01-01
+
+- **Tests have to catch bugs, not only run.** `test-proof.mjs` (before a PR and in CI) used to pass
+  when the changed tests failed without the change, which any test of a new file does. It now also
+  plants up to 30 small bugs in the lines the branch changed, one at a time, and the tests have to
+  catch 80%. It lists each missed bug with its line. `--bugs 0` turns it off, `--min` sets the percent.
+- **Fewer tests.** A new test file that catches none of the bugs its neighbours catch fails the
+  check, and the output says how many test cases and lines a branch adds for how much code. A bug
+  that an older test catches needs no new test.
+- **New `strict-tests` skill** in both presets and as `/agent-guard:strict-tests`: list the bugs from
+  the requirement, one test at a time and red first, expected values worked out by hand, then
+  measure and cut. It borrows from Matt Pocock's `tdd` and Superpowers' "Writing good tests" (MIT).
+- **The Stop hook sends back new tests that cannot fail** (`weak-tests`, JS/TS and Python): a value
+  compared with itself, no check at all, only "is defined" or "was called", or a snapshot.
+- A changed line that holds no bug to catch gets `test-proof-ignore: <why>` in a comment.
+
 ## 0.1.23 — 2026-12-31
 
 - **New regexes go through a builder.** Both presets now strongly recommend a regex builder over a

@@ -3,14 +3,19 @@
 // runs the changed test files (they must pass), then takes the branch's source changes out and
 // runs them again (at least one must fail). A test that passes either way restates the code or
 // never reaches it, so a green run of it proves nothing.
+// Failing without the code is a low bar: a missing file fails every test. So it also plants small
+// bugs in the lines the branch changed, one at a time (plant-bugs.mjs), and the tests have to
+// catch most of them. A new test file that catches none is named, to be deleted.
 //
 //   test-proof.mjs [--base <ref>] [--command "<cmd with {files}>"] [--js-command "<cmd>"]
-//                  [--mark] [--dry-run]
+//                  [--bugs 30] [--min 80] [--mark] [--dry-run]
 //
 //   --mark        on success, record that HEAD was proven (the pre-PR gate reads it)
 //   --command     how to run only some test files; {files} is replaced by them. It then runs
 //                 every changed test, whatever its language.
 //   --js-command  the same, for the JS/TS tests only (the agent-guard plugin passes its own)
+//   --bugs        how many bugs to plant at most; 0 plants none
+//   --min         the percent of them the tests have to catch
 //   --dry-run     print which tests would run, and how, and stop
 //
 // Without --command, each test runs with its own language's runner, from the nearest folder
@@ -37,6 +42,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkBranch, stopRunning } from "./plant-bugs.mjs";
 
 const TEST = "";
 const DEFAULT_BRANCH = "main";
@@ -220,6 +226,14 @@ const RUNNERS = [
 function argument(name) {
   const at = process.argv.indexOf(name);
   return at === -1 ? null : (process.argv[at + 1] ?? null);
+}
+
+function wholeNumber(name, fallback) {
+  const value = Number(argument(name) ?? fallback);
+  if (!Number.isInteger(value) || value < 0) {
+    fail(`${name} takes a whole number`);
+  }
+  return value;
 }
 
 function git(args, cwd) {
@@ -453,9 +467,35 @@ function linkDependencies(root, worktree, rel = "", depth = 0) {
   }
 }
 
+// Plants bugs in the branch's own lines, with the worktree back at HEAD.
+function plantBugs({ base, tests, sources, root, worktree, count, min }) {
+  git(["checkout", "HEAD", "--", "."], worktree);
+  for (const { status, path } of sources) {
+    if (status === "D") {
+      rmSync(join(worktree, path), { force: true });
+    }
+  }
+  const changed = tests.map(({ path }) => path);
+  return checkBranch({
+    base,
+    root,
+    worktree,
+    count,
+    min,
+    tests: changed.filter((path) => !isPin(path)),
+    added: tests.filter(({ status, path }) => status === "A" && !isPin(path)).map((t) => t.path),
+    pins: changed.filter(isPin),
+    older: git(["ls-files"], worktree)
+      .split("\n")
+      .filter((path) => kind(path) === "test" && !changed.includes(path)),
+    sources: sources.filter(({ status }) => status !== "D").map(({ path }) => path),
+    runsFor: (files) => testRuns(files, root),
+  });
+}
+
 // Runs the changed tests on HEAD, then without the source changes. Returns why the proof failed,
 // or null; the caller removes the worktree either way.
-function prove({ base, tests, sources, root, worktree }) {
+async function prove({ base, tests, sources, root, worktree, count, min }) {
   linkDependencies(realpathSync(root), worktree);
   const files = tests.map(({ path }) => path);
   const runs = testRuns(files, root);
@@ -510,7 +550,7 @@ function prove({ base, tests, sources, root, worktree }) {
       );
     }
   }
-  return null;
+  return count === 0 ? null : plantBugs({ base, tests, sources, root, worktree, count, min });
 }
 
 function changes(base, cwd) {
@@ -540,7 +580,7 @@ function record(root) {
   console.log(`Recorded proof of ${head.slice(0, 12)}.`);
 }
 
-function main() {
+async function main() {
   const root = git(["rev-parse", "--show-toplevel"], process.cwd());
   if (!root) {
     fail("Not inside a git repository.");
@@ -557,6 +597,8 @@ function main() {
   const sources = all.filter(({ path }) => kind(path) === "source");
   const uncovered = all.filter(({ path, status }) => status !== "D" && OTHER_CODE.test(path));
   const mark = process.argv.includes("--mark");
+  const count = wholeNumber("--bugs", 30);
+  const min = wholeNumber("--min", 80);
 
   if (uncovered.length > 0) {
     console.log(
@@ -602,12 +644,22 @@ function main() {
   ) {
     fail("Could not create a scratch worktree.");
   }
-  let problem = null;
-  try {
-    problem = prove({ base, tests, sources, root, worktree });
-  } finally {
+  const cleanUp = () => {
+    stopRunning();
     spawnSync("git", ["worktree", "remove", "--force", worktree], { cwd: root });
     rmSync(worktree, { recursive: true, force: true });
+  };
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+      cleanUp();
+      process.exit(130);
+    });
+  }
+  let problem = null;
+  try {
+    problem = await prove({ base, tests, sources, root, worktree, count, min });
+  } finally {
+    cleanUp();
   }
   if (problem) {
     fail(problem);
@@ -630,6 +682,7 @@ function startedDirectly() {
   }
 }
 
-if (startedDirectly()) {
-  main();
+// A bare `node --test` takes every test-*.mjs file for a test, this one too: nothing to do there.
+if (startedDirectly() && !("NODE_TEST_CONTEXT" in process.env)) {
+  await main();
 }

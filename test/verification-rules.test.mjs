@@ -277,7 +277,7 @@ test("test-proof proves Python tests with pytest, from the folder with the pypro
   write("backend/tests/__init__.py", "");
   commit("feat: price");
   write("backend/src/shop/price.py", "def total(items, discount=0):\n    return sum(items) * (1 - discount)\n");
-  write("backend/tests/test_price.py", "from shop.price import total\n\n\ndef test_discount():\n    assert total([10, 10], 0.5) == 10\n");
+  write("backend/tests/test_price.py", "from shop.price import total\n\n\ndef test_discount():\n    assert total([10, 10], 0.5) == 10\n    assert total([10, 10]) == 20\n");
   write("backend/tests/conftest.py", "");
   write("backend/tests/test_sum.py", "def test_sum():\n    assert sum([1, 2]) == 3\n");
   commit("feat: discount");
