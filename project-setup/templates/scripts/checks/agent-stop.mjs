@@ -19,6 +19,7 @@ import { join } from "node:path";
 {{/if}}
 import { checkLoss } from "./preserve-work.mjs";
 import { silentChanges } from "./silent-change.mjs";
+import { weakTests } from "./weak-tests.mjs";
 
 const MAX_LINES = 30;
 {{#if TYPESCRIPT}}
@@ -566,6 +567,17 @@ function main() {
         ].join("\n"),
       ]);
     }
+  }
+
+  if (changed.some((path) => TEST_FILE.test(path))) {
+    const untracked = statusLines
+      .filter((line) => line.startsWith("?? "))
+      .map((line) => line.slice(3));
+    const store = gitPath("agent-stop.weak");
+    failures.push([
+      "weak-tests",
+      weakTests(process.cwd(), { baseRefs: BASE_REFS, untracked, store }),
+    ]);
   }
 
   const found = failures.filter(([, failure]) => failure !== null);

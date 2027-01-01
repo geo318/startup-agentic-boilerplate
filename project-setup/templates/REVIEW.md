@@ -40,6 +40,8 @@ Report at most five Nits per review.
 ## Always check
 
 - New behavior has a test that would fail without it; a bug fix carries a regression test.
+- Every new test can fail for a real bug: its expected value does not come from the code under test
+  or a mock, and no other test already fails for the same bug. Each `test-proof-ignore` reason holds.
 - A change to an existing test assertion in the same PR as the code it covers says why in the PR;
   otherwise the test was bent to pass.
 - No secrets, tokens, or personal data in code, logs, or error messages.

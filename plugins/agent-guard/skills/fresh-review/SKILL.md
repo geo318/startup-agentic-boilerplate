@@ -30,7 +30,9 @@ in full. Read the project's `AGENTS.md` or `CLAUDE.md` rules that touch the diff
 4. **Tests prove the change:** each new behavior or fix has a test that calls the changed code
    and would fail without it. A test that restates the code (mock returns X, assert X), compares
    against a value the code under test computed, or never reaches the change proves nothing.
-   Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" proof` and read its output.
+   Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" proof` and read its output: the bugs it
+   planted that no test caught, and every `test-proof-ignore` reason. Tests to delete are findings
+   too: two that fail for the same bug, and any whose bug you cannot name.
 5. **It was used, not only tested:** for a UI or API change, look for evidence the builder ran
    it (screenshots, a request and its response). None is a finding.
 

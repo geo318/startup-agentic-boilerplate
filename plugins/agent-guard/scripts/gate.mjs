@@ -12,7 +12,7 @@
 //   gate.mjs stop      Stop hook: runs the project's lint and typecheck on what changed and reads
 //                      the session transcript for a passing, unpiped test run after the last code
 //                      edit. Unchanged trees since the last green run are skipped.
-//   gate.mjs proof [--mark] [--base <ref>]
+//   gate.mjs proof [--mark] [--base <ref>] [--bugs 30] [--min 80]
 //   gate.mjs pin <source file[:from-to]>... [--tests <file>...] [--mutants 20] [--min <percent>]
 //                      Measures pinning tests (the /agent-guard:pin skill): pin-check.mjs.
 //                      Runs the branch's changed test files in a scratch worktree of HEAD (must
@@ -49,6 +49,7 @@
 
 import { bareCommand, cautionOnce, gitCall, segments, protectWork, shellRisks, checkLoss, warn } from "./preserve-work.mjs";
 import { silentChanges } from "./silent-change.mjs";
+import { weakTests } from "./weak-tests.mjs";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -878,6 +879,13 @@ function stop() {
     }
   }
 
+  if (!settings.off.has("weak-tests") && changed.some((path) => ANY_TEST_FILE.test(path))) {
+    const untracked = statusLines.filter((line) => line.startsWith("?? ")).map((line) => line.slice(3));
+    const baseRefs = [`origin/${settings.defaultBranch}`, settings.defaultBranch];
+    const weak = weakTests(cwd, { baseRefs, untracked, store: gitPath("agent-guard-stop.weak", cwd) });
+    if (weak) failures.push(["weak-tests", weak]);
+  }
+
   if (failures.length === 0) {
     if (tree !== "" && green !== "") {
       writeFileSync(green, `${tree}\n`);
@@ -927,6 +935,7 @@ function proof() {
   }
   const args = ["--base", base, ...(settings.proofCommand ? ["--js-command", settings.proofCommand] : [])];
   for (const flag of ["--mark", "--dry-run"]) if (process.argv.includes(flag)) args.push(flag);
+  for (const option of ["--bugs", "--min"]) if (argument(option) !== null) args.push(option, argument(option));
   const result = spawnSync(process.execPath, [join(import.meta.dirname, "test-proof.mjs"), ...args], { cwd: root, stdio: "inherit" });
   process.exit(result.status ?? 1);
 }

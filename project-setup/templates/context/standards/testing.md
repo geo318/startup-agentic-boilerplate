@@ -19,8 +19,8 @@
 - Mock at architectural boundaries (the feature hook, the repository port, the HTTP client), not
   deep inside modules. Prefer dependency injection over module mocking.
 - A bug fix lands with a test that fails without the fix, and new behavior with a test that fails
-  without it. `scripts/checks/test-proof.mjs` takes the source change out and checks that. It
-  runs each language's tests with its own runner (JS/TS, pytest, Go, Rust, Ruby, JVM, PHP, .NET,
+  without it. `scripts/checks/test-proof.mjs` takes the source change out and checks that, then
+  plants bugs in the changed lines. It runs each language's tests with its own runner (JS/TS, pytest, Go, Rust, Ruby, JVM, PHP, .NET,
   Elixir, Dart; `--dry-run` shows how) and names code it cannot run; `--command` overrides.
 - Code with no tests gets pins before it is changed (`/pin`): tests named `*.pinned.*` that
   record what it does today, committed alone. `scripts/checks/pin-check.mjs <source file>`
@@ -40,45 +40,47 @@
   shrink, never an example.
 {{/if}}
 
-## Guardrails: write the test that earns its place
+## Few tests, each able to fail
 
-A test is worth keeping only if it would fail on a real regression. Before adding one, name the bug
-it prevents. If you cannot, skip it. Add tests surgically: the fewest that cover the change, none
-of low importance (trivial code, filler for coverage). A small diff does not need a new suite.
+A test earns its place when a realistic bug turns it red. Name that bug before writing it; if you
+cannot, skip it. [strict-tests](../../.agents/skills/strict-tests/SKILL.md) has the steps: list the
+bugs from the requirement, one test at a time, red first, then measure.
 
 **Running them:** do not run e2e or integration tests before opening a PR unless explicitly asked;
 run only the affected unit tests locally.
 
 **Write a test when:**
 
-- **A bug was fixed.** Reproduce it first and watch it fail; the test is the permanent guard. Fix
-  the class of bug, not only the instance (test the sibling callers too).
+- **A bug was fixed.** Reproduce it first and watch it fail. Fix the class of bug, not only the
+  instance (test the sibling callers too).
 - **An invariant exists.** Each invariant in `AGENTS.md` that code can break (tenant scoping,
   authorization, money in minor units, idempotent jobs) has one test that tries to violate it.
 - **Logic branches or has edge cases:** parsing, state transitions, permissions, money, dates,
-  retries. Cover boundaries and the error path, not three happy-path variants.
+  retries. Cover the limits and the error path, not three happy-path variants.
 - **A contract crosses a boundary:** a repository against the real database, an adapter against
   its port, a webhook or API payload shape. Integration tests, not mocks, prove these.
 - **A user-critical flow spans layers** (sign-up, checkout, the main job of the product): one e2e
   per flow, happy path plus the single failure that costs the most. Not one per component.
 
-**Do not write:**
+**Rules:**
 
-- Tests that restate the implementation: mock returns X, assert X was returned; asserting a
-  constant, a type, a default, or that a call happened with the arguments you just passed.
-- Snapshots of large output, or tests of getters, pass-throughs, config, and framework behaviour.
-- Several tests for one behaviour. Use a table of cases when only the data differs.
-- E2E for what a unit or integration test proves faster. Pick the lowest layer that can fail for
-  the reason you care about.
-- Mocks of the thing under test, or fakes that cannot fail the way the real adapter does.
-
-**Hygiene:**
-
+- The expected value is worked out by hand from the requirement. Never computed by the code under
+  test, its helpers or the same formula, and never pasted back from a run.
+- The input gives another answer when the likely bug is there.
+- Your own modules run for real. Nothing is asserted about a mock except what was sent out
+  through it.
+- One test per behavior; a table of cases when only the data differs. Two tests that fail for the
+  same bug are one too many.
+- No test of a constant, type, default, getter, pass-through, wording, config or the framework,
+  none that only checks that something exists or was called, and no snapshot of large output.
+- Pick the lowest layer that can fail for the reason you care about.
 - Deterministic: inject clocks, ids, and randomness. No sleeps, no order dependence, no live
   network or third-party calls outside a deliberately marked live script.
-- Never weaken or delete a failing test to get green. Fix the code, or change the test and say why
-  the old expectation was wrong.
-- Before finishing, delete any test you added that you could not justify by the rules above.
+
+**What checks this:** {{#if AGENT_HOOKS}}the Stop hook sends back new tests that cannot fail (`weak-tests`) and tests
+made weaker (`weakened-tests`). {{/if}}`test-proof.mjs` plants up to 30 small bugs in the lines the branch
+changed; the tests have to catch 80%, and a new test file that catches none has to go. A changed
+line that holds no bug to catch gets `test-proof-ignore: <why>` in a comment on it or above it.
 
 ## What counts as verified
 

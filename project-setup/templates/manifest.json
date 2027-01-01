@@ -4,8 +4,8 @@
     "env.example": ".env.example"
   },
   "pieces": {
-    "agent-guard": [".githooks/pre-commit", "scripts/checks/preserve-work.mjs", "scripts/checks/silent-change.mjs", "scripts/checks/agent-guard.mjs", "scripts/checks/agent-stop.mjs", ".claude/settings.json", ".codex/hooks.json"],
-    "test-proof": ["scripts/checks/test-proof.mjs", "scripts/checks/pin-check.mjs", ".agents/skills/pin"],
+    "agent-guard": [".githooks/pre-commit", "scripts/checks/preserve-work.mjs", "scripts/checks/silent-change.mjs", "scripts/checks/weak-tests.mjs", "scripts/checks/agent-guard.mjs", "scripts/checks/agent-stop.mjs", ".claude/settings.json", ".codex/hooks.json"],
+    "test-proof": ["scripts/checks/test-proof.mjs", "scripts/checks/pin-check.mjs", "scripts/checks/plant-bugs.mjs", ".agents/skills/pin", ".agents/skills/strict-tests"],
     "evidence": ["scripts/checks/evidence.mjs", ".github/workflows/evidence.yml"],
     "merge-gate": [".github/workflows/merge-gate.yml"],
     "deps-audit": ["scripts/checks/deps-audit.mjs"],
@@ -48,6 +48,7 @@
     { "path": "context/design-baseline.json", "flag": "!ADOPT" },
     { "path": "scripts/checks/agent-stop.mjs", "flag": "AGENT_HOOKS" },
     { "path": "scripts/checks/silent-change.mjs", "flag": "AGENT_HOOKS" },
+    { "path": "scripts/checks/weak-tests.mjs", "flag": "AGENT_HOOKS" },
     { "path": "scripts/checks/agent-guard.mjs", "flag": "AGENT_HOOKS" },
     { "path": ".agents/routines", "flag": "GITHUB" },
     { "path": "scripts/checks/evidence.mjs", "flag": "GITHUB" },

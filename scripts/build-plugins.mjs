@@ -8,9 +8,9 @@
 //
 // Hand-written, not generated: plugins/agent-guard/{scripts,hooks,skills,README.md},
 // project-setup/README.md and assets/plugin-icon.png (copied to each plugin's .claude-plugin/).
-// Generated in plugins/agent-guard: scripts/evidence.mjs, scripts/test-proof.mjs and
-// scripts/pin-check.mjs (copies of the template's) and skills/pin (the template's skill, calling
-// the scripts through gate.mjs).
+// Generated in plugins/agent-guard: scripts/{evidence,test-proof,pin-check,plant-bugs,weak-tests,
+// silent-change,preserve-work}.mjs (copies of the template's) and skills/{pin,strict-tests} (the
+// template's skills, calling the scripts through gate.mjs).
 // The plugin directory rejects symlinks, so skills are copied, not linked.
 
 import { spawnSync } from "node:child_process";
@@ -190,6 +190,7 @@ function expected() {
   const files = new Map();
   const rendered = renderSkills();
   let pinSkill;
+  let strictSkill;
   try {
     // The /pin skill for agent-guard: the template's text, with the plugin's way to call the
     // two scripts (gate.mjs adds the project's test command and base).
@@ -199,6 +200,13 @@ function expected() {
       .replace(
         "\n## 5. Change the code\n",
         "\nIf `${CLAUDE_PLUGIN_ROOT}` is empty, this skill was installed without the agent-guard plugin:\nthere is no script to measure with. Check the pins by hand instead: break each branch of the\ncode in turn, see that a pin turns red, and put the code back.\n\n## 5. Change the code\n",
+      );
+    strictSkill = readFileSync(join(rendered, ".agents/skills/strict-tests/SKILL.md"), "utf8")
+      .replaceAll("node scripts/checks/pin-check.mjs", 'node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" pin')
+      .replaceAll("node scripts/checks/test-proof.mjs", 'node "${CLAUDE_PLUGIN_ROOT}/scripts/gate.mjs" proof')
+      .replace(
+        "\n## Prune an existing suite\n",
+        "\nIf `${CLAUDE_PLUGIN_ROOT}` is empty, this skill was installed without the agent-guard plugin:\nthere is no script to measure with. Break each changed line by hand instead, one at a time, see\nthat a test turns red, and put the code back.\n\n## Prune an existing suite\n",
       );
     for (const skill of SKILLS) {
       const from = join(rendered, ".agents/skills", skill.name);
@@ -260,6 +268,11 @@ function expected() {
     readFileSync(join(root, "project-setup/templates/scripts/checks/silent-change.mjs"), "utf8"),
   );
 
+  files.set(
+    `plugins/${GUARD.name}/scripts/weak-tests.mjs`,
+    readFileSync(join(root, "project-setup/templates/scripts/checks/weak-tests.mjs"), "utf8"),
+  );
+
   // The test proof too: the plugin passes its own test command (--js-command) and base.
   files.set(
     `plugins/${GUARD.name}/scripts/test-proof.mjs`,
@@ -273,7 +286,13 @@ function expected() {
     `plugins/${GUARD.name}/scripts/pin-check.mjs`,
     readFileSync(join(root, "project-setup/templates/scripts/checks/pin-check.mjs"), "utf8"),
   );
+  // Both plant their bugs with this.
+  files.set(
+    `plugins/${GUARD.name}/scripts/plant-bugs.mjs`,
+    readFileSync(join(root, "project-setup/templates/scripts/checks/plant-bugs.mjs"), "utf8"),
+  );
   files.set(`plugins/${GUARD.name}/skills/pin/SKILL.md`, pinSkill);
+  files.set(`plugins/${GUARD.name}/skills/strict-tests/SKILL.md`, strictSkill);
 
   const icon = readFileSync(join(root, "assets/plugin-icon.png"));
   for (const base of [...SKILLS.map((skill) => `plugins/${skill.name}`), `plugins/${GUARD.name}`, "project-setup", `plugins/${BUNDLE}`]) {

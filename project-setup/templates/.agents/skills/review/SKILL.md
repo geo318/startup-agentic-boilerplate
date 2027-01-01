@@ -56,7 +56,9 @@ safe, and necessary; report a flawed requirement or rule with concrete evidence.
    test; nothing asserts implementation details. A test that restates the code (mock returns X,
    assert X), compares against a value computed by the code under test, or never calls the
    changed code proves nothing{{#if CLAUDE_CODE}}; `{{RUNTIME}} scripts/checks/test-proof.mjs` checks the
-   changed tests fail without the change{{/if}}.
+   changed tests fail without the change and catch bugs planted in it; judge every
+   `test-proof-ignore` reason{{/if}}. Tests to delete are findings too: two that fail for the same bug,
+   and any whose bug you cannot name.
 9. **Standards** — `context/code-standards.md` rules, design principles{{#if HAS_UI}}, UI rules and the UI registry{{/if}}, naming, dead code.
 10. **Docs** — build plan, progress tracker, and any rule docs updated in the same change; a new
    module has its `context/code-map.md` row, a new dependency its `context/library-docs.md` row

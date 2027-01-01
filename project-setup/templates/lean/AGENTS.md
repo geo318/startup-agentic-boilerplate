@@ -50,7 +50,7 @@ Use `remember save -y` when asked to save without an overwrite question; saving 
 {{/if}}
 - In zsh (the macOS default), quote glob arguments (`--include='*.ts'`, `find -name '*.ts'`) or use
   `rg -g '*.ts'` or Grep: an unquoted glob that matches nothing aborts the whole command.
-- Run relevant checks and report their actual results before handoff. Skip e2e/integration tests before a PR unless asked; add only surgical tests for real regression risk.
+- Run relevant checks and report their actual results before handoff. Skip e2e/integration tests before a PR unless asked; write few tests, each failing on a real bug, with expected values from the requirement and never the code ([strict-tests](.agents/skills/strict-tests/SKILL.md)).
 - Ask only when an unresolved decision changes implementation; existing authorization persists.
 - A repeated failure needs new evidence, not another identical attempt.
 - Protect acceptance checks. Changing them requires explicit maintenance authorization.

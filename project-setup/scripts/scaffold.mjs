@@ -221,6 +221,7 @@ function included(relPath, flags, manifest) {
       "CLAUDE.md",
       "REVIEW.md",
       ".agents/skills/remember/SKILL.md",
+      ".agents/skills/strict-tests/SKILL.md",
       ".agents/skills/sweep/SKILL.md",
       ".agents/skills/worktree/SKILL.md",
       ".github/pull_request_template.md",

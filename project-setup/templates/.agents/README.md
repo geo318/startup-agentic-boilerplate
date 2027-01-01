@@ -39,6 +39,9 @@ layer boundaries, SOLID, repositories, and source ownership. It also supports au
 [Pin](skills/pin/SKILL.md) comes before a change to code that has no tests: it records what the
 code does today in `pinned` tests, and `scripts/checks/pin-check.mjs` measures how much they pin.
 
+[Strict tests](skills/strict-tests/SKILL.md) comes before writing or changing any test: few tests, red
+first, each catching a real bug; `scripts/checks/test-proof.mjs` plants bugs to measure them.
+
 [Worktree](skills/worktree/SKILL.md) makes and sets up a Git worktree for parallel work, so that it
 runs its own code; `scripts/git/worktree.mjs` does the steps.
 

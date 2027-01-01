@@ -226,7 +226,7 @@ test("test-proof lets pinned tests pass with and without the change, and nothing
   // not reported as proving nothing.
   const changed = pinned();
   changed.write("src/price.mjs", PRICE.replace("total > 50", "total > 40"));
-  changed.write("src/shipping.test.mjs", 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { price } from "./price.mjs";\ntest("45 ships free", () => assert.equal(price([{ price: 45, count: 1 }]), 45));\n');
+  changed.write("src/shipping.test.mjs", 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { price } from "./price.mjs";\ntest("over 40 ships free, 40 pays", () => assert.deepEqual([40, 41].map((each) => price([{ price: each, count: 1 }])), [45, 41]));\n');
   changed.commit("feat: free shipping from 40");
   const proven = changed.proof();
   assert.equal(proven.status, 0, proven.stdout + proven.stderr);

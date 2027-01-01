@@ -42,7 +42,8 @@ jobs:
           {{RUNTIME}} scripts/git/conventions.mjs title "$PR_TITLE"
           {{RUNTIME}} scripts/git/conventions.mjs commits "$BASE_SHA" HEAD
 
-  # The changed tests must fail with the PR's source changes taken out; otherwise they prove
+  # The changed tests must fail with the PR's source changes taken out, and catch most of the
+  # small bugs planted in the lines it changed; otherwise they prove
   # nothing about them. Runs on the PR's commits only.
   test-proof:
     if: github.event_name == 'pull_request'
@@ -65,7 +66,7 @@ jobs:
 {{/if}}
       - name: Install
         run: "{{CMD_INSTALL_CI}}"
-      - name: Tests fail without the change
+      - name: Tests fail without the change and catch planted bugs
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: {{RUNTIME}} scripts/checks/test-proof.mjs --base "$BASE_SHA"

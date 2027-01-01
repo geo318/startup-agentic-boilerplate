@@ -200,7 +200,7 @@ test("stop reads the transcript for a passing pnpm test run after the last code 
 });
 
 test("stop reports a skipped or deleted test once, in strict and observe mode, and the rule can be turned off", () => {
-  const body = (first) => `import { test } from "node:test";\n\n${first}("adds", () => {});\n`;
+  const body = (first) => `import { test } from "node:test";\n\n${first}("adds", () => checkAdds());\n`;
   const setup = (own) => {
     const made = project({ own });
     mkdirSync(join(made.dir, "test"));
@@ -372,7 +372,7 @@ test("the weekly summary can be turned off, and steps aside for a project's own 
 // `npx skills add geo318/startup-agentic-boilerplate` copies one skill folder and nothing else.
 test("every skill installs on its own: named after its folder, and plugin-only steps say what to do without the plugin", () => {
   const files = [...walk(join(root, "plugins")).filter((file) => file.endsWith("SKILL.md")), join(root, "project-setup/SKILL.md")];
-  assert.equal(files.length, 11);
+  assert.equal(files.length, 12);
   for (const file of files) {
     const text = readFileSync(file, "utf8");
     const folder = file.split(/[\\/]/).at(-2);

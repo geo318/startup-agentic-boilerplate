@@ -37,6 +37,15 @@ Hooks for Claude Code that check what a coding agent runs and what it calls done
   that does is named. Each language's tests run with its own runner (pytest, `go test`,
   `cargo test`, rspec/minitest, Gradle/Maven, PHPUnit, `dotnet test`, `mix test`, `dart test`;
   JS/TS through `proofCommand`), and `--dry-run` shows how.
+  It then plants up to 30 small bugs in the lines the branch changed, one at a time (a limit off
+  by one, `&&` for `||`, a call left out, nothing returned), and the tests have to catch 80% of
+  them (`--bugs`, `--min`). Every missed one is listed, and a new test file that catches none
+  fails the proof. A bug an older test of the same file catches counts as caught, so nothing has
+  to be tested twice. `test-proof-ignore: <why>` in a comment leaves a line out.
+
+**Before writing tests**, `/agent-guard:strict-tests` has the agent list the bugs to catch from the
+requirement, write one test at a time and see it fail first, work out expected values by hand, and
+delete the tests that catch nothing.
 
 **Before changing code that has no tests**, `/agent-guard:pin` has the agent record what the
 code does today in tests named `*.pinned.*`, commit them alone, and measure them:
@@ -58,6 +67,11 @@ out assertions, or swapping them for `expect(true).toBe(true)`, is reported as "
 gone", unless other tests in the change gained as many. An assertion made looser in place is not
 seen. Each one is reported once: the agent restores it or says why it stays. `"off": ["weakened-tests"]`
 turns that off.
+
+New tests that cannot fail go back too (`weak-tests`, JS/TS and Python): a value compared with
+itself, `expect(true).toBe(true)`, a test with no check, one that only checks that something is
+defined, has a type or was called, and a snapshot of whatever came out. Each is reported once.
+`"off": ["weak-tests"]` turns that off.
 
 It also stops silent changes (`silent-change`). It compares the files this session's own tool calls
 touched with how they were at the session's start. A deleted or moved file, a function, class, type

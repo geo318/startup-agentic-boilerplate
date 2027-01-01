@@ -70,8 +70,8 @@ Unsure where a change belongs? See the [code map](context/code-map.md).
 ## Verification before handoff
 
 Run every check relevant to the diff and read its output; a passing typecheck is not verification.
-Run e2e or integration tests only when asked. Add only surgical tests for real regression risk
-([testing](context/standards/testing.md)).
+Run e2e or integration tests only when asked. Few tests, each catching a real bug
+([strict-tests](.agents/skills/strict-tests/SKILL.md)).
 
 | Check | Command | Needed when |
 | --- | --- | --- |
