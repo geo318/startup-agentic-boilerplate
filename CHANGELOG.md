@@ -3,7 +3,7 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
-## Unreleased
+## 0.1.24 — 2027-01-01
 
 - **Tests have to catch bugs, not only run.** `test-proof.mjs` (before a PR and in CI) used to pass
   when the changed tests failed without the change, which any test of a new file does. It now also
