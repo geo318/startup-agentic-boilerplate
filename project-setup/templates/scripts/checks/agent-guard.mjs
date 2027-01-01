@@ -842,11 +842,11 @@ function main() {
   );
 {{#if GITHUB}}
 {{#unless LEAN}}
-  // Not on a command the guard refuses: nothing leaves the machine for a push that will not run.
-  const refused = decided.some(([decision]) => decision !== "ask") || (CODEX && decided.length > 0);
-  if (!refused && pushing) {
+  // Not on a command the guard refuses or asks about: nothing leaves the machine for a push that
+  // may not run.
+  if (decided.length === 0 && pushing) {
     publishEvidence(pushing[1], pushing[0]);
-  } else if (!refused && openingPr) {
+  } else if (decided.length === 0 && openingPr) {
     publishEvidence(cwd, pushRemote([], cwd));
   }
 {{/unless}}

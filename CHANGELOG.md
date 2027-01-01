@@ -3,6 +3,18 @@
 Update a project with `npm update @geo318/agentic-boilerplate`, then
 `npx agentic-boilerplate sync --dry-run` and rerun without `--dry-run`.
 
+## 0.1.25 — 2027-01-01
+
+- **`test-proof.mjs` works in Turborepo projects.** It handed test files to `turbo run test`, which
+  reads them as task names and fails. It now runs the test script of the package that holds them.
+  Turbo's `dependsOn` steps do not run; pass `--js-command` when the tests need a build first.
+- **Unstable tests no longer look like good ones.** When the changed tests failed on a repeat run of
+  the same code, every planted bug counted as caught. The check now stops and says so.
+- **The guard publishes no evidence before you answer.** A push it asks you about, such as a force
+  push, sent the review marks and screenshots to the remote first, even if you then said no.
+- **The evidence, conventions and update workflows start in pnpm and yarn projects.** `setup-node`
+  looked for a package manager that these jobs never install, and failed.
+
 ## 0.1.24 — 2027-01-01
 
 - **Tests have to catch bugs, not only run.** `test-proof.mjs` (before a PR and in CI) used to pass

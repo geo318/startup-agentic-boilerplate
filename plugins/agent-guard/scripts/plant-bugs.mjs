@@ -497,7 +497,15 @@ async function checkBranch(options) {
   const started = Date.now();
   const changedTests = [...tests, ...pins];
   const clean = await runTests(runsFor(changedTests), worktree, root, BUDGET);
-  const timeout = timeoutFor(clean.ms ?? 0);
+  // Every bug would look caught by tests that fail without one.
+  if (!clean.passed) {
+    return [
+      `The changed tests passed once and then ${clean.timedOut ? "ran out of time" : "failed"} on the same code, so planted bugs cannot be measured. Look for state a run leaves behind, or a flaky test:`,
+      `$ ${clean.command}`,
+      clean.tail,
+    ].join("\n");
+  }
+  const timeout = timeoutFor(clean.ms);
   const passes = async (files) =>
     files.length === 0 || (await runTests(runsFor(files), worktree, root, timeout)).passed;
   const about = (source, files) => files.filter((file) => names(file, read(file), source));

@@ -230,3 +230,13 @@ test("both presets ship the skill, its scripts and the Stop check", () => {
     assert.match(readFileSync(join(target, ".agents/skills/strict-tests/SKILL.md"), "utf8"), /test-proof\.mjs/);
   }
 });
+
+test("tests that fail the second time on the same code do not count as catching bugs", () => {
+  const p = branch({});
+  const once = `import { existsSync, writeFileSync } from "node:fs";\ntest("runs once", () => {\n  assert.ok(!existsSync("ran.txt"));\n  writeFileSync("ran.txt", "");\n});\n`;
+  p.commit({ "src/price.mjs": PRICE, "src/price.test.mjs": `${TYPES_ONLY}${once}` });
+  const result = p.proof("--mark");
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /passed once and then failed on the same code/);
+  assert.doesNotMatch(result.stdout, /Planted bugs|Recorded/);
+});
