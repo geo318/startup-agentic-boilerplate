@@ -142,6 +142,7 @@ test("test-proof-ignore needs a reason, and the reason is printed", () => {
   const excused = run(" // test-proof-ignore: cosmetic breakpoint");
   assert.equal(excused.status, 0, excused.stdout + excused.stderr);
   assert.match(excused.stdout, /src\/ui\.mjs:2 {2}cosmetic breakpoint/);
+  assert.equal(run(" // test-proof-ignore: cosmetic breakpoint\r").status, 0, "a file with Windows line ends");
 });
 
 test("a build tool that goes by file times sees a bug planted after a slow first build", () => {

@@ -7,7 +7,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, utimesSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join, posix } from "node:path";
 
 const WINDOWS = process.platform === "win32";
 const MAX_LINES = 30;
@@ -375,7 +375,7 @@ function changedLines(base, cwd) {
 
 // One bug per changed line, one per check in an `if`, and the lines a comment leaves out with its reason.
 function bugsIn(path, text, changed) {
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   const bugs = [];
   const ignored = [];
   const found = candidates({ path, from: 1, to: Infinity }, text, BRANCH_SWAPS);
@@ -440,7 +440,7 @@ function names(test, text, source) {
   // Any other needs a folder or an extension, so `"connect"` is a value and `/connect` a route.
   const path = new RegExp(`^[^/].*/${word}(?:\\.\\w+)*$|^${word}(?:\\.\\w+)+$`);
   return quoted.some((to) =>
-    /^\.{1,2}\//.test(to) ? stem(join(dirname(test), to)) === stem(source) : path.test(to),
+    /^\.{1,2}\//.test(to) ? stem(posix.join(dirname(test), to)) === stem(source) : path.test(to),
   );
 }
 
