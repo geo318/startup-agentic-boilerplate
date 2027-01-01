@@ -207,13 +207,14 @@ const RUNNERS = [
     command: (_root, _project, files) => `dart test ${list(files)}`,
   },
   {
-    // Last: the project's own test command, from the repository root.
+    // Last: the project's own test command, from the repository root, or from the package's folder
+    // when Turborepo runs the tests.
     name: "JS/TS",
     code: /\.(?:[cm]?[jt]sx?|vue|svelte)$/,
     test: /(?:^|\/)(?:__tests__|tests?|e2e)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/,
     support: /$^/,
     markers: [],
-    command: (root, _project, files) => testCommand(files, root),
+    command: (root, project, files) => testCommand(files, root, project),
     // A runner taken out of a chained script is found as it is inside the script.
     env: (cwd, _root, _project, inherited) => {
       const name = Object.keys(inherited).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
@@ -298,26 +299,44 @@ function unchain(command, scripts, seen = []) {
 }
 
 // As committed: the command runs in a worktree of HEAD, where uncommitted edits are not.
-function packageScripts(root) {
+function packageScripts(root, project = ".") {
+  const path = project === "." ? "package.json" : `${project}/package.json`;
   try {
-    return JSON.parse(git(["show", "HEAD:package.json"], root)).scripts ?? {};
+    return JSON.parse(git(["show", `HEAD:${path}`], root)).scripts ?? {};
   } catch {
     return {};
   }
 }
 
-function testCommand(files, root = null) {
+// Turborepo takes the names of tasks, not of files: `turbo run test a.test.ts` finds no such task.
+// Returns the package script behind such a test command, for a run in the package's own folder.
+// shortcut: Turbo's `dependsOn` steps do not run, pass --js-command when the tests need a build.
+function turboScript(root) {
+  const scripts = packageScripts(root);
+  const call = scriptCall(TEST, scripts);
+  for (const step of call ? scripts[call.name].split(/\s*&&\s*/) : []) {
+    const [, tasks] = /^turbo\s+(?:run\s+)?(.+)$/.exec(step.replace(WRAPPERS, "")) ?? [];
+    const task = tasks?.split(/\s+/).find((word) => /^test(?::|$)/.test(word));
+    if (task) {
+      return `${call.manager} run ${task}`;
+    }
+  }
+  return null;
+}
+
+function testCommand(files, root = null, project = ".") {
   const custom = argument("--command") ?? argument("--js-command");
   if (!custom && TEST === "") {
     fail(
       'No test command for the JS/TS tests: add a "test" script to package.json, or pass --js-command "<command with {files}>".',
     );
   }
+  const own = (project !== "." && turboScript(root)) || TEST;
   // An explicit --command is run as given.
   const chained =
     root === null
       ? null
-      : unchain((custom ?? TEST).replace(/\s*\{files\}\s*$/, ""), packageScripts(root));
+      : unchain((custom ?? own).replace(/\s*\{files\}\s*$/, ""), packageScripts(root, project));
   if (chained) {
     return `${chained} ${list(files)}`;
   }
@@ -327,7 +346,7 @@ function testCommand(files, root = null) {
       : `${custom} ${list(files)}`;
   }
   // npm passes arguments to the script only after `--`; pnpm, yarn and bun pass them as they are.
-  return `${TEST}${/^npm (?:test|run )/.test(TEST) ? " --" : ""} ${list(files)}`;
+  return `${own}${/^npm (?:test|run )/.test(own) ? " --" : ""} ${list(files)}`;
 }
 
 const runnerOf = (path) => RUNNERS.find((runner) => runner.code.test(path));
@@ -346,12 +365,12 @@ function kind(path) {
 
 // The folder a test belongs to: the nearest one holding one of its language's project files,
 // else the repository root.
-function projectOf(path, runner, root) {
+function projectOf(path, markers, root) {
   let dir = dirname(path);
   while (dir !== "." && dir !== "") {
     const names = readdirSync(join(root, dir));
     if (
-      runner.markers.some((marker) =>
+      markers.some((marker) =>
         typeof marker === "string" ? names.includes(marker) : names.some((n) => marker.test(n)),
       )
     ) {
@@ -367,10 +386,12 @@ function testRuns(files, root) {
   if (argument("--command")) {
     return [{ name: "custom", cwd: ".", command: testCommand(files), env: {}, prepare: "" }];
   }
+  const perPackage = !argument("--js-command") && turboScript(root) !== null;
   const groups = new Map();
   for (const file of files) {
     const runner = runnerOf(file);
-    const project = runner.markers.length > 0 ? projectOf(file, runner, root) : ".";
+    const markers = runner.name === "JS/TS" && perPackage ? ["package.json"] : runner.markers;
+    const project = markers.length > 0 ? projectOf(file, markers, root) : ".";
     const key = `${runner.name}\0${project}`;
     const group = groups.get(key) ?? { runner, project, files: [] };
     group.files.push(file);

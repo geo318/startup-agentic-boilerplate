@@ -421,3 +421,21 @@ test("test-proof runs a chained test script up to its first runner, and skips da
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /Proven/);
 });
+
+test("test-proof runs a Turborepo package's tests in its folder, since turbo takes no file names", () => {
+  const p = testedProject();
+  const manifest = (scripts) => JSON.stringify({ name: "fixture", private: true, type: "module", scripts });
+  p.write("package.json", manifest({ test: "npx turbo run build test --concurrency 2" }));
+  const code = (body) => p.write("apps/web/src/price.mjs", `export const total = (a, b, discount = 0) => ${body};\n`);
+  p.write("apps/web/package.json", manifest({ test: "node --test" }));
+  code("a + b");
+  p.commit("chore: workspace");
+  p.git("branch", "-f", "main", "HEAD");
+  code("a + b - discount");
+  p.write("apps/web/src/price.test.mjs", 'import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { total } from "./price.mjs";\ntest("a discount lowers the total", () => assert.equal(total(10, 10, 3), 17));\n');
+  p.commit("feat: discount");
+  assert.match(p.script("scripts/checks/test-proof.mjs", ["--dry-run"]).stdout, /^JS\/TS: \(in apps\/web\) npm run test -- src\/price\.test\.mjs$/m);
+  const result = p.script("scripts/checks/test-proof.mjs");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Proven/);
+});

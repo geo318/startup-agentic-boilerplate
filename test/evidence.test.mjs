@@ -293,7 +293,8 @@ test("the guard publishes when the agent pushes or opens a PR, to the remote the
     assert.equal(guard(dry).stdout, "");
   }
   assert.match(guard("git push --no-verify fork feat/work").stdout, /"deny"/, "a push the guard refuses publishes nothing");
-  assert.equal(remoteRefs() + forkRefs(), "", "nothing left the machine for a blocked PR, a dry run or a refused push");
+  assert.match(guard("git push --force fork feat/work").stdout, /"ask"/, "a push the person has not answered for yet publishes nothing");
+  assert.equal(remoteRefs() + forkRefs(), "", "nothing left the machine for a blocked PR, a dry run, a refused push or a question");
 
   assert.equal(guard("git push -u fork feat/work").stdout, "");
   assert.match(forkRefs(), ref, "the evidence goes where the push goes");

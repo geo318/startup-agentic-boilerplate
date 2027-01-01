@@ -481,10 +481,10 @@ function guard() {
   const cautions = found.filter(([decision]) => decision === "warn");
   if (decided.length === 0 && cautions.length > 0 && cautionOnce(payload, cwd)) decided = cautions;
   found = found.filter((entry) => entry[0] !== "warn" || decided.includes(entry));
-  // Opt-in, and never for a command the guard refuses: carry HEAD's marks to the remote the
+  // Opt-in, and never for a command the guard refuses or asks about: carry HEAD's marks to the remote the
   // work goes to, so the evidence action's comment covers this commit. Best effort.
   const target = pushing ?? (openingPr ? [pushRemote([], cwd), cwd] : null);
-  if (settings.evidence && target && !decided.some(([decision]) => decision !== "ask")) {
+  if (settings.evidence && target && decided.length === 0) {
     spawnSync(
       process.execPath,
       [join(import.meta.dirname, "evidence.mjs"), "publish", "--quiet", "--only", "review,proof", "--remote", target[0]],

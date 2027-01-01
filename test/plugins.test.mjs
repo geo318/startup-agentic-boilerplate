@@ -425,7 +425,8 @@ test("plugin evidence is opt-in: the guard publishes review and proof on a real 
 
   const on = setup({ evidence: true });
   assert.equal(on.decide("git push --dry-run origin feat/work"), "allow");
-  assert.equal(refs(), "", "a dry run publishes nothing");
+  assert.equal(on.decide("git push --force origin feat/work"), "ask");
+  assert.equal(refs(), "", "a dry run publishes nothing, nor does a push the person has not answered for yet");
   assert.equal(on.decide("git push -u origin feat/work"), "allow");
   assert.match(refs(), new RegExp(`refs/agent-evidence/${on.head}`));
   const show = spawnSync("git", ["show", `refs/agent-evidence/${on.head}:evidence.json`], { cwd: origin, encoding: "utf8" });
