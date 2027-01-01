@@ -191,11 +191,12 @@ async function runTests(runs, worktree, root, timeout) {
   return { passed: true, timedOut: false, ms: Date.now() - started };
 }
 
-// Writes a file so that every tool sees it changed, whatever it compares: content or time.
-let clock = Date.now() / 1000;
+// Writes a file so that every tool sees it changed, whatever it compares: content or time. The
+// time is past both the last write and the last build, or cargo and make reuse that build.
+let clock = 0;
 function put(file, text) {
   writeFileSync(file, text);
-  clock += 2;
+  clock = Math.max(clock, Date.now() / 1000) + 2;
   utimesSync(file, clock, clock);
 }
 

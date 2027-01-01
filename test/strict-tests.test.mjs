@@ -135,6 +135,25 @@ test("test-proof-ignore needs a reason, and the reason is printed", () => {
   assert.match(excused.stdout, /src\/ui\.mjs:2 {2}cosmetic breakpoint/);
 });
 
+test("a build tool that goes by file times sees a bug planted after a slow first build", () => {
+  // Like cargo and make: builds again only when the source is newer than the last build.
+  const build = `import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, statSync } from "node:fs";
+const [from, to] = ["src/price.mjs", "built.mjs"];
+if (existsSync(from) && (!existsSync(to) || statSync(from).mtimeMs > statSync(to).mtimeMs)) {
+  if (!existsSync(to)) await new Promise((done) => setTimeout(done, 3000));
+  copyFileSync(from, to);
+}
+process.exit(spawnSync(process.execPath, ["--test", ...process.argv.slice(2)], { stdio: "inherit" }).status);
+`;
+  const p = branch({ "build.mjs": build, "src/price.mjs": PRICE.replace(">= 50", ">= 60"), ".gitignore": "built.mjs\n" });
+  p.commit({ "src/price.mjs": PRICE, "src/price.test.mjs": priceTest(...LIMITS).replace("./price.mjs", "../built.mjs") });
+  const script = join(root, "plugins/agent-guard/scripts/test-proof.mjs");
+  const result = spawnSync(process.execPath, [script, "--base", "main", "--command", "node build.mjs {files}"], { cwd: p.dir, encoding: "utf8", env });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Planted bugs: 1 of 1 caught/);
+});
+
 test("the Stop check names new tests that cannot fail, once, and leaves real and old ones alone", () => {
   const old = 'test("old", () => { expect(a).toBeDefined(); });\n';
   const p = branch({ "src/a.test.ts": old, ".claude/agent-guard.json": JSON.stringify({ mode: "strict" }) });
